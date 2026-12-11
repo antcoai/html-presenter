@@ -26,6 +26,9 @@ Bản nâng cấp lớn **Trợ lý AI Thế hệ mới (Đa nền tảng, Dễ 
 - **Vẽ ảnh minh hoạ AI offline (`src/ai/imagegen.js`, `generate_image`):** Tự động mượn khoá Gemini (`gemini-2.5-flash-image`) hoặc OpenAI (`gpt-image-1`) đang có sẵn để tạo ảnh lưu vào `assets/img/` (hoàn tác được cả lượt); tự động chuyển sang vẽ SVG nội tuyến theo bảng màu slide nếu chưa có khoá vẽ ảnh.
 - **Chuẩn bị tương tác khán giả & Canh giờ nói (`src/lib/engage.js`, `engage.json`, `save_polls`, `save_qa_prep`):** Thêm các nút **Vẽ ảnh minh hoạ**, **Tạo Poll & Q&A**, **Canh giờ nói** trong Editor. Khi trình chiếu (`src/ui/presenter.js`), diễn giả thấy **Bình chọn đã chuẩn bị sẵn (1 chạm mở ngay)**, **Gợi ý trả lời Q&A theo slide**, và **Đồng hồ đếm ngược theo kịch bản AI**.
 
+### Giao diện & Trải nghiệm (UI/UX)
+- **Bố cục Trang chủ gọn gàng chống rớt dòng & 5 Theme Sáng/Tối (`src/ui/theme.js`, `src/ui/home.html`, `src/ui/editor.html`, `src/ui/app.css`):** Chia thanh công cụ prompt 2 cụm thẳng hàng (`white-space: nowrap`), nền dải sáng hiện đại kèm nút **Giao diện** chuyển tức thì 5 bảng màu (*Sáng ấm*, *Biển xanh*, *Rừng xanh*, *Đêm sâu*, *Hoàng hôn*) đồng bộ giữa Trang chủ và Trình sửa.
+
 ---
 
 ## [1.3.0] - 2026-12-11
