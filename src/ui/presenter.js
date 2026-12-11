@@ -31,6 +31,8 @@
     cur.stage.appendChild(laserDot);
     buildStrip(); buildGrid();
     liveThumbs();
+    if ($('engagePop').classList.contains('on')) renderEngage();
+    if ($('timerPop').classList.contains('on')) renderTimerPop();
   }
 
   function thumbHTML(i) {
@@ -158,12 +160,17 @@
   }
   setInterval(tick, 500);
 
+  const eng = () => (deck && deck.engage) || null;
+
   function renderTimerPop() {
+    const en = (prefs.lang || 'vi') === 'en';
     const curMin = state.timer.targetMs ? Math.round(state.timer.targetMs / 60000) : 0;
+    const aiMin = eng() && eng().targetMinutes > 0 ? eng().targetMinutes : 0;
     const presets = [0, 5, 10, 15, 20, 30, 45];
-    $('timerPop').innerHTML = `<div class="h">Chế độ đồng hồ</div>`
-      + presets.map(m => `<button class="it" data-min="${m}"><span class="chk">${curMin === m ? '✓' : ''}</span>${m === 0 ? 'Đếm xuôi (mặc định)' : `Đếm ngược ${m} phút`}</button>`).join('')
-      + `<hr><div class="timerCustom"><input id="tCustomMin" type="number" min="1" max="300" placeholder="Phút khác…" value="${curMin && !presets.includes(curMin) ? curMin : ''}"><button id="tCustomOk">Đặt</button></div>`;
+    $('timerPop').innerHTML = `<div class="h">${en ? 'Timer Mode' : 'Chế độ đồng hồ'}</div>`
+      + (aiMin ? `<button class="it aiRec" data-min="${aiMin}"><span class="chk">${curMin === aiMin ? '✓' : '✨'}</span>${en ? `AI Script (${aiMin} min)` : `Theo kịch bản AI (${aiMin} phút)`}</button><hr>` : '')
+      + presets.map(m => `<button class="it" data-min="${m}"><span class="chk">${curMin === m ? '✓' : ''}</span>${m === 0 ? (en ? 'Count up (default)' : 'Đếm xuôi (mặc định)') : (en ? `Countdown ${m} min` : `Đếm ngược ${m} phút`)}</button>`).join('')
+      + `<hr><div class="timerCustom"><input id="tCustomMin" type="number" min="1" max="300" placeholder="${en ? 'Other min…' : 'Phút khác…'}" value="${curMin && !presets.includes(curMin) ? curMin : ''}"><button id="tCustomOk">${en ? 'Set' : 'Đặt'}</button></div>`;
     $('tCustomOk').onclick = e => {
       e.stopPropagation();
       const m = Math.max(0, Number($('tCustomMin').value) || 0);
@@ -278,11 +285,24 @@
     </div>`;
 
     if (engageTab === 'qa') {
+      const qaPrep = (eng() && eng().qaPrep) || [];
+      const curSlideNum = (state.index || 0) + 1;
+      const hasCurPrep = qaPrep.some(item => item.slide === curSlideNum);
+      const prepHtml = qaPrep.length ? `<details class="qaPrepBox"${hasCurPrep && !qa.length ? ' open' : ''}>
+          <summary>💡 ${en ? 'Prepared Q&A Hints' : 'Gợi ý trả lời Q&A chuẩn bị trước'} (${qaPrep.length})</summary>
+          <div class="qaPrepList">${qaPrep.map(item => `
+            <div class="qaPrepItem${item.slide === curSlideNum ? ' cur' : ''}">
+              ${item.slide ? `<span class="prepBadge">Slide ${item.slide}${item.slide === curSlideNum ? (en ? ' · Current' : ' · Hiện tại') : ''}</span>` : ''}
+              <div class="qpQ">${esc(item.question)}</div>
+              <div class="qpA">${esc(item.answer)}</div>
+            </div>`).join('')}</div>
+        </details>` : '';
       html += `<div class="seg2">
           <button id="eQaTog" class="${state.qaOpen !== false ? 'on' : ''}">${state.qaOpen !== false ? '✓ ' : ''}${en ? 'Allow Q&A' : 'Nhận câu hỏi'}</button>
           <button id="eReactTog" class="${state.reactionsOn !== false ? 'on' : ''}">${state.reactionsOn !== false ? '✓ ' : ''}${en ? 'Reactions' : 'Cảm xúc bay'}</button>
         </div>
         <button class="tb" id="eQaExp" style="width:100%;justify-content:center">${en ? 'Export Q&A (.md)' : 'Xuất danh sách Q&A (.md)'}</button>
+        ${prepHtml}
         <div class="qaCards" id="eQaList">${qa.length ? qa.map(q => `
           <div class="qac ${q.answered ? 'ans' : ''} ${q.spotlight ? 'spot' : ''}" data-qid="${esc(q.id)}">
             <div class="qm"><span>${esc(q.author || (en ? 'Anonymous' : 'Ẩn danh'))}</span><span>${new Date(q.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
@@ -296,8 +316,22 @@
         </div>`;
     } else {
       const p = state.poll;
+      const prepPolls = (eng() && eng().polls) || [];
+      const curSlideNum = (state.index || 0) + 1;
+      const prepPollsHtml = prepPolls.length ? `<div class="prepPolls">
+          <div class="h" style="padding:4px 0 2px">${en ? 'Prepared Polls (1-Click)' : 'Bình chọn đã chuẩn bị sẵn (1 chạm)'}</div>
+          ${prepPolls.map((item, idx) => `
+            <div class="prepCard${item.slide === curSlideNum ? ' cur' : ''}">
+              <div class="prepHead">
+                <span class="prepBadge">${item.slide ? `Slide ${item.slide}${item.slide === curSlideNum ? (en ? ' · Current' : ' · Hiện tại') : ''}` : (en ? `Poll #${idx + 1}` : `Câu #${idx + 1}`)}</span>
+                <button class="prepGo" data-launch-poll="${idx}">▶ ${en ? 'Launch' : 'Mở ngay'}</button>
+              </div>
+              <div class="prepQ">${esc(item.question)}</div>
+              <div class="prepOpts">${item.options.map(o => `<span>${esc(o)}</span>`).join('')}</div>
+            </div>`).join('')}
+        </div>` : '';
       if (!p) {
-        html += `<div class="pollForm">
+        html += `${prepPollsHtml}${prepPolls.length ? '<hr>' : ''}<div class="pollForm">
           <input id="pQ" placeholder="${en ? 'Poll question…' : 'Câu hỏi bình chọn…'}">
           <input class="pOpt" placeholder="${en ? 'Option 1' : 'Lựa chọn 1'}">
           <input class="pOpt" placeholder="${en ? 'Option 2' : 'Lựa chọn 2'}">
@@ -316,7 +350,7 @@
             <button id="pShow" class="${p.showOnAudience ? 'on' : ''}">${p.showOnAudience ? (en ? 'On Screen' : 'Đang hiện màn chiếu') : (en ? 'Show on Screen' : 'Hiện màn chiếu')}</button>
             <button id="pClose" ${!p.open ? 'disabled' : ''}>${p.open ? (en ? 'Close Poll' : 'Đóng bình chọn') : (en ? 'Closed' : 'Đã đóng')}</button>
           </div>
-          <button class="tb" id="pClear" style="width:100%;justify-content:center">${en ? 'New Poll' : 'Tạo bình chọn mới'}</button>`;
+          <button class="tb" id="pClear" style="width:100%;justify-content:center">${en ? 'New Poll' : 'Tạo bình chọn mới'}</button>${prepPolls.length ? `<hr>${prepPollsHtml}` : ''}`;
       }
     }
     pop.innerHTML = html;
@@ -333,16 +367,25 @@
         else if (b.dataset.qa === 'ans') hp.cmd('qaAnswer', id);
         else if (b.dataset.qa === 'del') hp.cmd('qaDelete', id);
       };
-    } else if (!state.poll) {
-      $('pCreate').onclick = () => {
-        const question = $('pQ').value.trim();
-        const options = [...pop.querySelectorAll('.pOpt')].map(i => i.value.trim()).filter(Boolean);
-        if (question && options.length >= 2) hp.cmd('pollCreate', { question, options });
-      };
     } else {
-      $('pShow').onclick = () => hp.cmd('pollToggleShow');
-      $('pClose').onclick = () => hp.cmd('pollClose');
-      $('pClear').onclick = () => hp.cmd('pollClear');
+      const prepPolls = (eng() && eng().polls) || [];
+      pop.querySelectorAll('[data-launch-poll]').forEach(btn => {
+        btn.onclick = () => {
+          const item = prepPolls[Number(btn.dataset.launchPoll)];
+          if (item) hp.cmd('pollCreate', { question: item.question, options: item.options });
+        };
+      });
+      if (!state.poll) {
+        $('pCreate').onclick = () => {
+          const question = $('pQ').value.trim();
+          const options = [...pop.querySelectorAll('.pOpt')].map(i => i.value.trim()).filter(Boolean);
+          if (question && options.length >= 2) hp.cmd('pollCreate', { question, options });
+        };
+      } else {
+        $('pShow').onclick = () => hp.cmd('pollToggleShow');
+        $('pClose').onclick = () => hp.cmd('pollClose');
+        $('pClear').onclick = () => hp.cmd('pollClear');
+      }
     }
   }
   $('bEngage').onclick = e => {

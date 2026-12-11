@@ -13,7 +13,7 @@
   pane.innerHTML = `
     <div class="aiLog" id="aiLog"></div>
     <form class="aiBox" id="aiBox">
-      <div class="aiQuick" id="aiQuick"><span class="aiCtx" id="aiCtx"></span><button type="button" class="pin" id="aiPin"></button><button type="button" data-q="Làm đẹp lại slide này, giữ nguyên nội dung.">Làm đẹp</button><button type="button" data-q="Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý.">Rút gọn</button><button type="button" data-q="Viết ghi chú người nói cho slide này.">Viết ghi chú</button><button type="button" data-q="Chia các ý chính trên slide này mở dần từng bước bằng thuộc tính data-step=&quot;1&quot;, data-step=&quot;2&quot;… theo thứ tự thuyết trình hợp lý, giữ nguyên bố cục và màu sắc.">Mở từng bước</button><button type="button" id="aiAudit" title="Quét lỗi tràn chữ, chồng chéo &amp; thiếu ghi chú cả bài">Rà soát cả bài</button><button type="button" data-q="Thêm một slide mới ngay sau slide này, phát triển tiếp ý của nó.">Thêm slide tiếp</button></div>
+      <div class="aiQuick" id="aiQuick"><span class="aiCtx" id="aiCtx"></span><button type="button" class="pin" id="aiPin"></button><button type="button" data-q="Làm đẹp lại slide này, giữ nguyên nội dung.">Làm đẹp</button><button type="button" data-q="Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý.">Rút gọn</button><button type="button" data-q="Viết ghi chú người nói cho slide này.">Viết ghi chú</button><button type="button" data-q="Chia các ý chính trên slide này mở dần từng bước bằng thuộc tính data-step=&quot;1&quot;, data-step=&quot;2&quot;… theo thứ tự thuyết trình hợp lý, giữ nguyên bố cục và màu sắc.">Mở từng bước</button><button type="button" data-q="Tạo 1 hình minh hoạ phù hợp cho slide này bằng generate_image (hoặc vẽ SVG đẹp bằng màu chủ đạo nếu chưa có khoá vẽ ảnh), sau đó đặt gọn gàng vào bố cục slide.">Vẽ ảnh minh hoạ</button><button type="button" id="aiAudit" title="Quét lỗi tràn chữ, chồng chéo &amp; thiếu ghi chú cả bài">Rà soát cả bài</button><button type="button" data-all="1" data-q="Đọc toàn bộ bài trình bày bằng get_deck, sau đó chuẩn bị 3 câu hỏi bình chọn (Live Poll) thú vị gắn đúng số slide gợi ý qua save_polls, và 5 câu hỏi hóc búa khán giả hay hỏi kèm gợi ý trả lời ngắn gọn qua save_qa_prep." title="Chuẩn bị sẵn câu hỏi Live Poll và gợi ý trả lời Q&amp;A cho màn người trình bày">Tạo Poll &amp; Q&amp;A</button><button type="button" data-all="1" data-q="Đọc toàn bộ bài trình bày bằng get_deck, lập kịch bản canh giờ thuyết trình tổng 15 phút: ghi rõ [~X phút] ở đầu ghi chú người nói cho từng slide qua set_slides_info và lưu targetMinutes là 15 qua save_qa_prep." title="Phân bổ thời lượng cho từng slide và đặt đồng hồ đếm ngược">Canh giờ nói</button><button type="button" data-q="Thêm một slide mới ngay sau slide này, phát triển tiếp ý của nó.">Thêm slide tiếp</button></div>
       <div class="chips" id="aiChips"></div>
       <textarea id="aiText" rows="1" placeholder="Nhờ AI sửa trang này…"></textarea>
       <div class="aiBar">
@@ -143,7 +143,7 @@
       return;
     }
     const b = e.target.closest('[data-q]');
-    if (b && !running) { auto = true; pins = []; await ask(b.dataset.q, ''); }
+    if (b && !running) { auto = !b.dataset.all; pins = []; await ask(b.dataset.q, ''); }
   });
   // cho biết trợ lý đang nhắm vào đâu: slide nào, khối nào đang chọn, hoặc đang làm bước nào
   setInterval(() => {

@@ -17,11 +17,11 @@ Vào trang **Releases** trên GitHub của repo, chọn đúng file cho máy b�
 
 | Máy của bạn | File cài đặt / chạy ngay |
 |---|---|
-| Windows 10/11 (Bộ cài đặt) | `OpenDeck Setup 1.3.0.exe` (chọn thư mục cài, shortcut Desktop/Start Menu, liên kết `.hpdeck`) |
-| Windows 10/11 (Portable) | `OpenDeck-1.3.0-portable.exe` (chạy ngay không cần cài) |
+| Windows 10/11 (Bộ cài đặt) | `OpenDeck Setup 1.4.0.exe` (chọn thư mục cài, shortcut Desktop/Start Menu, liên kết `.hpdeck`) |
+| Windows 10/11 (Portable) | `OpenDeck-1.4.0-portable.exe` (chạy ngay không cần cài) |
 | Mac chip M1 trở lên | `OpenDeck-mac-arm64.dmg` |
 | Mac chip Intel | `OpenDeck-mac-x64.dmg` |
-| Linux | `OpenDeck-1.3.0.AppImage` |
+| Linux | `OpenDeck-1.4.0.AppImage` |
 
 Không biết Mac chip gì: bấm biểu tượng quả táo → **Giới thiệu về máy Mac này**.
 
@@ -40,14 +40,16 @@ Nếu Mac báo *"bị hỏng"*, mở Terminal và chạy: `xattr -cr /Applicatio
 
 Ở trang chủ, chọn phong cách, gõ điều bạn muốn, ví dụ: *"Làm 8 slide giới thiệu quán cà phê, phong cách sang trọng"*. Có thể đính kèm ảnh, PDF, Word, PowerPoint, Excel.
 
-AI dùng tài khoản Claude hoặc ChatGPT của bạn. Cài một trong hai công cụ sau (cần [Node.js](https://nodejs.org)), rồi bấm ⚙ trong app để đăng nhập:
+OpenDeck 1.4.0 hỗ trợ **4 cách dùng AI linh hoạt** (bấm **⚙ Cài đặt AI** ngay trong app để chọn chỉ trong 30 giây):
 
-```
-npm install -g @anthropic-ai/claude-code     # Claude
-npm install -g @openai/codex                 # ChatGPT
-```
+1. **API Key trực tiếp (khuyên dùng, dễ nhất):** Dán **Gemini API Key** (có gói miễn phí), OpenAI / ChatGPT, Claude, OpenRouter hoặc DeepSeek. Tự động hỗ trợ vẽ hình minh hoạ AI (`generate_image`).
+2. **AI Offline miễn phí trên máy:** Kết nối 1 chạm tới **Ollama** hoặc **LM Studio** mà không cần Internet.
+3. **Dùng Web AI miễn phí (0 đồng):** Bấm **Dùng Web AI miễn phí** ở trang chủ để copy câu lệnh chuẩn sang chat.openai.com / gemini.google.com / claude.ai rồi dán kết quả về dựng thành bộ slide hoàn chỉnh.
+4. **CLI trên máy (tùy chọn cho lập trình viên):** Claude Code (`@anthropic-ai/claude-code`), Codex (`@openai/codex`) hoặc Gemini CLI (`@google/gemini-cli`).
 
-Nội dung slide và file đính kèm mà AI đọc sẽ được gửi tới Anthropic hoặc OpenAI. Không dùng AI thì vẫn mở, tạo mới, sửa và trình chiếu slide bình thường.
+Ngoài ra, bạn có thể bật **Duyệt dàn ý** trước khi dựng bài, bấm **Mở từng bước** (`data-step`), **Rà soát cả bài**, **Vẽ ảnh minh hoạ**, **Tạo Poll & Q&A** và **Canh giờ nói** để dùng trực tiếp chỉ với 1 chạm trên Màn người trình bày.
+
+Nội dung slide và file đính kèm mà AI đọc chỉ gửi tới nhà cung cấp AI bạn đã chọn (hoặc ở hoàn toàn trên máy khi dùng Ollama / Mẫu offline). Không dùng AI thì vẫn mở, tạo mới mẫu theo phong cách, sửa và trình chiếu slide bình thường.
 
 ### Kỹ năng
 

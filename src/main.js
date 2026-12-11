@@ -124,8 +124,8 @@ async function ensureRemote() {
 }
 function deckInfo() {
   if (!deck) return null;
-  const { root, title, size, slides, source, id, zip } = deck;
-  return { root, title, size, slides, source, zip: zip || null, base: `/deck/${id}/` };
+  const { root, title, size, slides, source, id, zip, engage } = deck;
+  return { root, title, size, slides, source, zip: zip || null, base: `/deck/${id}/`, engage: engage || null };
 }
 function displaysInfo() {
   const primary = screen.getPrimaryDisplay().id;

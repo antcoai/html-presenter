@@ -1,7 +1,7 @@
 {
   "name": "opendeck",
   "productName": "OpenDeck",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Trình chiếu slide HTML với màn người trình bày, kiểu PowerPoint",
   "main": "src/main.js",
   "private": true,

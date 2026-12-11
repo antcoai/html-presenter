@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { loadEngage } = require('./engage');
 
 class DeckError extends Error {}
 
@@ -118,6 +119,7 @@ function loadDeck(dirIn) {
     size,
     slides,
     source: fs.existsSync(path.join(dir, 'deck.json')) ? 'deck.json' : 'assets/config.js',
+    engage: loadEngage(dir),
   };
 }
 

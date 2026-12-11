@@ -4,6 +4,30 @@ Mọi thay đổi đáng chú ý của **OpenDeck (HTML Presenter)** được gh
 
 ---
 
+## [1.4.0] - 2026-12-11
+
+Bản nâng cấp lớn **Trợ lý AI Thế hệ mới (Đa nền tảng, Dễ dùng 1-chạm, Offline-first)** qua 4 cột mốc:
+
+### Mốc 1 — Đa AI qua API trực tiếp & Trình cài đặt 3 bước dễ dùng
+- **Hỗ trợ API trực tiếp không cần cài CLI (`src/ai/api-runner.js`, `src/ai/accounts.js`):** Kết nối **Google Gemini** (`gemini-2.5-flash` / `gemini-2.5-pro`), **Anthropic Claude API**, **OpenAI / OpenRouter / DeepSeek** và AI chạy cục bộ offline miễn phí **Ollama / LM Studio** bằng `fetch()` thuần (không thêm dependency).
+- **Trình cài đặt AI thống nhất 3 tab (`src/ui/ai-settings.js`):** Chọn nhanh *API Key (Gemini / ChatGPT / Claude)*, *AI Offline (Ollama / tuỳ chỉnh)* hoặc *CLI trên máy*, kèm nút **Kiểm tra kết nối** và **Tải danh sách model**.
+- **Bảo mật tương thích Electron 45+ (`src/ai/secret.js`):** Mã hoá API key bất đồng bộ bằng `safeStorage.*Async`, không còn cảnh báo deprecation khi khởi động.
+
+### Mốc 2 — Cầu nối Web AI 0 đồng & 16 bố cục chuẩn offline
+- **Bộ dựng slide an toàn 16 bố cục (`src/ai/render16.js`):** Sinh slide từ JSON gọn hoặc Markdown (tự động chống XSS, tương thích hoàn toàn `checkSlide` và `loadDeck`).
+- **Dùng Web AI miễn phí (`src/ai/webprompt.js`, `src/ui/web-ai.js`):** Tạo câu lệnh chuẩn theo phong cách & file đính kèm để dán vào ChatGPT / Gemini / Claude bản web miễn phí, rồi dán kết quả về app để dựng bài ngay lập tức.
+- **Tạo mẫu offline 1 chạm (`createStyledTemplate`):** Mở ngay bộ slide 5 trang theo 6 phong cách cài sẵn mà không cần internet hay API key.
+
+### Mốc 3 — Duyệt dàn ý trước khi vẽ, Hiệu ứng `data-step` & Rà soát cả bài
+- **Xem trước & chỉnh sửa dàn ý (`src/ai/outline.js`, `src/ui/outline-dlg.js`):** Công tắc **Duyệt dàn ý** ngay trang chủ cho phép thêm, xoá, đổi thứ tự và chọn **⚡ Dựng nhanh 1 giây** hoặc **✨ Dựng chi tiết bằng AI**.
+- **Thao tác nhanh trong trình sửa (`src/ui/ai.js`, `src/ai/service.js`):** Thêm nút **Mở từng bước** (gắn `data-step` mở dần theo nhịp nói) và **Rà soát cả bài** (quét tràn chữ, chồng lấn, thiếu ghi chú với 0 token AI rồi mới gửi AI sửa đúng trang lỗi).
+
+### Mốc 4 — Vẽ hình minh hoạ AI, Chuẩn bị Live Poll / Q&A & Màn người trình bày 1 chạm
+- **Vẽ ảnh minh hoạ AI offline (`src/ai/imagegen.js`, `generate_image`):** Tự động mượn khoá Gemini (`gemini-2.5-flash-image`) hoặc OpenAI (`gpt-image-1`) đang có sẵn để tạo ảnh lưu vào `assets/img/` (hoàn tác được cả lượt); tự động chuyển sang vẽ SVG nội tuyến theo bảng màu slide nếu chưa có khoá vẽ ảnh.
+- **Chuẩn bị tương tác khán giả & Canh giờ nói (`src/lib/engage.js`, `engage.json`, `save_polls`, `save_qa_prep`):** Thêm các nút **Vẽ ảnh minh hoạ**, **Tạo Poll & Q&A**, **Canh giờ nói** trong Editor. Khi trình chiếu (`src/ui/presenter.js`), diễn giả thấy **Bình chọn đã chuẩn bị sẵn (1 chạm mở ngay)**, **Gợi ý trả lời Q&A theo slide**, và **Đồng hồ đếm ngược theo kịch bản AI**.
+
+---
+
 ## [1.3.0] - 2026-12-11
 
 Đồng bộ toàn diện nhánh `upstream/bo-phong-cach` từ tác giả gốc (`antcoai/html-presenter`) kết hợp đầy đủ các tính năng cộng đồng **v1.1–v1.2.1**.

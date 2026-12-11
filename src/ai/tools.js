@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { hash } = require('../lib/htmledit');
+const { saveEngage } = require('../lib/engage');
 const { checkSlide, scan } = require('./guard');
 const { standard, slug } = require('./prompt');
 const skills = require('./skills');
@@ -58,6 +59,9 @@ const TOOLS = [
   { name: 'use_skill', description: 'Đọc hướng dẫn của một kỹ năng chuyên sâu trong danh mục.', inputSchema: obj({ id: S('mã kỹ năng') }, ['id']) },
   { name: 'read_skill_file', description: 'Đọc tài liệu kèm theo của một kỹ năng.', inputSchema: obj({ id: S('mã kỹ năng'), file: S('tên tài liệu') }, ['id', 'file']) },
   { name: 'use_image', description: 'Đưa ảnh đính kèm vào bộ slide, trả về đường dẫn để đặt vào <img src>.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
+  { name: 'generate_image', description: 'Vẽ hình minh hoạ AI lưu offline trong bộ slide và trả về đường dẫn <img src>. Tự dùng khoá Gemini/OpenAI đã lưu; nếu chưa có khoá vẽ ảnh sẽ báo để bạn vẽ SVG nội tuyến.', inputSchema: obj({ prompt: S('mô tả chi tiết hình minh hoạ cần vẽ, rõ bối cảnh, không chứa chữ thừa'), aspect: { type: 'string', enum: ['16:9', '4:3', '1:1', '3:4'] }, name: S('tên file ngắn không dấu, vd "minh-hoa-quy-trinh"') }, ['prompt']) },
+  { name: 'save_polls', description: 'Lưu danh sách bình chọn (Live Poll) chuẩn bị sẵn vào bộ slide để diễn giả bật 1 chạm khi trình chiếu.', inputSchema: obj({ polls: { type: 'array', items: obj({ slide: N('số slide gợi ý, từ 1 (tuỳ chọn)'), question: S('câu hỏi bình chọn'), options: { type: 'array', items: { type: 'string' } } }, ['question', 'options']) } }, ['polls']) },
+  { name: 'save_qa_prep', description: 'Lưu danh sách câu hỏi khán giả dự kiến kèm gợi ý trả lời ngắn gọn, và/hoặc thời lượng thuyết trình mục tiêu (phút).', inputSchema: obj({ items: { type: 'array', items: obj({ slide: N('số slide liên quan (tuỳ chọn)'), question: S('câu hỏi khán giả có thể đặt ra'), answer: S('gợi ý trả lời ngắn gọn, thuyết phục') }, ['question', 'answer']) }, targetMinutes: N('tổng thời lượng thuyết trình mục tiêu tính bằng phút (tuỳ chọn)') }) },
 ];
 
 /**
@@ -108,6 +112,7 @@ function makeTools(ctx) {
         colors: Object.fromEntries([...root.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{3,8})/gi)].map(m => [m[1], m[2]])),
         images: fs.existsSync(img) ? fs.readdirSync(img).slice(0, 60).map(f => 'assets/img/' + f) : [],
         attachments: ctx.files(),
+        engage: d.engage || null,
       });
     },
     get_standard: () => text(standard(skills.of(deckNow().root))),
@@ -233,6 +238,44 @@ function makeTools(ctx) {
       const a = ctx.attach.get(id), d = deckNow(); if (a.kind !== 'image') throw new Error('File này không phải ảnh.');
       const src = tx(() => ctx.editor.upload(d.slides[0].file, a.name, fs.readFileSync(a.path)));
       return text(`Dùng trong slide: <img src="${src}" alt="">`);
+    },
+    async generate_image({ prompt, aspect = '16:9', name }) {
+      const d = deckNow();
+      if (!ctx.generateImage) {
+        return text('Chưa cấu hình dịch vụ vẽ ảnh. Hãy vẽ minh hoạ trực tiếp bằng SVG nội tuyến dùng biến màu của bộ slide.');
+      }
+      const res = await ctx.generateImage({ prompt: String(prompt || '').trim(), aspect });
+      if (!res || !res.ok) {
+        return text((res && res.reason) || 'Không vẽ được ảnh. Hãy vẽ minh hoạ trực tiếp bằng SVG nội tuyến.');
+      }
+      const base = slug(name || String(prompt || '').slice(0, 36)) || 'ai-img';
+      const fname = `${base}.${res.ext || 'png'}`;
+      const src = tx(() => ctx.editor.upload(d.slides[0].file, fname, res.buffer));
+      return text(`Đã tạo và lưu ảnh offline (${res.provider}): <img src="${src}" alt="">`);
+    },
+    save_polls({ polls }) {
+      const d = deckNow();
+      if (!Array.isArray(polls) || !polls.length) throw new Error('Cần ít nhất 1 câu hỏi bình chọn.');
+      const saved = tx(() => {
+        const r = saveEngage(d.root, { polls }, (a, c) => ctx.editor.write(a, c));
+        ctx.editor.o.reload();
+        return r;
+      });
+      return text(`Đã lưu ${saved.polls.length} bình chọn chuẩn bị sẵn. Diễn giả bấm 1 chạm trong mục Tương tác → Bình chọn khi trình chiếu.`);
+    },
+    save_qa_prep({ items, targetMinutes }) {
+      const d = deckNow();
+      const patch = {};
+      if (Array.isArray(items)) patch.qaPrep = items;
+      if (typeof targetMinutes === 'number' && Number.isFinite(targetMinutes)) patch.targetMinutes = targetMinutes;
+      const saved = tx(() => {
+        const r = saveEngage(d.root, patch, (a, c) => ctx.editor.write(a, c));
+        ctx.editor.o.reload();
+        return r;
+      });
+      const parts = [`Đã lưu ${saved.qaPrep.length} gợi ý hỏi đáp Q&A`];
+      if (saved.targetMinutes > 0) parts.push(`đặt thời lượng mục tiêu ${saved.targetMinutes} phút`);
+      return text(parts.join(' và ') + '.');
     },
   };
   const call = async (name, args) => { const fn = Object.hasOwn(T, name) && T[name]; if (!fn) throw new Error('Không có công cụ ' + name); return fn(args || {}); };

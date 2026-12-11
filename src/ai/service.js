@@ -16,6 +16,7 @@ const { checkSlide, scan } = require('./guard');
 const { renderDeckToDir, LAYOUTS } = require('./render16');
 const { buildWebPrompt, parseWebResponse } = require('./webprompt');
 const { buildOutlinePrompt, parseOutlineResponse, outlineToDeckSpec, outlineToAiPrompt } = require('./outline');
+const { generateSlideImage } = require('./imagegen');
 
 const rid = () => crypto.randomBytes(6).toString('hex');
 const keyOf = d => (d ? d.zip || d.root : '');
@@ -38,6 +39,17 @@ class AiService {
       files: () => this.filesOf((this.run && this.run.chat) || this.load()),
       changed: abs => host.changed(abs), shoot: host.shoot, measure: host.measure,
       newDeck: (title, style) => this.createDeck(title, style),
+      generateImage: async ({ prompt, aspect }) => {
+        await this.accounts.ensureReady();
+        const d = host.deck();
+        return generateSlideImage({
+          prompt,
+          aspect,
+          style: d ? skills.of(d.root) : null,
+          accounts: this.accounts.list(),
+          signal: this.run && this.run.abort && this.run.abort.signal,
+        });
+      },
     });
   }
   async mcp() { return this._mcp || (this._mcp = await startMcp({ tools: this.tools.list, call: (n, a) => this.tools.call(n, a) })); }
@@ -396,6 +408,9 @@ function label(name, i = {}) {
     case 'use_skill': return 'Đọc kỹ năng';
     case 'read_skill_file': return 'Đọc tài liệu của kỹ năng';
     case 'use_image': return 'Đưa ảnh vào bộ slide';
+    case 'generate_image': return 'Vẽ hình minh hoạ AI';
+    case 'save_polls': return 'Chuẩn bị bình chọn (Live Poll)';
+    case 'save_qa_prep': return 'Chuẩn bị hỏi đáp Q&A';
     case 'WebSearch': return `Tìm trên web${i.query ? `: ${String(i.query).slice(0, 60)}` : ''}`;
     case 'WebFetch': return 'Đọc trang web';
     default: return name;

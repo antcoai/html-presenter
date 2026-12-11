@@ -76,8 +76,8 @@ const snapshot = () => ({ ...st, timer: { ...st.timer }, total: deck ? deck.slid
 const broadcast = () => send('state', snapshot());
 function deckInfo() {
   if (!deck) return null;
-  const { root, title, size, slides, source, id, zip } = deck;
-  return { root, title, size, slides, source, zip: zip || null, base: `/deck/${id}/`, live: true, thumbs: thumbList() };
+  const { root, title, size, slides, source, id, zip, engage } = deck;
+  return { root, title, size, slides, source, zip: zip || null, base: `/deck/${id}/`, live: true, thumbs: thumbList(), engage: engage || null };
 }
 
 async function openPackage(p) {
