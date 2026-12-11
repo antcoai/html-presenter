@@ -5,6 +5,14 @@
 // (prefetch) — bấm next là đổi ngay, không chờ tải/giải mã font/ảnh.
 (function () {
   const views = new Set();
+  /** Kiểu chuyển slide: [khung mới, khung cũ] */
+  const MOVES = {
+    slide: [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(-30%)', opacity: 0 }]],
+    zoom: [[{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }]],
+    push: [[{ transform: 'translateY(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateY(-40%) scale(.94)', opacity: .4 }]],
+    wipe: [[{ clipPath: 'polygon(0 0,0 0,-25% 100%,-25% 100%)' }, { clipPath: 'polygon(0 0,125% 0,100% 100%,-25% 100%)' }], [{ transform: 'none' }, { transform: 'scale(1.06)' }]],
+    iris: [[{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], [{ transform: 'none' }, { transform: 'scale(.96)' }]],
+  };
   const doc = f => { try { return f.contentDocument; } catch { return null; } };
 
   /** Dừng hẳn một slide (ảnh xem trước): hiệu ứng CSS, video, hẹn giờ, vòng lặp rAF. */
@@ -74,7 +82,7 @@
         if (f === this.back) holdMedia(f);
         // Slide không theo giao thức "ready": coi là sẵn sàng sau khi tải xong + chờ font.
         clearTimeout(f._lt);
-        f._lt = setTimeout(() => this.isReady(f), 900);
+        f._lt = setTimeout(() => this.isReady(f), 300);
       });
       this.stage.appendChild(f);
       return f;
@@ -128,17 +136,15 @@
       this.file = this.pending; this.pending = null;
       (window.__svLog = window.__svLog || []).push({ file: this.file, ms: Math.round(performance.now() - this.t0) });
       const old = this.front, nu = this.back;
-      const t = this.o.fade ? this.trans : 'none', ms = Math.round((this.dur || (t === 'slide' || t === 'zoom' ? 0.6 : 0)) * 1000);
+      const t = this.o.fade ? this.trans : 'none', ms = Math.round((this.dur || (MOVES[t] ? 0.7 : 0)) * 1000);
       releaseMedia(nu);
       holdMedia(old);
       this.busy = true;
-      if ((t === 'slide' || t === 'zoom') && nu.animate) {
+      if (MOVES[t] && nu.animate) {
         nu.style.transition = old.style.transition = 'none';
         nu.classList.add('on');
         const E = { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' };
-        const K = t === 'slide'
-          ? [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(-30%)', opacity: 0 }]]
-          : [[{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }]];
+        const K = MOVES[t];
         old.style.zIndex = 0; nu.style.zIndex = 1;
         nu.animate(K[0], E);
         old.animate(K[1], E).onfinish = () => old.classList.remove('on');

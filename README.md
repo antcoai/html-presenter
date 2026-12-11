@@ -1,4 +1,4 @@
-# HTML Presenter
+# OpenDeck
 
 App trình chiếu slide HTML trên Mac, có **màn người trình bày** giống PowerPoint:
 - **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ.
@@ -6,17 +6,17 @@ App trình chiếu slide HTML trên Mac, có **màn người trình bày** giố
 
 ## Cài trên Mac
 1. Lấy file trong `dist/`:
-   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.0.0-arm64-mac.zip`
-   - Mac chip Intel: `HTML Presenter-1.0.0-mac.zip`
-2. Giải nén, kéo **HTML Presenter.app** vào **Applications**.
+   - Mac chip Apple (M1/M2/M3/M4): `OpenDeck-1.0.0-arm64-mac.zip`
+   - Mac chip Intel: `OpenDeck-1.0.0-mac.zip`
+2. Giải nén, kéo **OpenDeck.app** vào **Applications**.
 3. App chưa ký số Apple, nên lần đầu mở: **chuột phải → Open → Open**.
    Nếu macOS báo *"bị hỏng, không thể mở"*, chạy trong Terminal:
    ```
-   xattr -cr "/Applications/HTML Presenter.app"
+   xattr -cr "/Applications/OpenDeck.app"
    ```
    Vẫn không mở được thì ký tạm (ad-hoc) trên máy đó:
    ```
-   codesign --force --deep --sign - "/Applications/HTML Presenter.app"
+   codesign --force --deep --sign - "/Applications/OpenDeck.app"
    ```
 
 ## Trình chiếu
@@ -80,7 +80,7 @@ Trong trình sửa, khung **Trợ lý AI** nằm ở cột phải (tab cạnh **
 - **Đính kèm:** ảnh, PDF, Word, PowerPoint, Excel, văn bản (tối đa 40 MB). PDF dạng ảnh quét không đọc được chữ.
 - **Hoàn tác lượt này:** trả mọi slide về trước lượt đó (dùng được tới khi tắt app). Ctrl/⌘Z vẫn hoàn tác từng slide.
 - **An toàn:** trợ lý chỉ có bộ công cụ làm slide và tìm web, không chạy lệnh, không đọc file máy; không thêm được script, iframe hay tài nguyên Internet vào slide; không đè lên chỗ người dùng vừa sửa tay. Nội dung slide và file đính kèm mà trợ lý đọc được gửi tới Anthropic/OpenAI.
-- Bộ mới nằm ở `Documents/HTML Presenter/` (app) hoặc `<thư mục gốc>/bo-slide-ai/` (bản web). Trò chuyện và khoá API lưu trên máy, quyền chỉ chủ máy đọc.
+- Bộ mới nằm ở `Documents/OpenDeck/` (app) hoặc `<thư mục gốc>/bo-slide-ai/` (bản web). Trò chuyện và khoá API lưu trên máy, quyền chỉ chủ máy đọc.
 
 Mã nguồn: `src/ai/` (`service.js` điều phối, `tools.js` bộ công cụ, `run.js` chạy CLI, `guard.js` kiểm nội dung), giao diện `src/ui/ai.js`.
 

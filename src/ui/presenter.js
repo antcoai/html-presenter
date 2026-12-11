@@ -145,7 +145,7 @@
 
   // ───── sự kiện từ main ─────
   hp.on('state', apply);
-  hp.on('deck', d => { if (d) { thumbs = new Array(d.slides.length).fill(null); build(d); apply(state); } });
+  hp.on('deck', d => { if (d) { thumbs = (d.thumbs || d.slides.map(() => null)).slice(); build(d); apply(state); } });
   hp.on('thumb', (i, url) => {
     thumbs[i] = url;
     document.querySelectorAll(`[data-i="${i}"]`).forEach(el => {

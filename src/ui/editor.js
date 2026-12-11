@@ -374,7 +374,7 @@
     previewing = true; drawSel(); drawHover();
     const t = (v, i) => { const a = String(v).split(','); return parseFloat(a[Math.min(i, a.length - 1)]) * (/ms/.test(a[0]) ? 1 : 1000) || 0; };
     let longest = 2200;
-    doc.querySelectorAll('[data-a], .bar-fill, .draw').forEach(el => {
+    doc.querySelectorAll('[data-a], .bar-fill, .draw, .fill, .arc').forEach(el => {
       const cs = win.getComputedStyle(el); let m = 0;
       cs.transitionDuration.split(',').forEach((_, i) => { m = Math.max(m, t(cs.transitionDelay, i) + t(cs.transitionDuration, i)); });
       longest = Math.max(longest, m + 300);
@@ -398,23 +398,28 @@
   }
 
   // ───────────── bảng thuộc tính ─────────────
-  const ANIMS = [['', 'Không có'], ['up', 'Trượt lên'], ['down', 'Trượt xuống'], ['left', 'Từ trái vào'], ['right', 'Từ phải vào'], ['fade', 'Hiện dần'],
-    ['zoom', 'Phóng to'], ['pop', 'Nảy ra'], ['blur', 'Rõ dần'], ['rise', 'Nhô lên 3D'], ['wipe', 'Quét ngang']];
-  const TRANS = [['', 'Mờ dần (mặc định)'], ['slide', 'Trượt sang'], ['zoom', 'Phóng to'], ['none', 'Không hiệu ứng']];
+  const ANIMS = () => [['', 'Không có'], ['up', 'Trượt lên'], ['down', 'Trượt xuống'], ['left', 'Từ trái vào'], ['right', 'Từ phải vào'], ['fade', 'Hiện dần'],
+    ['zoom', 'Phóng to'], ['pop', 'Nảy ra'], ['blur', 'Rõ dần'], ['rise', 'Nhô lên 3D'], ['wipe', 'Quét ngang'], ...(caps && caps.kinetic ? [['words', 'Chữ chạy từng từ'], ['mask', 'Kéo màn lên'], ['tilt', 'Xoay 3D'], ['drop', 'Rơi xuống'], ['iris', 'Mở vòng tròn']] : [])];
+  const TRANS = [['', 'Mờ dần (mặc định)'], ['slide', 'Trượt sang'], ['zoom', 'Phóng to'], ['push', 'Đẩy lên'], ['wipe', 'Quét chéo'], ['iris', 'Mở vòng tròn'], ['none', 'Không hiệu ứng']];
   const VARS = ['--navy', '--teal', '--teal-2', '--mint', '--mint-2', '--mint-soft', '--clay', '--gold', '--sky', '--plum', '--red', '--ink', '--muted', '--paper'];
   function palette() {
     const cs = win ? win.getComputedStyle(doc.documentElement) : null;
     const out = [];
     if (cs) for (const v of VARS) { const c = cs.getPropertyValue(v).trim(); if (c) out.push([`var(${v})`, c]); }
     out.push(['#ffffff', '#ffffff'], ['#000000', '#000000']);
-    return out;
+    const seen = new Set(); return out.filter(([, c]) => { const k = rgbHex2(c); return seen.has(k) ? false : seen.add(k); });
   }
+  const rgbHex2 = c => c.trim().toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3');
   const rgbHex = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? '#' + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, '0')).join('') : '#000000'; };
   function colorRow(prop, cur, allowNone) {
     return `<div class="colors" data-color="${prop}">${allowNone ? '<button class="sw none" data-v="" title="Không màu"></button>' : ''}${palette().map(([v, c]) =>
-      `<button class="sw" data-v="${esc(v)}" title="${esc(v)}" style="background:${esc(c)}"></button>`).join('')}<input type="color" value="${rgbHex(cur)}" title="Màu tuỳ chọn"></div>`;
+      `<button class="sw${rgbHex(cur) === rgbHex2(c) && !/, 0\)$/.test(cur) ? ' on' : ''}" data-v="${esc(v)}" title="${esc(c)}" style="background:${esc(c)}"></button>`).join('')}<input type="color" value="${rgbHex(cur)}" title="Màu tuỳ chọn"></div>`;
   }
-  const fld = (label, inner, cls = '') => `<label class="fld ${cls}"><span>${label}</span>${inner}</label>`;
+  /** Ô nhập. label: "Ngắn|Giải thích đầy đủ khi rê chuột". Ô có nút bên trong không được là <label> (nhấp chỗ trống sẽ bấm nhầm nút đầu). */
+  const fld = (label, inner, cls = '') => {
+    const [s, l] = label.split('|'), many = /<button/.test(inner), tag = many ? 'div' : 'label';
+    return `<${tag} class="fld ${cls}${many ? ' stack' : ''}"${l ? ` title="${l}"` : ''}><span>${s}</span>${inner}</${tag}>`;
+  };
   const num = (key, val, ph, extra = '') => `<input type="number" data-k="${key}" value="${esc(val)}" placeholder="${esc(ph)}" ${extra}>`;
 
   function renderInspector() {
@@ -425,41 +430,40 @@
     const isImg = sel.tagName === 'IMG', txt = textEditable(sel);
     const cnt = sel.matches('[data-count]') ? sel : sel.querySelector('[data-count]');
     const cfg = sel.matches('[data-cfg]') ? sel : null;
-    let h = `<div class="sec"><div class="head1"><b>${friendly(sel)}</b><code title="${esc(sel.className)}">&lt;${sel.tagName.toLowerCase()}${sel.className ? ' .' + esc(String(sel.className).split(/\s+/).join('.')) : ''}&gt;</code></div>
-      <div class="btns">
-        ${parentHp(sel) ? '<button class="btn" data-act="parent" title="Esc">↖ Khối cha</button>' : ''}
-        ${txt ? '<button class="btn" data-act="edit" title="Enter / nhấp đúp">✎ Sửa chữ</button>' : ''}
-        <button class="btn" data-act="dup" title="Ctrl/⌘D">⧉ Nhân bản</button>
-        <button class="btn danger" data-act="del" title="Delete">🗑 Xoá</button>
-      </div></div>`;
+    let h = `<div class="sec"><div class="head1"><b>${friendly(sel)}</b><div class="tools">
+        ${parentHp(sel) ? '<button data-act="parent" title="Chọn khối chứa nó (Esc)" aria-label="Chọn khối chứa nó (Esc)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v4"/></svg></button>' : ''}
+        ${txt ? '<button data-act="edit" title="Sửa chữ (Enter hoặc nhấp đúp)" aria-label="Sửa chữ (Enter hoặc nhấp đúp)"><svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg></button>' : ''}
+        <button data-act="dup" title="Nhân bản (Ctrl/⌘D)" aria-label="Nhân bản (Ctrl/⌘D)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></button>
+        <button class="danger" data-act="del" title="Xoá (Delete)" aria-label="Xoá (Delete)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      </div></div></div>`;
     if (scriptText(sel)) h += `<div class="sec"><p class="tip">Chữ trong khối này do <b>script của slide</b> tạo ra khi chạy (ví dụ hiệu ứng gõ chữ, chữ đổi theo ảnh), nên không sửa trực tiếp ở đây. Vẫn chỉnh được vị trí, màu, hiệu ứng.</p></div>`;
     if (cfg) h += `<div class="sec"><p class="tip">Chữ này lấy từ cấu hình chung <b>DECK.${esc(cfg.getAttribute('data-cfg'))}</b> trong <code>assets/config.js</code>, sửa ở đó để đổi trên mọi slide.</p></div>`;
     h += `<div class="sec"><h4>Vị trí & kích thước <button data-act="resetpos">Đặt lại</button></h4><div class="grid2">
-      ${fld('Dịch ngang X', num('tx', Math.round(t[0]), '0'))}${fld('Dịch dọc Y', num('ty', Math.round(t[1]), '0'))}
+      ${fld('X|Dịch ngang (px)', num('tx', Math.round(t[0]), '0'))}${fld('Y|Dịch dọc (px)', num('ty', Math.round(t[1]), '0'))}
       ${fld('Rộng', num('width', parseFloat(sel.style.width) || '', Math.round(r.w)))}${fld('Cao', num('height', parseFloat(sel.style.height) || '', Math.round(r.h)))}
     </div></div>`;
     if (!isImg) h += `<div class="sec"><h4>Chữ</h4><div class="grid2">
-      ${fld('Cỡ chữ (px)', num('font-size', parseFloat(sel.style.fontSize) || '', Math.round(parseFloat(cs.fontSize))))}
-      ${fld('Độ đậm', `<select data-k="font-weight">${['', '400', '500', '600', '700', '800'].map(w => `<option value="${w}" ${sel.style.fontWeight === w ? 'selected' : ''}>${w || 'Mặc định (' + cs.fontWeight + ')'}</option>`).join('')}</select>`)}
-      ${fld('Giãn dòng', num('line-height', sel.style.lineHeight || '', (parseFloat(cs.lineHeight) / parseFloat(cs.fontSize) || 1.4).toFixed(2), 'step="0.05" min="0.8" max="3"'))}
-      ${fld('Căn lề', `<div class="seg" data-seg="text-align">${[['left', '⟸'], ['center', '≡'], ['right', '⟹']].map(([v, l]) => `<button data-v="${v}" class="${cs.textAlign === v || (v === 'left' && cs.textAlign === 'start') ? 'on' : ''}">${l}</button>`).join('')}</div>`)}
+      ${fld('Cỡ|Cỡ chữ (px)', num('font-size', parseFloat(sel.style.fontSize) || '', Math.round(parseFloat(cs.fontSize))))}
+      ${fld('Đậm|Độ đậm của chữ', `<select data-k="font-weight">${['', '400', '500', '600', '700', '800'].map(w => `<option value="${w}" ${sel.style.fontWeight === w ? 'selected' : ''}>${w || cs.fontWeight}</option>`).join('')}</select>`)}
+      ${fld('Giãn dòng|Khoảng cách giữa các dòng', num('line-height', sel.style.lineHeight || '', (parseFloat(cs.lineHeight) / parseFloat(cs.fontSize) || 1.4).toFixed(2), 'step="0.05" min="0.8" max="3"'))}
+      ${fld('Căn lề', `<div class="seg" data-seg="text-align">${[['left', '4 6h16M4 12h10M4 18h13'], ['center', '4 6h16M7 12h10M5 18h14'], ['right', '4 6h16M10 12h10M7 18h13']].map(([v, l]) => `<button data-v="${v}" class="${cs.textAlign === v || (v === 'left' && cs.textAlign === 'start') ? 'on' : ''}"><svg viewBox="0 0 24 24"><path d="M${l}"/></svg></button>`).join('')}</div>`, 'full')}
       ${fld('Màu chữ', colorRow('color', cs.color), 'full')}
     </div></div>`;
     h += `<div class="sec"><h4>Nền & viền</h4><div class="grid2">
       ${fld('Màu nền', colorRow('background', cs.backgroundColor, true), 'full')}
-      ${fld('Bo góc (px)', num('border-radius', parseFloat(sel.style.borderRadius) || '', Math.round(parseFloat(cs.borderTopLeftRadius)) || 0))}
-      ${fld('Độ mờ (%)', num('opacity', sel.style.opacity ? Math.round(sel.style.opacity * 100) : '', 100, 'min="0" max="100" step="5"'))}
+      ${fld('Bo góc|Bo góc (px)', num('border-radius', parseFloat(sel.style.borderRadius) || '', Math.round(parseFloat(cs.borderTopLeftRadius)) || 0))}
+      ${fld('Độ mờ|Độ mờ (%)', num('opacity', sel.style.opacity ? Math.round(sel.style.opacity * 100) : '', 100, 'min="0" max="100" step="5"'))}
     </div></div>`;
-    if (isImg) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">🖼 Thay ảnh…</button></div><div class="grid2" style="margin-top:10px">
+    if (isImg) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">Thay ảnh…</button></div><div class="grid2" style="margin-top:10px">
       ${fld('Cách vừa khung', `<select data-k="object-fit">${[['', 'Mặc định'], ['cover', 'Phủ kín (cắt bớt)'], ['contain', 'Vừa trọn ảnh']].map(([v, l]) => `<option value="${v}" ${sel.style.objectFit === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
     </div></div>`;
-    else if (!txt) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">🖼 Đặt ảnh vào khối…</button></div></div>`;
+    else if (!txt) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">Đặt ảnh vào khối…</button></div></div>`;
     h += motionPanel(sel, cs, cnt);
-    h += `<div class="sec"><h4>Component</h4><div id="saveComp"><button class="btn wide" data-act="savecomp">＋ Lưu khối này thành component</button></div></div>`;
-    h += `<div class="sec"><h4>Nâng cao</h4><div class="grid2">
+    h += `<div class="sec"><div id="saveComp"><button class="btn wide" data-act="savecomp">Lưu khối này thành mẫu dùng lại</button></div></div>`;
+    h += `<details class="sec"><summary>Nâng cao</summary><div class="grid2">
       ${fld('Class', `<input type="text" data-attr="class" value="${esc(srcOf(sel) ? srcOf(sel)[1] : sel.getAttribute('class') || '')}">`, 'full')}
       ${fld('CSS inline', `<textarea class="code" data-attr="style">${esc(srcOf(sel) ? srcOf(sel)[2] : sel.getAttribute('style') || '')}</textarea>`, 'full')}
-    </div></div>`;
+    </div></details>`;
     el.innerHTML = h;
     bindElementPanel();
   }
@@ -479,6 +483,7 @@
     const all = sels.join(' , ');
     return {
       dataA: /\[data-a/.test(all),
+      kinetic: /\.wi\b/.test(all),
       loops: LOOPS.filter(([c]) => new RegExp('\\.' + c.replace('-', '\\-') + '(?![\\w-])').test(all)),
       runtime: +(win.DECK_RUNTIME || 1),
     };
@@ -493,26 +498,26 @@
     const defDur = el.matches('.bar-fill, .draw') ? 1.6 : 0.8;
     let h = '';
     if (caps.dataA || a) {
-      h += `<div class="sec"><h4>Xuất hiện <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">
-        ${fld('Kiểu', `<select data-anim>${ANIMS.map(([v, l]) => `<option value="${v}" ${a === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}`;
-    } else if (timed) h += `<div class="sec"><h4>Chạy dần <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">`;
+      h += `<div class="sec"><h4>Xuất hiện <button data-act="preview">Xem thử</button></h4><div class="grid2">
+        ${fld('Kiểu', `<select data-anim>${ANIMS().map(([v, l]) => `<option value="${v}" ${a === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}`;
+    } else if (timed) h += `<div class="sec"><h4>Chạy dần <button data-act="preview">Xem thử</button></h4><div class="grid2">`;
     if (timed) h += `
         ${fld('Thứ tự', num('--d', order, '0', 'min="0" max="40" step="1"'))}
-        ${fld('Bắt đầu sau (giây)', num('transition-delay', sec2(st.transitionDelay), autoDelay.toFixed(2), 'min="0" max="30" step="0.05"'))}
-        ${fld('Thời lượng (giây)', num('transition-duration', sec2(st.transitionDuration), defDur, 'min="0.05" max="10" step="0.1"'))}
-        ${fld('Kiểu chuyển động', `<select data-k="transition-timing-function">${EASES.map(([v, l]) => `<option value="${esc(v)}" ${st.transitionTimingFunction === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
-    if (caps.dataA || a || timed) h += `</div>${timed ? '<p class="tip" style="margin-top:8px">Để trống “Bắt đầu sau” thì tính theo thứ tự (mỗi bậc 0,09 giây).</p>' : ''}</div>`;
+        ${fld('Trễ (s)|Bắt đầu sau bao nhiêu giây', num('transition-delay', sec2(st.transitionDelay), autoDelay.toFixed(2), 'min="0" max="30" step="0.05"'))}
+        ${fld('Dài (s)|Chạy trong bao nhiêu giây', num('transition-duration', sec2(st.transitionDuration), defDur, 'min="0.05" max="10" step="0.1"'))}
+        ${fld('Nhịp|Kiểu chuyển động nhanh chậm', `<select data-k="transition-timing-function">${EASES.map(([v, l]) => `<option value="${esc(v)}" ${st.transitionTimingFunction === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
+    if (caps.dataA || a || timed) h += `</div>${timed ? '<p class="tip" style="margin-top:8px">Để trống “Trễ” thì tính theo thứ tự (mỗi bậc 0,09 giây).</p>' : ''}</div>`;
     if (!caps.dataA && !a && !timed) h += `<div class="sec"><h4>Xuất hiện</h4><p class="tip">Bộ slide này không dùng hệ hiệu ứng <code>data-a</code> nên không đặt hiệu ứng xuất hiện ở đây được.</p></div>`;
     if (cnt) {
       const g = k => esc(cnt.getAttribute(k) ?? '');
-      h += `<div class="sec"><h4>Nhảy số <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">
+      h += `<div class="sec"><h4>Nhảy số <button data-act="preview">Xem thử</button></h4><div class="grid2">
         ${fld('Giá trị', `<input type="number" data-ca="data-count" value="${g('data-count')}" step="any">`)}
-        ${fld('Số chữ số lẻ', `<input type="number" data-ca="data-dec" value="${g('data-dec')}" placeholder="0" min="0" max="4">`)}`;
+        ${fld('Số lẻ|Số chữ số sau dấu phẩy', `<input type="number" data-ca="data-dec" value="${g('data-dec')}" placeholder="0" min="0" max="4">`)}`;
       if (caps.runtime >= 2) h += `
-        ${fld('Thời gian chạy (giây)', `<input type="number" data-ca="data-dur" value="${g('data-dur')}" placeholder="1.6" min="0" max="20" step="0.1">`)}
-        ${fld('Bắt đầu sau (giây)', `<input type="number" data-ca="data-start" value="${g('data-start')}" placeholder="${(((+cnt.getAttribute('data-delay') || 0) * 90 + 350) / 1000).toFixed(2)}" min="0" max="30" step="0.05">`)}
-        ${fld('Chữ đứng trước', `<input type="text" data-ca="data-prefix" value="${g('data-prefix')}" placeholder="vd: +">`)}
-        ${fld('Chữ đứng sau', `<input type="text" data-ca="data-suffix" value="${g('data-suffix')}" placeholder="vd: %">`)}
+        ${fld('Chạy (s)|Thời gian chạy số (giây)', `<input type="number" data-ca="data-dur" value="${g('data-dur')}" placeholder="1.6" min="0" max="20" step="0.1">`)}
+        ${fld('Trễ (s)|Bắt đầu sau bao nhiêu giây', `<input type="number" data-ca="data-start" value="${g('data-start')}" placeholder="${(((+cnt.getAttribute('data-delay') || 0) * 90 + 350) / 1000).toFixed(2)}" min="0" max="30" step="0.05">`)}
+        ${fld('Trước|Chữ đứng trước số', `<input type="text" data-ca="data-prefix" value="${g('data-prefix')}" placeholder="vd: +">`)}
+        ${fld('Sau|Chữ đứng sau số', `<input type="text" data-ca="data-suffix" value="${g('data-suffix')}" placeholder="vd: %">`)}
         <label class="check full"><input type="checkbox" data-cgroup ${cnt.getAttribute('data-group') === '0' ? '' : 'checked'}> Có dấu chấm ngăn hàng nghìn (1.234)</label>`;
       h += `</div>${caps.runtime >= 2 ? '' : '<p class="tip" style="margin-top:8px">Bộ slide dùng <code>deck.js</code> đời cũ: chỉ chỉnh được giá trị và số lẻ. Chép <code>assets/deck.js</code> mới từ mẫu để có thêm thời gian chạy, chữ trước/sau.</p>'}</div>`;
     }
@@ -521,8 +526,8 @@
       const ad = st.animationDuration;
       h += `<div class="sec"><h4>Chuyển động lặp</h4><div class="grid2">
         ${fld('Kiểu', `<select data-loop>${[['', 'Không'], ...caps.loops].map(([v, l]) => `<option value="${v}" ${curLoop === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-        ${curLoop ? fld('Một vòng (giây)', num('animation-duration', sec2(ad), sec2(cs.animationDuration) || '', 'min="0.2" max="120" step="0.5"')) : ''}
-      </div><p class="tip" style="margin-top:8px">Trong trình sửa chuyển động lặp tạm dừng cho dễ chọn; bấm <b>Xem hiệu ứng</b> để xem.</p></div>`;
+        ${curLoop ? fld('Vòng (s)|Một vòng mất bao nhiêu giây', num('animation-duration', sec2(ad), sec2(cs.animationDuration) || '', 'min="0.2" max="120" step="0.5"')) : ''}
+      </div><p class="tip" style="margin-top:8px">Trong trình sửa chuyển động lặp tạm dừng cho dễ chọn; bấm phím <b>P</b> để xem.</p></div>`;
     }
     return h;
   }
@@ -648,20 +653,19 @@
   function slidePanel() {
     const s = deck.slides[idx], st = stageEl();
     const dark = st && st.classList.contains('dark'), nofoot = st && st.hasAttribute('data-nofoot');
-    return `<div class="sec"><div class="head1"><b>Slide ${idx + 1}</b><code>${esc(file)}</code></div>
-      <div class="btns"><button class="btn" data-sact="dup">⧉ Nhân bản slide</button><button class="btn danger" data-sact="del">🗑 Xoá slide</button></div></div>
+    return `<div class="sec"><div class="head1"><b>Slide ${idx + 1}</b><div class="tools"><button data-sact="dup" title="Nhân bản slide" aria-label="Nhân bản slide"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></button><button class="danger" data-sact="del" title="Xoá slide" aria-label="Xoá slide"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div></div></div>
       <div class="sec"><h4>Thông tin</h4><div class="grid2">
         ${fld('Tiêu đề slide', `<input type="text" id="sTitle" value="${esc(s.title)}">`, 'full')}
         ${fld('Ghi chú người nói', `<textarea id="sNotes" placeholder="Chỉ hiện trên màn người trình bày">${esc(s.notes || '')}</textarea>`, 'full')}
       </div></div>
       <div class="sec"><h4>Chuyển slide</h4><div class="grid2">
-        ${fld('Hiệu ứng khi chuyển tới slide này', `<select id="sTrans">${TRANS.map(([v, l]) => `<option value="${v}" ${(s.transition || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
-        ${fld('Thời lượng (giây)', `<input type="number" id="sTransDur" value="${s.transitionDuration || ''}" placeholder="${s.transition === 'slide' || s.transition === 'zoom' ? '0.6' : '0.45'}" min="0.1" max="5" step="0.05">`)}
+        ${fld('Kiểu|Hiệu ứng khi chuyển tới slide này', `<select id="sTrans">${TRANS.map(([v, l]) => `<option value="${v}" ${(s.transition || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
+        ${fld('Dài (s)|Chuyển trong bao nhiêu giây', `<input type="number" id="sTransDur" value="${s.transitionDuration || ''}" placeholder="${s.transition && s.transition !== 'fade' ? '0.7' : '0.45'}" min="0.1" max="5" step="0.05">`)}
       </div></div>
       ${st ? `<div class="sec"><h4>Nền slide</h4>
         <label class="check"><input type="checkbox" id="sDark" ${dark ? 'checked' : ''}> Nền tối</label>
         <label class="check"><input type="checkbox" id="sFoot" ${nofoot ? '' : 'checked'}> Hiện chân trang (tên bài + số trang)</label>
-        <div class="fld" style="margin-top:10px"><span>Màu nền riêng</span>${colorRow('background', win.getComputedStyle(st).backgroundColor, true)}</div>
+        <div class="fld stack" style="margin-top:12px"><span>Màu nền riêng</span>${colorRow('background', win.getComputedStyle(st).backgroundColor, true)}</div>
       </div>` : ''}
       <div class="sec"><p class="tip"><b>Mẹo:</b> nhấp một khối để chọn; nhấp đúp vào chữ để sửa; giữ Ctrl/⌘ khi nhấp để chọn thẳng phần tử bên trong; giữ Shift khi kéo để đi thẳng hàng; mũi tên để dịch 1px (Shift: 10px).</p></div>`;
   }
@@ -792,8 +796,8 @@
   // ───────────── nút thanh trên ─────────────
   $('bUndo').onclick = () => undo(false);
   $('bRedo').onclick = () => undo(true);
-  $('bPreview').onclick = () => preview();
   $('bPlay').onclick = async () => { commitEdit(); flushStyle(); await queue; hp.cmd('start', idx); };
+  $('bHome').onclick = async () => { commitEdit(); flushStyle(); await queue; if (WEB) location.href = '/#home'; else { localStorage.setItem('hp-home', Date.now()); window.close(); } };
   $('bBack').onclick = async () => { commitEdit(); flushStyle(); await queue; if (WEB) location.href = '/'; else window.close(); };
   $('bZip').onclick = async () => {
     commitEdit(); flushStyle(); await queue;
@@ -815,7 +819,7 @@
     const gone = !other && !d.slides.some(s => s.file === file);
     deck = d;
     if (!other && !gone) idx = d.slides.findIndex(s => s.file === file);
-    if (d.slides.map(s => s.file).join('|') !== prev) thumbs = d.slides.map(() => null);
+    if (d.slides.map(s => s.file).join('|') !== prev) thumbs = (d.thumbs || d.slides.map(() => null)).slice();
     renderList(); markList();
     if (!sel) renderInspector();
     $('docTitle').textContent = d.title;

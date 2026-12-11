@@ -1,6 +1,6 @@
 {
-  "name": "html-presenter",
-  "productName": "HTML Presenter",
+  "name": "opendeck",
+  "productName": "OpenDeck",
   "version": "1.0.0",
   "description": "Trình chiếu slide HTML với màn người trình bày, kiểu PowerPoint",
   "main": "src/main.js",
@@ -14,7 +14,7 @@
   },
   "build": {
     "appId": "local.htmlpresenter.app",
-    "productName": "HTML Presenter",
+    "productName": "OpenDeck",
     "files": [
       "src/**/*",
       "package.json"

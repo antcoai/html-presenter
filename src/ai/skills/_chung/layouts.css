@@ -45,7 +45,7 @@
 .l-tuyenbo .lead,.l-trichdan .lead{margin:0;font-size:32px}
 .q{font-size:68px;line-height:1.32;color:var(--head);max-width:1520px;text-wrap:balance}
 .l-trichdan .mk{font-family:var(--font-h);font-size:240px;line-height:.7;height:110px;color:var(--em)}
-.who b{display:block;font-size:30px;color:var(--head);font-family:var(--font-t)} .who span{font-size:23px;color:var(--muted)}
+.who b{display:block;font-size:30px;color:var(--head);font-family:var(--font-t)} .who span{display:block;margin-top:8px;font-size:23px;color:var(--muted)}
 .dark .who b{color:#fff} .dark .who span{color:rgba(255,255,255,.66)}
 
 /* thẻ */
@@ -111,8 +111,8 @@
 .go .donut .arc{stroke-dasharray:var(--v) 100}
 .donut-mid{position:absolute;left:140px;top:350px;width:600px;height:600px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .legend{position:absolute;left:880px;right:140px;top:380px;bottom:180px;display:flex;flex-direction:column;justify-content:center}
-.lg{display:grid;grid-template-columns:28px 1fr auto;gap:26px;align-items:center;padding:28px 0;border-bottom:1px solid var(--line);font-size:30px;color:var(--body)}
-.lg i{width:28px;height:28px;border-radius:8px;background:var(--c,var(--em))} .lg b{font-family:var(--font-h);font-weight:var(--hw);font-size:46px;color:var(--head)}
+.lgd{display:grid;grid-template-columns:28px 1fr auto;gap:26px;align-items:center;padding:28px 0;border-bottom:1px solid var(--line);font-size:30px;color:var(--body)}
+.lgd i{width:28px;height:28px;border-radius:8px;background:var(--c,var(--em))} .lgd b{font-family:var(--font-h);font-weight:var(--hw);font-size:46px;color:var(--head)}
 
 /* bảng */
 .l-bang .tblw{position:absolute;left:140px;right:140px;top:350px}
@@ -131,3 +131,14 @@
 .l-anhchu .h2{font-size:62px} .l-anhchu .lead{margin:0}
 .l-anhchu .kicker{position:static}
 .l-anhchu .foot{left:1000px}
+
+.h2{font-size:72px} .head .lead{font-size:30px}
+.l-the .card .t-lg{margin-top:auto;font-size:40px} .l-the .card .t-md{font-size:28px}
+.st .t-lg{margin-top:auto;font-size:38px} .st .t-md{font-size:26px}
+.l-lotrinh .road{top:480px} .l-lotrinh .line{top:507px} .ms .when{font-size:52px} .ms .t-lg{font-size:36px} .ms .t-md{font-size:26px}
+.vs .ticks{gap:26px} .vs .ticks li{font-size:30px} .vs .t-xl{font-size:44px}
+.tbl{font-size:30px} .tbl td{padding:32px 30px}
+.l-mucluc .h1 em,.l-camon .h1 em{white-space:nowrap}
+.dark .l-trichdan .mk,.dark .mk{color:var(--em-dark)}
+.dark .foot .pg b{color:inherit}
+.donut{overflow:visible}

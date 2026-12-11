@@ -16,7 +16,7 @@ code{font:12.5px ui-monospace,"SF Mono",Menlo,monospace;background:#f0eeec;paddi
 body.mac .top{padding-left:84px}
 .drag{position:absolute;inset:0;-webkit-app-region:drag}
 .top > *:not(.drag){position:relative;-webkit-app-region:no-drag}
-.brand{display:flex;align-items:center;gap:10px;min-width:0;pointer-events:none}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
 .logo{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;background:#fff;color:var(--acc);font-size:12px}
 .brand b{font-weight:600;font-size:14px}
 .doc{opacity:.8;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

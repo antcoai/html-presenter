@@ -1,0 +1,22 @@
+:root{
+  --faint:#728083;
+  --font:'Plus Jakarta Sans',system-ui,sans-serif;
+  --font-h:var(--font);
+  --font-t:var(--font);
+  --hw:700;
+  --hls:-.03em;
+  --hlh:1.16;
+  --cover:128px;
+  --em-style:normal;
+  --em:#18705f;
+  --em-dark:#2fbf9b;
+  --head:#0a2629;
+  --card:#ffffff;
+  --dark:#0a2629;
+}
+.stage.dark::before{content:"";position:absolute;right:-240px;top:90px;width:900px;height:900px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 88px,rgba(127,220,193,.2) 88px 90px);animation:hd 18s ease-in-out infinite alternate}
+@keyframes hd{to{transform:scale(1.12) rotate(20deg)}}
+.l-tuyenbo::after{content:"";position:absolute;left:0;top:0;bottom:0;width:28px;background:var(--mint)}
+.l-the .card:nth-child(2){background:var(--navy);border-color:var(--navy)}
+.l-the .card:nth-child(2) .t-lg{color:#fff}.l-the .card:nth-child(2) .t-md{color:rgba(255,255,255,.78)}
+.l-mucluc{background:#fff}.l-mucluc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:740px;background:var(--mint-soft)}

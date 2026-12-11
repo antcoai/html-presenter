@@ -2,68 +2,54 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>HTML Presenter</title>
+<link rel="icon" href="logo.svg">
+<title>OpenDeck</title>
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="ai.css">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <!-- ───── Thanh trên (ribbon gọn) ───── -->
 <header class="top">
   <div class="drag"></div>
-  <div class="brand"><span class="logo">▶</span><b class="app">HTML Presenter</b><span id="docTitle" class="doc"></span></div>
+  <div class="brand"><button class="logo" id="bHome" title="Trang chủ" aria-label="Trang chủ"><svg viewBox="0 0 32 32"><rect x="9" y="4" width="19" height="14" rx="3.5" fill="#f3a48c" stroke="none" transform="rotate(8 18 11)"/><rect x="3" y="10" width="23" height="17" rx="4" fill="#c43e1c" stroke="none"/><path d="M12 14.8l6.500 3.700-6.500 3.700z" fill="#fff" stroke="none"/></svg></button><b class="app">OpenDeck</b><button class="btn" id="bHome2"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Trang chủ</button><span id="docTitle" class="doc"></span></div>
   <div class="acts">
+    <button class="btn" id="bBackDeck" hidden><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span></span></button>
     <button class="btn" id="bEdit" disabled title="Chỉnh sửa slide (E)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Chỉnh sửa</button>
     <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (⌘⇧↵ / F5)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button>
-    <div class="menu">
-      <button class="btn more" data-menu title="Khác" aria-label="Khác"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" class="fill"/><circle cx="12" cy="12" r="1.2" class="fill"/><circle cx="19" cy="12" r="1.2" class="fill"/></svg></button>
-      <div class="pop">
-        <button class="it" id="bFromCur" disabled><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu từ slide này</button>
-        <button class="it" id="bScreen" disabled><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span id="screenLbl">Màn chiếu: Tự động</span></button>
-        <div class="sub pop" id="screenPop"></div>
-        <hr>
-        <button class="it" id="bAiNew" hidden><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span>Tạo bằng AI</span></button>
-        <button class="it" id="bOpen"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Mở gói…</button>
-      </div>
-    </div>
   </div>
 </header>
 
 <!-- ───── Màn bắt đầu (chưa mở gói) ───── -->
 <section id="start" class="start">
   <div class="startIn">
-    <h1>Trình chiếu slide HTML</h1>
-    <p class="sub">Mở một gói slide, cắm máy chiếu, bấm <b>Trình chiếu</b>. Slide lên màn chiếu, còn màn này hiện ghi chú, đồng hồ và slide kế tiếp.</p>
-    <form id="aiNew" class="aiNew">
-      <b><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Tạo bài trình bày bằng AI</b>
-      <textarea id="aiText" rows="3" placeholder="Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng"></textarea>
-      <div class="aiFiles" id="aiFiles"></div>
-      <div class="aiRow"><button type="button" class="aiClip" id="aiClip">Đính kèm PDF, Word, PowerPoint, ảnh…</button><select id="aiAcc" title="Tài khoản AI"></select><button class="aiGo" id="aiGo">Tạo slide</button></div>
+    <div class="hero">
+      <h1>Bạn muốn trình bày điều gì?</h1>
+      <form id="aiNew" class="aiNew">
+        <div class="aiFiles" id="aiFiles"></div>
+        <textarea id="aiText" rows="1" aria-label="Mô tả bài cần làm" placeholder="Mô tả bài bạn cần làm…"></textarea>
+        <div class="aiRow">
+          <button type="button" class="aiClip" id="aiClip" title="Đính kèm tài liệu, ảnh" aria-label="Đính kèm tài liệu, ảnh"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" class="aiStyle" id="aiStyleBtn" aria-expanded="false" aria-controls="aiStyles"></button>
+          <select id="aiAcc" title="Tài khoản AI" aria-label="Tài khoản AI"></select>
+          <button class="aiGo" id="aiGo" title="Tạo slide (Enter)" aria-label="Tạo slide"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+        <div class="styles" id="aiStyles" role="radiogroup" aria-label="Phong cách" hidden></div>
+        <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
+      </form>
       <p class="aiErr" id="aiErr" hidden></p>
-      <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
-    </form>
-    <div id="drop" class="drop">
-      <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a></span></div>
+      <div class="ideas" id="ideas">
+        <button type="button" data-t="Làm 10 slide báo cáo kết quả công việc quý này cho ban lãnh đạo: kết quả nổi bật, số liệu, khó khăn, kế hoạch quý tới.">Báo cáo kết quả</button>
+        <button type="button" data-t="Làm 10 slide gọi vốn: vấn đề, giải pháp, thị trường, mô hình kinh doanh, lợi thế, lộ trình, số vốn cần gọi.">Gọi vốn</button>
+        <button type="button" data-t="Làm 8 slide giới thiệu công ty cho khách hàng mới: chúng tôi là ai, làm gì, khách hàng tiêu biểu, vì sao chọn chúng tôi, liên hệ.">Giới thiệu công ty</button>
+        <button type="button" data-t="Làm 12 slide đào tạo nhân viên mới về chủ đề: ">Bài đào tạo</button>
+        <button type="button" data-t="Làm bài trình bày từ tài liệu đính kèm, khoảng 10 slide, giữ đúng số liệu trong tài liệu.">Từ tài liệu có sẵn</button>
+      </div>
     </div>
     <div id="recentBox" class="recentBox">
-      <h3>Gần đây</h3>
+      <div class="rh"><h2>Bài gần đây</h2><a href="#" id="aOpen" class="open">Mở bài từ máy</a></div>
       <div id="recent" class="recent"></div>
     </div>
-    <details class="spec">
-      <summary>Chuẩn gói slide</summary>
-      <p>Một thư mục (hoặc file .zip) có <code>deck.json</code> ở gốc. Mỗi slide là một file HTML 1920×1080:</p>
-<pre>{
-  "title": "Tên bài trình bày",
-  "size": [1920, 1080],
-  "slides": [
-    { "file": "slides/01-bia.html", "title": "Trang bìa",
-      "notes": "Ghi chú người nói…" },
-    "slides/02-noi-dung.html"
-  ]
-}</pre>
-      <p>Có thể viết ghi chú ngay trong slide bằng <code>&lt;aside class="notes"&gt;…&lt;/aside&gt;</code>. Phần này không hiện trên màn chiếu. Gói kiểu <code>assets/config.js</code> (<code>window.SLIDES</code>) cũng mở được.</p>
-      <p>Để hiệu ứng chạy đúng lúc slide xuất hiện, slide có thể gửi <code>parent.postMessage({deck:'ready'},'*')</code> khi đã tải xong và lắng nghe <code>{deck:'play'}</code> để bắt đầu hiệu ứng.</p>
-    </details>
   </div>
 </section>
 
@@ -84,7 +70,6 @@
   <span id="stRight"></span>
 </footer>
 
-<script src="menu.js"></script>
 <script src="slideview.js"></script>
 <script src="home.js"></script>
 <script src="ai-home.js"></script>

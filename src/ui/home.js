@@ -3,28 +3,29 @@
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const init = await hp.init();
   if (init.platform === 'darwin') document.body.classList.add('mac');
-  let deck = null, state = init.state, thumbs = init.thumbs.slice(), prefs = init.prefs, displays = init.displays;
+  let deck = null, state = init.state, thumbs = init.thumbs.slice(), prefs = init.prefs;
   let view = null;
 
   // ───── màn bắt đầu ─────
   function renderRecent() {
     const r = prefs.recent || [];
-    $('recentBox').style.display = r.length ? '' : 'none';
     $('recent').innerHTML = r.map(x => `
-      <div class="r" data-p="${esc(x.path)}">
-        <div class="ic">${/\.zip$/i.test(x.path) ? 'ZIP' : 'HTML'}</div>
-        <div class="t"><b>${esc(x.title)}</b><span>${esc(x.path)}</span></div>
-        <small style="color:var(--mut2)">${x.count} slide</small>
-        <button class="x" title="Bỏ khỏi danh sách">×</button>
+      <div class="r" data-p="${esc(x.path)}" data-id="${esc(x.id || '')}" tabindex="0" role="button" title="${esc(x.path)}">
+        <div class="cv">${x.cover ? `<img src="${esc(x.cover)}" alt="">` : `<span>${esc(x.title)}</span>`}</div>
+        <div class="t"><b>${esc(x.title)}</b><small>${x.count} slide${/\.zip$/i.test(x.path) ? ' · file .zip' : ''}</small></div>
+        <button class="x" title="Bỏ khỏi danh sách" aria-label="Bỏ khỏi danh sách">×</button>
       </div>`).join('');
+    if (!r.length) $('recent').innerHTML = '<p class="none">Chưa có bài nào. Mô tả ý tưởng ở trên để tạo bài đầu tiên.</p>';
+    $('recent').querySelectorAll('.r').forEach(el => { if (el.dataset.id && !el.querySelector('.cv img') && !/\.zip$/i.test(el.dataset.p)) SlideView.mini(el.querySelector('.cv'), `/bia/${el.dataset.id}/`, 1920, 1080); });
   }
+  $('recent').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.r')) { e.stopPropagation(); hp.openPath(e.target.dataset.p); } };
   $('recent').onclick = async e => {
     const r = e.target.closest('.r'); if (!r) return;
     if (e.target.closest('.x')) { prefs = await hp.forgetRecent(r.dataset.p); renderRecent(); return; }
     hp.openPath(r.dataset.p);
   };
   const open = e => { if (e) e.preventDefault(); hp.openDialog(); };
-  $('bOpen').onclick = open; $('aOpen').onclick = open;
+  $('aOpen').onclick = open;
 
   // Kéo thả
   let dragN = 0;
@@ -43,8 +44,8 @@
     thumbs = thumbs.length === d.slides.length ? thumbs : new Array(d.slides.length).fill(null);
     document.body.classList.add('has');
     $('docTitle').textContent = d.title;
-    document.title = d.title + ' — HTML Presenter';
-    for (const b of ['bFromStart', 'bFromCur', 'bScreen', 'bEdit']) $(b).disabled = false;
+    document.title = d.title + ' — OpenDeck';
+    for (const b of ['bFromStart', 'bEdit']) $(b).disabled = false;
     $('list').innerHTML = d.slides.map((s, i) => `
       <div class="it2" data-i="${i}" title="${esc(s.title)}">
         <div class="num">${i + 1}</div>
@@ -65,6 +66,7 @@
     if (!deck) return;
     const i = s.index;
     view.show(deck.slides[i].file);
+    view.prefetch((deck.slides[i + 1] || {}).file);
     const n = deck.slides[i].notes;
     $('notes').textContent = n || 'Slide này chưa có ghi chú. Thêm "notes" trong deck.json hoặc <aside class="notes"> trong slide.';
     $('notes').classList.toggle('empty', !n);
@@ -72,15 +74,16 @@
     const c = $('list').querySelector('.it2.cur'); if (c) c.scrollIntoView({ block: 'nearest' });
   }
   $('list').onclick = e => { const t = e.target.closest('.it2'); if (t) hp.select(+t.dataset.i); };
+  // rê chuột vào slide nào thì tải sẵn slide đó
+  $('list').onmouseover = e => { const t = e.target.closest('.it2'); clearTimeout(build.h); if (t && view) build.h = setTimeout(() => view.prefetch(deck.slides[+t.dataset.i].file), 60); };
   $('list').ondblclick = e => { const t = e.target.closest('.it2'); if (t) hp.cmd('start', +t.dataset.i); };
   $('bFromStart').onclick = () => hp.cmd('start', 0);
-  $('bFromCur').onclick = () => hp.cmd('start', state.index);
   $('bEdit').onclick = () => hp.cmd('edit', state.index);
   $('preview').ondblclick = () => hp.cmd('start', state.index);
 
   // Phím trong màn xem trước: lên/xuống chọn slide, Enter/F5 trình chiếu
   addEventListener('keydown', e => {
-    if (!deck || e.metaKey || e.ctrlKey) return;
+    if (!deck || e.metaKey || e.ctrlKey || !document.body.classList.contains('has') || e.target.closest('input,textarea,select,[contenteditable]')) return;
     if (['ArrowDown', 'ArrowRight', 'PageDown'].includes(e.key)) { e.preventDefault(); hp.select(state.index + 1); }
     else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); hp.select(state.index - 1); }
     else if (e.key === 'Home') hp.select(0);
@@ -88,39 +91,17 @@
     else if (e.key === 'Enter') hp.cmd('start', state.index);
   });
 
-  // ───── chọn màn chiếu ─────
-  function renderScreens() {
-    const auto = !prefs.audienceDisplayId || !displays.some(d => d.id === prefs.audienceDisplayId);
-    const sel = displays.find(d => d.id === prefs.audienceDisplayId);
-    $('screenLbl').textContent = 'Màn chiếu: ' + (auto ? (displays.length > 1 ? 'Tự động' : 'Chỉ 1 màn') : sel.label);
-    let h = `<div class="h">Chiếu slide lên</div>`;
-    h += `<button class="it" data-d="auto"><span class="chk">${auto ? '✓' : ''}</span>Tự động (màn ngoài, nếu có)</button>`;
-    h += displays.map(d => `<button class="it" data-d="${d.id}"><span class="chk">${!auto && d.id === prefs.audienceDisplayId ? '✓' : ''}</span>${esc(d.label)}${d.primary ? ' (chính)' : ''}<small>${d.size}</small></button>`).join('');
-    h += `<div class="tip">${displays.length > 1
-      ? `Đang thấy ${displays.length} màn hình. Slide lên màn chiếu, màn còn lại hiện màn người trình bày.`
-      : 'Đang thấy 1 màn hình. Cắm máy chiếu và tắt chế độ “Mirror” trong Cài đặt → Màn hình để chiếu sang màn ngoài. Khi chỉ có 1 màn, bấm Tab để đổi qua lại giữa màn chiếu và màn người trình bày.'}</div>`;
-    $('screenPop').innerHTML = h;
-  }
-  $('bScreen').onclick = e => { e.stopPropagation(); renderScreens(); $('screenPop').classList.toggle('on'); };
-  $('screenPop').onclick = e => {
-    const b = e.target.closest('.it'); if (!b) return;
-    hp.cmd('setAudienceDisplay', b.dataset.d === 'auto' ? null : Number(b.dataset.d));
-    $('screenPop').classList.remove('on');
-  };
-  addEventListener('click', () => $('screenPop').classList.remove('on'));
-
   // ───── sự kiện ─────
-  hp.on('deck', d => { if (d) { thumbs = []; build(d); apply(state); } });
+  hp.on('deck', d => { if (d) { thumbs = (d.thumbs || []).slice(); build(d); apply(state); } });
   hp.on('state', apply);
   hp.on('thumb', (i, url) => {
     thumbs[i] = url;
     const el = $('list').querySelector(`[data-i="${i}"] .th`);
     if (el) el.innerHTML = `<img src="${url}" alt="">`;
   });
-  hp.on('displays', (d, p) => { displays = d; prefs = p; renderScreens(); });
-  hp.on('prefs', p => { prefs = p; });
+  hp.on('prefs', p => { prefs = p; renderRecent(); });
 
-  renderRecent(); renderScreens();
+  renderRecent();
   if (init.deck) { build(init.deck); apply(state); }
   // cập nhật "Gần đây" khi mở gói mới
   hp.on('deck', async () => { const i2 = await hp.init(); prefs = i2.prefs; renderRecent(); });

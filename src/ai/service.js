@@ -9,6 +9,7 @@ const { runAgent, isLost, isUnavailable } = require('./run');
 const { startMcp } = require('./mcp');
 const { makeTools, Turn } = require('./tools');
 const { hash } = require('../lib/htmledit');
+const skills = require('./skills');
 const { SYSTEM, newDeckDir } = require('./prompt');
 
 const rid = () => crypto.randomBytes(6).toString('hex');
@@ -29,8 +30,8 @@ class AiService {
       deck: host.deck, editor: host.editor, attach: this.attach,
       turn: () => (this.run ? this.run.turn : null),
       files: () => this.filesOf((this.run && this.run.chat) || this.load()),
-      changed: abs => host.changed(abs), shoot: host.shoot,
-      newDeck: title => this.createDeck(title),
+      changed: abs => host.changed(abs), shoot: host.shoot, measure: host.measure,
+      newDeck: (title, style) => this.createDeck(title, style),
     });
   }
   async mcp() { return this._mcp || (this._mcp = await startMcp({ tools: this.tools.list, call: (n, a) => this.tools.call(n, a) })); }
@@ -72,6 +73,7 @@ class AiService {
       case 'stop': if (this.run) this.run.abort.abort(); return {};
       case 'undo': return this.undo(args[0]);
       case 'clear': { if (this.run) throw new Error('Trợ lý đang làm, bấm dừng trước.'); const c = this.load(); c.messages = []; c.sessions = {}; this.store(c); this.emit({ type: 'reset' }); return {}; }
+      case 'styles': return { list: skills.list().map(({ id, label, desc, use }) => ({ id, label, desc, use })) };
       case 'newDeck': return this.newDeckFrom(args[0] || {});
       case 'addAccount': return { id: A.add(args[0], args[1]) };
       case 'updateAccount': A.update(args[0], args[1]); return {};
@@ -115,7 +117,7 @@ class AiService {
     this.store(chat);
     this.emit({ type: 'msg', key: chat.key, msg: user }); this.push(msg, true); this.emit({ type: 'running', on: true });
     const where = Number.isInteger(slide) ? `(Đang xem slide ${slide + 1}${selection ? `; khối đang chọn: ${String(selection).slice(0, 1500)}` : ''})` : '';
-    const ask = [fresh ? '(Bộ slide này vừa tạo từ khuôn: 5 slide hiện có chỉ là mẫu, thay hết bằng nội dung thật và đặt lại tên bài.)' : where, att.length ? 'File đính kèm: ' + att.map(a => `${a.name} (mã ${a.id}, ${a.kind === 'image' ? 'ảnh' : 'tài liệu'})`).join(', ') : '', pg.length ? `Trang người dùng đính kèm (yêu cầu nói về ${pg.length > 1 ? 'các trang này' : 'trang này'}; mã hiện tại, sửa được ngay):\n\n${pageText.join('\n\n')}\n\nYêu cầu:` : '', text || 'Xem file đính kèm.'].filter(Boolean).join('\n\n');
+    const ask = [fresh ? '(Bộ slide này vừa tạo từ khuôn: 5 slide hiện có chỉ là mẫu, thay hết bằng nội dung thật và đặt lại tên bài. ' + (fresh.style ? `Người dùng đã chọn phong cách “${skills.get(fresh.style).label}”: giữ đúng phong cách này.` : 'Người dùng để phong cách Tự động: chọn phong cách hợp nội dung nhất bằng set_style trước khi viết.') + ')' : where, att.length ? 'File đính kèm: ' + att.map(a => `${a.name} (mã ${a.id}, ${a.kind === 'image' ? 'ảnh' : 'tài liệu'})`).join(', ') : '', pg.length ? `Trang người dùng đính kèm (yêu cầu nói về ${pg.length > 1 ? 'các trang này' : 'trang này'}; mã hiện tại, sửa được ngay):\n\n${pageText.join('\n\n')}\n\nYêu cầu:` : '', text || 'Xem file đính kèm.'].filter(Boolean).join('\n\n');
     this.turn(account, chat, prior, ask).catch(e => { msg.error = e.message; }).finally(() => this.finish());
     return {};
   }
@@ -189,8 +191,8 @@ class AiService {
   }
 
   // ───── tạo bộ slide ─────
-  async createDeck(title) {
-    const dir = newDeckDir(this.host.decksDir, title);
+  async createDeck(title, style) {
+    const dir = newDeckDir(this.host.decksDir, title, style);
     const run = this.run, old = run && { turn: run.turn, chat: run.chat };
     // đặt sẵn để cuộc chat đang chạy đi theo bộ mới
     if (run) { run.turn = new Turn(dir); run.chat = { key: dir, sessions: { ...run.chat.sessions }, messages: run.chat.messages.slice(-2) }; this.turns.set(run.msg.id, run.turn); }
@@ -201,12 +203,13 @@ class AiService {
     this.emit({ type: 'reset' });
     return dir;
   }
-  async newDeckFrom({ text, accountId, files }) {
+  async newDeckFrom({ text, accountId, files, style }) {
+    if (style) skills.get(style);
     if (this.run) throw new Error('Trợ lý đang làm việc ở bộ slide khác, chờ xong đã.');
     if (!String(text || '').trim() && !(files || []).length) throw new Error('Mô tả bài trình bày bạn muốn làm');
     const d = new Date(), p = n => String(n).padStart(2, '0');
-    await this.createDeck(`Bo slide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`);
-    await this.send({ text: `${String(text || '').trim() || 'Làm bài trình bày từ file đính kèm.'}`, accountId, files }, true);
+    await this.createDeck(`Bo slide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`, style || undefined);
+    await this.send({ text: `${String(text || '').trim() || 'Làm bài trình bày từ file đính kèm.'}`, accountId, files }, style ? { style } : {});
     return {};
   }
   dispose() { if (this.run) this.run.abort.abort(); this.accounts.killAll(); if (this._mcp) this._mcp.close(); }
@@ -228,6 +231,7 @@ function label(name, i = {}) {
     case 'set_slides_info': return 'Viết ghi chú, tiêu đề';
     case 'set_deck_info': return 'Đặt thông tin bài';
     case 'set_theme': return 'Đổi màu cả bộ';
+    case 'set_style': return 'Đổi phong cách cả bộ';
     case 'create_deck': return `Tạo bộ slide ${i.title ? `“${i.title}”` : 'mới'}`;
     case 'view_slides': return `Xem lại slide ${nums(i.slides) ?? ''}`;
     case 'check_deck': return 'Kiểm lỗi cả bộ';
