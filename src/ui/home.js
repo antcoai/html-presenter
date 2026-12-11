@@ -12,7 +12,7 @@
     $('recentBox').style.display = r.length ? '' : 'none';
     $('recent').innerHTML = r.map(x => `
       <div class="r" data-p="${esc(x.path)}">
-        <div class="ic">${/\.zip$/i.test(x.path) ? 'ZIP' : 'HTML'}</div>
+        <div class="ic">${/\.hpdeck$/i.test(x.path) ? 'DECK' : /\.zip$/i.test(x.path) ? 'ZIP' : 'HTML'}</div>
         <div class="t"><b>${esc(x.title)}</b><span>${esc(x.path)}</span></div>
         <small style="color:var(--mut2)">${x.count} slide</small>
         <button class="x" title="Bỏ khỏi danh sách">×</button>
@@ -25,6 +25,14 @@
   };
   const open = e => { if (e) e.preventDefault(); hp.openDialog(); };
   $('bOpen').onclick = open; $('aOpen').onclick = open;
+  if (init.platform === 'web') $('bPdf').style.display = 'none';
+  if (init.platform !== 'darwin' && init.platform !== 'web') {
+    $('aOpen').textContent = 'chọn thư mục…';
+    $('aOpenZipWrap').hidden = false;
+    $('aOpenZip').onclick = e => { e.preventDefault(); hp.openDialog('file'); };
+    $('bFromStart').title = 'Trình chiếu từ đầu (Ctrl+Shift+Enter / F5)';
+    $('bFromCur').title = 'Trình chiếu từ slide đang chọn (Ctrl+Enter)';
+  }
 
   // Kéo thả
   let dragN = 0;
@@ -44,7 +52,7 @@
     document.body.classList.add('has');
     $('docTitle').textContent = d.title;
     document.title = d.title + ' — HTML Presenter';
-    for (const b of ['bFromStart', 'bFromCur', 'bScreen', 'bEdit']) $(b).disabled = false;
+    for (const b of ['bFromStart', 'bFromCur', 'bScreen', 'bEdit', 'bPdf']) $(b).disabled = false;
     $('list').innerHTML = d.slides.map((s, i) => `
       <div class="it2" data-i="${i}" title="${esc(s.title)}">
         <div class="num">${i + 1}</div>
@@ -76,6 +84,19 @@
   $('bFromStart').onclick = () => hp.cmd('start', 0);
   $('bFromCur').onclick = () => hp.cmd('start', state.index);
   $('bEdit').onclick = () => hp.cmd('edit', state.index);
+  $('bPdf').onclick = async () => {
+    const btn = $('bPdf');
+    btn.disabled = true;
+    const orig = btn.innerHTML;
+    const r = await hp.exportPdf();
+    btn.innerHTML = orig;
+    btn.disabled = false;
+    if (!r.ok) $('stLeft').textContent = 'Lỗi xuất PDF: ' + (r.error || 'Không rõ');
+    else if (!r.canceled) $('stLeft').textContent = `Đã xuất ${r.count} slide ra ${r.path}`;
+  };
+  hp.on('export-progress', p => {
+    if (p) $('bPdf').textContent = `Xuất PDF ${p.current}/${p.total}…`;
+  });
   $('preview').ondblclick = () => hp.cmd('start', state.index);
 
   // Phím trong màn xem trước: lên/xuống chọn slide, Enter/F5 trình chiếu
@@ -98,7 +119,9 @@
     h += displays.map(d => `<button class="it" data-d="${d.id}"><span class="chk">${!auto && d.id === prefs.audienceDisplayId ? '✓' : ''}</span>${esc(d.label)}${d.primary ? ' (chính)' : ''}<small>${d.size}</small></button>`).join('');
     h += `<div class="tip">${displays.length > 1
       ? `Đang thấy ${displays.length} màn hình. Slide lên màn chiếu, màn còn lại hiện màn người trình bày.`
-      : 'Đang thấy 1 màn hình. Cắm máy chiếu và tắt chế độ “Mirror” trong Cài đặt → Màn hình để chiếu sang màn ngoài. Khi chỉ có 1 màn, bấm Tab để đổi qua lại giữa màn chiếu và màn người trình bày.'}</div>`;
+      : (init.platform === 'win32'
+        ? 'Đang thấy 1 màn hình. Cắm máy chiếu và bấm Win+P → Mở rộng (Extend) để chiếu sang màn ngoài. Khi chỉ có 1 màn, bấm Tab để đổi qua lại giữa màn chiếu và màn người trình bày.'
+        : 'Đang thấy 1 màn hình. Cắm máy chiếu và tắt chế độ “Mirror” trong Cài đặt → Màn hình để chiếu sang màn ngoài. Khi chỉ có 1 màn, bấm Tab để đổi qua lại giữa màn chiếu và màn người trình bày.')}</div>`;
     $('screenPop').innerHTML = h;
   }
   $('bScreen').onclick = e => { e.stopPropagation(); renderScreens(); $('screenPop').classList.toggle('on'); };

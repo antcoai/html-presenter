@@ -20,6 +20,17 @@ body.mac .bar{padding-left:86px}
 .timer{display:flex;align-items:center;gap:4px}
 #elapsed{font-size:24px;font-weight:600;letter-spacing:.01em;min-width:104px}
 #elapsed.paused{color:var(--mut)}
+.timer.warn #elapsed{color:#f5a623}
+.timer.over #elapsed{color:#ff453a}
+.timerPop{left:0;right:auto;min-width:250px}
+.timerCustom{display:flex;gap:6px;padding:6px 8px}
+.timerCustom input{flex:1;min-width:0;height:30px;padding:0 8px;border-radius:6px;border:1px solid var(--line2);background:#1b1b1b;color:var(--txt);font:inherit;font-size:13px}
+.timerCustom button{height:30px;padding:0 10px;border-radius:6px;background:var(--acc);color:#fff;font-size:12px;font-weight:600}
+.remotePop{min-width:290px;padding:12px}
+.qrBox{width:190px;height:190px;margin:8px auto;border-radius:10px;overflow:hidden;background:#fff;padding:6px}
+.qrBox svg{width:100%;height:100%;display:block}
+.remoteUrl{font:11.5px ui-monospace,Menlo,monospace;color:#ccc;word-break:break-all;background:#1b1b1b;padding:7px 9px;border-radius:6px;user-select:text;-webkit-user-select:text;text-align:center}
+.rbadge{padding:1px 6px;border-radius:999px;background:var(--ok);color:#111;font-size:11px;font-weight:700}
 .title{flex:1;text-align:center;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .right{display:flex;align-items:center;gap:10px}
 .clock{font-size:15px;color:var(--mut);margin-right:6px}
@@ -60,7 +71,17 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,32%);gap:18px
 .jump.on{display:block}
 
 .tools{display:flex;align-items:center;justify-content:space-between;padding-top:12px}
-.grp{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:4px;padding:4px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.tsep{width:1px;height:20px;background:var(--line);margin:0 2px}
+.dcols{display:flex;align-items:center;gap:6px;padding:0 6px}
+.dcols[hidden]{display:none}
+.cdot{width:16px;height:16px;border-radius:50%;border:2px solid transparent;transition:transform .1s}
+.cdot.on{border-color:#fff;transform:scale(1.18)}
+.sv-stage .ink-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+.sv-stage .laser-dot{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:radial-gradient(circle,#fff 0%,#ff3b30 45%,rgba(255,59,48,0) 75%);box-shadow:0 0 18px 6px rgba(255,59,48,.85);pointer-events:none;z-index:21;display:none}
+.curwrap.drawing #cur{cursor:crosshair}
+.curwrap.lasering #cur{cursor:none}
+.stepPos{color:var(--acc2);font-weight:600}
 .tool{width:38px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;color:#cfcfcf}
 .tool:hover{background:var(--panel2);color:#fff}
 .tool.on{background:var(--acc);color:#fff}

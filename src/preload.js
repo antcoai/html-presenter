@@ -3,9 +3,13 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('hp', {
   init: () => ipcRenderer.invoke('init'),
-  openDialog: () => ipcRenderer.invoke('open-dialog'),
+  openDialog: mode => ipcRenderer.invoke('open-dialog', mode),
   openPath: p => ipcRenderer.invoke('open-path', p),
   forgetRecent: p => ipcRenderer.invoke('forget-recent', p),
+  exportPdf: () => ipcRenderer.invoke('export-pdf'),
+  remoteToggle: () => ipcRenderer.invoke('remote-toggle'),
+  remoteInfo: () => ipcRenderer.invoke('remote-info'),
+  drawEvent: ev => ipcRenderer.send('draw-event', ev),
   pathForFile: f => webUtils.getPathForFile(f),
   cmd: (type, arg) => ipcRenderer.send('cmd', type, arg),
   select: i => ipcRenderer.send('select', i),

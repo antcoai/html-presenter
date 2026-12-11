@@ -1,8 +1,16 @@
 # HTML Presenter
 
-App trình chiếu slide HTML trên Mac, có **màn người trình bày** giống PowerPoint:
-- **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ.
-- **Màn laptop**: slide hiện tại, slide tiếp theo, ghi chú, đồng hồ bấm giờ, giờ hiện tại, dải ảnh nhỏ của mọi slide.
+App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **màn người trình bày** giống PowerPoint:
+- **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ, hỗ trợ bút laser và vẽ chú thích trực tiếp.
+- **Màn laptop**: slide hiện tại, slide tiếp theo, ghi chú, đồng hồ đếm xuôi/đếm ngược, giờ hiện tại, dải ảnh nhỏ của mọi slide, và điều khiển từ điện thoại qua mạng LAN (mã QR).
+- **Xuất PDF & `.hpdeck`:** xuất trực tiếp thành PDF 1920×1080 hoặc đóng gói `.zip` / `.hpdeck` (nhấp đúp mở ngay).
+
+## Cài trên Windows
+1. Lấy file trong `dist/`:
+   - Bộ cài đặt: `HTML Presenter Setup 1.0.0.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
+   - Bản chạy ngay không cần cài: `HTML Presenter-1.0.0-portable.exe`.
+2. Nếu Windows SmartScreen hiện cảnh báo vì app chưa ký số: bấm **More info → Run anyway**.
+3. Khi cắm máy chiếu, bấm `Win + P` chọn **Extend (Mở rộng)**.
 
 ## Cài trên Mac
 1. Lấy file trong `dist/`:
@@ -35,6 +43,9 @@ App trình chiếu slide HTML trên Mac, có **màn người trình bày** giố
 | W hoặc `,` | Màn trắng |
 | R | Chạy lại hiệu ứng slide |
 | G | Xem tất cả slide |
+| L | Bật/tắt bút laser trên màn chiếu |
+| D | Bật/tắt bút vẽ chú thích trên màn chiếu |
+| C | Xoá toàn bộ nét vẽ |
 | Tab | Chỉ có 1 màn hình: đổi qua lại giữa màn chiếu và màn người trình bày. Có 2 màn: hoán đổi hai màn |
 | Esc | Kết thúc trình chiếu |
 
@@ -118,6 +129,7 @@ Slide không làm theo giao thức này vẫn chiếu bình thường.
 npm install
 npm start                # trên Linux (Ubuntu) dùng: npx electron . --no-sandbox
 npm test                 # test phần đọc gói, chọn màn hình, phím tắt
+npm run dist:win         # build bộ cài NSIS + Portable .exe cho Windows (x64)
 npm run dist:mac         # build .zip cho Mac (arm64 + x64), chạy được trên Linux
 ```
 Tự kiểm tra không cần màn hình (vẽ ngoài màn hình, chụp ảnh các màn):

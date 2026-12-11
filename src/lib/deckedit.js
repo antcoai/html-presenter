@@ -4,12 +4,14 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const zlib = require('zlib');
 const { annotate, applyOp, outerOf, index, mergeStyle, hash, srcInfo } = require('./htmledit');
 const { safeResolve } = require('./deck');
 const BUILTIN = require('./components');
 
 const EDIT_HEAD = `<style data-hpedit>
 [data-a],[data-a] *,.bar-fill,.draw{transition:none!important}
+[data-step]{opacity:1!important;transform:none!important}
 .kb,.bob,.spin-slow,.pulse,.blob{animation-play-state:paused!important}
 [contenteditable=true]{outline:none;cursor:text;caret-color:#d35230}
 aside.notes{display:none!important}
@@ -186,9 +188,94 @@ class DeckEditor {
 
   /** Nén toàn bộ thư mục bộ slide (trừ bản sao lưu) thành .zip */
   exportZip(dest) {
-    const { execFileSync } = require('child_process');
-    fs.rmSync(dest, { force: true });
-    execFileSync('zip', ['-qrX', dest, '.', '-x', '.hp-backup/*', '*.DS_Store'], { cwd: this.deck.root });
+    const root = path.resolve(this.deck.root);
+    const absDest = path.resolve(dest);
+    const files = [];
+    const walk = (dir, prefix) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === '.DS_Store') continue;
+        const rel = prefix ? `${prefix}/${e.name}` : e.name;
+        if (rel === '.hp-backup') continue;
+        const full = path.join(dir, e.name);
+        if (path.resolve(full) === absDest) continue;
+        if (e.isDirectory()) walk(full, rel);
+        else if (e.isFile()) files.push({ full, rel });
+      }
+    };
+    walk(root, '');
+
+    fs.mkdirSync(path.dirname(absDest), { recursive: true });
+    fs.rmSync(absDest, { force: true });
+    const centralChunks = [];
+    let offset = 0;
+    const fd = fs.openSync(absDest, 'w');
+    try {
+      for (const { full, rel } of files) {
+        const raw = fs.readFileSync(full);
+        const stat = fs.statSync(full);
+        const def = zlib.deflateRawSync(raw);
+        const useDef = def.length < raw.length;
+        const data = useDef ? def : raw;
+        const method = useDef ? 8 : 0;
+        const crc = crc32(raw);
+        const nameBuf = Buffer.from(rel, 'utf8');
+        const { dosTime, dosDate } = toDosDateTime(stat.mtime);
+
+        const lfh = Buffer.allocUnsafe(30);
+        lfh.writeUInt32LE(0x04034b50, 0);
+        lfh.writeUInt16LE(20, 4);
+        lfh.writeUInt16LE(0x0800, 6);
+        lfh.writeUInt16LE(method, 8);
+        lfh.writeUInt16LE(dosTime, 10);
+        lfh.writeUInt16LE(dosDate, 12);
+        lfh.writeUInt32LE(crc, 14);
+        lfh.writeUInt32LE(data.length, 18);
+        lfh.writeUInt32LE(raw.length, 22);
+        lfh.writeUInt16LE(nameBuf.length, 26);
+        lfh.writeUInt16LE(0, 28);
+        fs.writeSync(fd, lfh);
+        fs.writeSync(fd, nameBuf);
+        fs.writeSync(fd, data);
+
+        const cdh = Buffer.allocUnsafe(46);
+        cdh.writeUInt32LE(0x02014b50, 0);
+        cdh.writeUInt16LE(20, 4);
+        cdh.writeUInt16LE(20, 6);
+        cdh.writeUInt16LE(0x0800, 8);
+        cdh.writeUInt16LE(method, 10);
+        cdh.writeUInt16LE(dosTime, 12);
+        cdh.writeUInt16LE(dosDate, 14);
+        cdh.writeUInt32LE(crc, 16);
+        cdh.writeUInt32LE(data.length, 20);
+        cdh.writeUInt32LE(raw.length, 24);
+        cdh.writeUInt16LE(nameBuf.length, 28);
+        cdh.writeUInt16LE(0, 30);
+        cdh.writeUInt16LE(0, 32);
+        cdh.writeUInt16LE(0, 34);
+        cdh.writeUInt16LE(0, 36);
+        cdh.writeUInt32LE(0, 38);
+        cdh.writeUInt32LE(offset, 42);
+        centralChunks.push(cdh, nameBuf);
+
+        offset += lfh.length + nameBuf.length + data.length;
+      }
+
+      const centralSize = centralChunks.reduce((s, b) => s + b.length, 0);
+      const eocd = Buffer.allocUnsafe(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(0, 4);
+      eocd.writeUInt16LE(0, 6);
+      eocd.writeUInt16LE(files.length, 8);
+      eocd.writeUInt16LE(files.length, 10);
+      eocd.writeUInt32LE(centralSize, 12);
+      eocd.writeUInt32LE(offset, 16);
+      eocd.writeUInt16LE(0, 20);
+
+      for (const c of centralChunks) fs.writeSync(fd, c);
+      fs.writeSync(fd, eocd);
+    } finally {
+      fs.closeSync(fd);
+    }
     return dest;
   }
 
@@ -250,6 +337,29 @@ function blankFrom(html) {
   out = out.replace(/(<head[\s\S]*?)<style(?![^>]*data-keep)[^>]*>[\s\S]*?<\/style>/i, '$1<style></style>');
   out = out.replace(/<title>[\s\S]*?<\/title>/i, '<title>Slide mới</title>');
   return out;
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function toDosDateTime(date) {
+  const y = Math.max(1980, date.getFullYear());
+  const dosTime = ((date.getHours() & 0x1f) << 11) | ((date.getMinutes() & 0x3f) << 5) | ((date.getSeconds() >> 1) & 0x1f);
+  const dosDate = (((y - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f);
+  return { dosTime, dosDate };
 }
 
 module.exports = { DeckEditor, EDIT_HEAD, blankFrom };

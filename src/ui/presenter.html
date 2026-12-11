@@ -8,14 +8,22 @@
 <body>
 <header class="bar">
   <div class="drag"></div>
-  <div class="timer">
+  <div class="timer" id="timerBox">
     <span id="elapsed" class="mono">0:00:00</span>
     <button id="tPause" class="ib" title="Tạm dừng / tiếp tục đồng hồ"><svg viewBox="0 0 24 24"><path id="tIcon" d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
     <button id="tReset" class="ib" title="Đặt lại đồng hồ"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+    <div class="menu">
+      <button id="bTimerCfg" class="ib" title="Đặt thời gian đếm ngược"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></button>
+      <div class="pop timerPop" id="timerPop"></div>
+    </div>
   </div>
   <div class="title" id="deckTitle"></div>
   <div class="right">
     <span id="clock" class="mono clock"></span>
+    <div class="menu" id="remoteMenu">
+      <button id="bRemote" class="tb" title="Điều khiển từ điện thoại (LAN)"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>Điện thoại</span><span id="remoteBadge" class="rbadge" hidden></span></button>
+      <div class="pop remotePop" id="remotePop"></div>
+    </div>
     <div class="menu">
       <button id="bDisplay" class="tb" title="Thiết lập màn hình"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4" /></svg><span>Màn hình</span><svg class="caret" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
       <div class="pop" id="displayPop"></div>
@@ -38,10 +46,19 @@
         <button class="tool" id="bWhite" title="Màn trắng (W)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="1.5"/><path d="M8 21h8"/></svg></button>
         <button class="tool" id="bReplay" title="Chạy lại hiệu ứng (R)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
         <button class="tool" id="bSwap" title="Đổi màn chiếu ↔ người trình bày"><svg viewBox="0 0 24 24"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg></button>
+        <span class="tsep"></span>
+        <button class="tool" id="bLaser" title="Bút laser (L)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" class="fill"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8"/></svg></button>
+        <button class="tool" id="bPen" title="Bút vẽ chú thích (D)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button>
+        <div id="drawColors" class="dcols" hidden>
+          <button class="cdot on" data-col="#ff3b30" style="background:#ff3b30" title="Đỏ"></button>
+          <button class="cdot" data-col="#ffcc00" style="background:#ffcc00" title="Vàng"></button>
+          <button class="cdot" data-col="#34c759" style="background:#34c759" title="Xanh lá"></button>
+        </div>
+        <button class="tool" id="bClearInk" title="Xoá nét vẽ (C)"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="nav">
         <button class="navb" id="bPrev" title="Slide trước (←)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <span class="pos">Slide <b id="pos">1</b> / <span id="total">1</span></span>
+        <span class="pos">Slide <b id="pos">1</b> / <span id="total">1</span><small id="stepPos" class="stepPos"></small></span>
         <button class="navb" id="bNext" title="Slide sau (→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
     </div>

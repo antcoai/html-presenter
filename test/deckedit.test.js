@@ -65,3 +65,24 @@ test('file bị sửa ở nơi khác: từ chối thao tác cũ và hoàn tác',
   assert.throws(() => ed.undo(f), /nơi khác/);
   assert.match(fs.readFileSync(abs, 'utf8'), /sửa ngoài/);
 });
+
+test('exportZip tạo file .zip hợp lệ, giữ tên tiếng Việt và bỏ qua .hp-backup', async () => {
+  const extract = require('extract-zip');
+  const { dir, ed } = setup();
+  const vnPath = path.join(dir, 'slides', 'ghi-chú.txt');
+  fs.writeFileSync(vnPath, 'Nội dung tiếng Việt có dấu', 'utf8');
+  fs.mkdirSync(path.join(dir, '.hp-backup', 'old'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.hp-backup', 'old', 'ignore.txt'), 'skip');
+
+  const outBase = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-zip-'));
+  const zipPath = path.join(outBase, 'goi-slide.zip');
+  const extDir = path.join(outBase, 'extracted');
+  ed.exportZip(zipPath);
+  assert.ok(fs.existsSync(zipPath));
+
+  await extract(zipPath, { dir: extDir });
+  const loaded = loadDeck(extDir);
+  assert.ok(loaded.slides.length > 0);
+  assert.strictEqual(fs.readFileSync(path.join(extDir, 'slides', 'ghi-chú.txt'), 'utf8'), 'Nội dung tiếng Việt có dấu');
+  assert.ok(!fs.existsSync(path.join(extDir, '.hp-backup')));
+});

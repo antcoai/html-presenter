@@ -20,6 +20,10 @@
         padding:12px 26px;border-radius:12px;background:rgba(20,20,20,.86);color:#fff;
         font:600 34px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
   #jump.on{display:block}
+  .sv-stage .ink-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+  .sv-stage .laser-dot{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:radial-gradient(circle,#fff 0%,#ff3b30 45%,rgba(255,59,48,0) 75%);box-shadow:0 0 22px 8px rgba(255,59,48,.85);pointer-events:none;z-index:21;display:none}
+  #click.drawing{cursor:crosshair}
+  #click.lasering{cursor:none}
   body.idle, body.idle *{cursor:none!important}
 </style>
 </head>
@@ -31,7 +35,8 @@
 <script>
 (async () => {
   const init = await hp.init();
-  let deck = init.deck, view = null;
+  let deck = init.deck, view = null, curState = init.state;
+  let inkCanvas = null, inkCtx = null, laserDot = null, drawDown = false, lastPt = null;
 
   function build(d) {
     deck = d;
@@ -39,27 +44,83 @@
     view = new SlideView(document.getElementById('view'), {
       W: d.size[0], H: d.size[1], base: d.base,
       onNav: delta => hp.cmd(delta > 0 ? 'next' : 'prev'),
+      onSteps: n => hp.cmd('stepTotal', n),
     });
+    inkCanvas = document.createElement('canvas');
+    inkCanvas.className = 'ink-layer';
+    inkCanvas.width = d.size[0]; inkCanvas.height = d.size[1];
+    inkCtx = inkCanvas.getContext('2d');
+    laserDot = document.createElement('div');
+    laserDot.className = 'laser-dot';
+    view.stage.appendChild(inkCanvas);
+    view.stage.appendChild(laserDot);
   }
   function apply(s) {
+    curState = s;
     if (!deck) return;
     const sl = deck.slides[s.index], nx = deck.slides[s.index + 1];
     view.show(sl.file, sl.transition, sl.transitionDuration);
+    view.setStep(s.step);
     view.prefetch(nx ? nx.file : null);
     const c = document.getElementById('cover');
     c.className = s.screen || '';
+    const dm = s.draw && s.draw.mode;
+    click.classList.toggle('drawing', dm === 'pen');
+    click.classList.toggle('lasering', dm === 'laser');
+    if (dm !== 'laser' && laserDot) laserDot.style.display = 'none';
+  }
+
+  // Nhấp chuột: trái = slide sau, phải = slide trước (trừ khi đang dùng bút vẽ/laser)
+  const click = document.getElementById('click');
+  const normPt = e => {
+    const r = view.stage.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) };
+  };
+  click.addEventListener('mousedown', e => {
+    if (e.button !== 0 || !(curState && curState.draw && curState.draw.mode === 'pen') || !view) return;
+    e.preventDefault(); drawDown = true;
+    const p = normPt(e);
+    hp.drawEvent({ type: 'start', x: p.x, y: p.y, color: curState.draw.color });
+  });
+  click.addEventListener('mousemove', e => {
+    const dm = curState && curState.draw && curState.draw.mode;
+    if (!dm || !view) return;
+    const p = normPt(e);
+    if (dm === 'laser') hp.drawEvent({ type: 'laser', x: p.x, y: p.y, on: true });
+    else if (dm === 'pen' && drawDown) hp.drawEvent({ type: 'move', x: p.x, y: p.y });
+  });
+  addEventListener('mouseup', () => { if (drawDown) { drawDown = false; hp.drawEvent({ type: 'end' }); } });
+  click.addEventListener('mouseleave', () => { if (curState && curState.draw && curState.draw.mode === 'laser') hp.drawEvent({ type: 'laser', on: false }); });
+  click.addEventListener('click', () => { if (!(curState && curState.draw && curState.draw.mode)) hp.cmd('next'); });
+  click.addEventListener('contextmenu', e => { e.preventDefault(); hp.cmd('prev'); });
+  document.getElementById('cover').addEventListener('click', () => hp.cmd('next'));
+
+  function applyDrawEvent(ev) {
+    if (!inkCtx || !deck) return;
+    const [W, H] = deck.size;
+    if (ev.type === 'clear') { inkCtx.clearRect(0, 0, W, H); lastPt = null; }
+    else if (ev.type === 'start') {
+      lastPt = { x: ev.x * W, y: ev.y * H, color: ev.color || '#ff3b30' };
+      inkCtx.fillStyle = lastPt.color;
+      inkCtx.beginPath(); inkCtx.arc(lastPt.x, lastPt.y, Math.max(3, W * 0.0022), 0, Math.PI * 2); inkCtx.fill();
+    } else if (ev.type === 'move' && lastPt) {
+      const nx = ev.x * W, ny = ev.y * H;
+      inkCtx.strokeStyle = lastPt.color; inkCtx.lineWidth = Math.max(5, W * 0.0038);
+      inkCtx.lineCap = 'round'; inkCtx.lineJoin = 'round';
+      inkCtx.beginPath(); inkCtx.moveTo(lastPt.x, lastPt.y); inkCtx.lineTo(nx, ny); inkCtx.stroke();
+      lastPt = { ...lastPt, x: nx, y: ny };
+    } else if (ev.type === 'end') { lastPt = null; }
+    else if (ev.type === 'laser' && laserDot) {
+      if (!ev.on) laserDot.style.display = 'none';
+      else { laserDot.style.display = 'block'; laserDot.style.left = (ev.x * 100) + '%'; laserDot.style.top = (ev.y * 100) + '%'; }
+    }
   }
 
   if (deck) { build(deck); apply(init.state); }
   hp.on('deck', d => { if (d) build(d); });
   hp.on('state', apply);
   hp.on('replay', () => view && view.play());
-
-  // Nhấp chuột: trái = slide sau, phải = slide trước (như PowerPoint)
-  const click = document.getElementById('click');
-  click.addEventListener('click', () => hp.cmd('next'));
-  click.addEventListener('contextmenu', e => { e.preventDefault(); hp.cmd('prev'); });
-  document.getElementById('cover').addEventListener('click', () => hp.cmd('next'));
+  hp.on('draw-event', applyDrawEvent);
 
   // Ẩn con trỏ khi đứng yên
   let t;

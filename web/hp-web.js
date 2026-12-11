@@ -185,6 +185,10 @@
     openDialog,
     openPath: async p => { const r = await post('/api/open', { path: p }); if (r.error) toast(r.error); return r.deck || null; },
     forgetRecent: p => post('/api/forget', { path: p }),
+    exportPdf: async () => ({ ok: false, error: 'Chức năng Xuất PDF chỉ hỗ trợ trên ứng dụng desktop.' }),
+    remoteToggle: async () => ({ running: false }),
+    remoteInfo: async () => ({ running: false }),
+    drawEvent: ev => emit('draw-event', ev),
     pathForFile: () => { toast('Bản web không nhận kéo thả. Hãy dùng nút “Mở gói…”.'); return ''; },
     select: i => post('/api/select', { i }),
     cmd(type, arg) {

@@ -59,7 +59,7 @@ test('báo lỗi dễ hiểu', () => {
 test('safeResolve chặn thoát thư mục', () => {
   assert.equal(safeResolve('/a/b', '../c'), null);
   assert.equal(safeResolve('/a/b', '%2e%2e/c'), null);
-  assert.equal(safeResolve('/a/b', 'x/y.html?v=1'), '/a/b/x/y.html');
+  assert.equal(safeResolve('/a/b', 'x/y.html?v=1'), path.resolve('/a/b', 'x', 'y.html'));
 });
 
 test('extractNotes / extractTitle', () => {

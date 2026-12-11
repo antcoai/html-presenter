@@ -167,7 +167,7 @@
       if (e.button !== 0) return;
       const t = pick(e.target, e.metaKey || e.ctrlKey);
       select(t);
-      if (t) drag = { el: t, x0: e.clientX, y0: e.clientY, t0: parseT(t), active: false };
+      if (t) drag = { el: t, x0: e.clientX, y0: e.clientY, t0: parseT(t), r0: slideRect(t), snap: collectSnap(t), active: false };
     });
     cap('mouseup', e => { e.stopPropagation(); if (!drag || !drag.active) drag = null; });
     cap('click', e => { if (editing && editing.contains(e.target)) return; e.preventDefault(); e.stopPropagation(); });
@@ -192,7 +192,30 @@
     cap('scroll', () => { drawSel(); drawHover(); });
   }
 
-  // ───────────── kéo di chuyển ─────────────
+  // ───────────── kéo di chuyển + căn gióng thông minh ─────────────
+  function collectSnap(target) {
+    const xs = [0, W / 2, W], ys = [0, H / 2, H];
+    if (!doc) return { xs, ys };
+    for (const el of doc.querySelectorAll('[data-hp]')) {
+      if (el === target || isRoot(el) || el.contains(target) || target.contains(el)) continue;
+      const r = slideRect(el);
+      if (r.w < 2 || r.h < 2) continue;
+      xs.push(r.x, r.x + r.w / 2, r.x + r.w);
+      ys.push(r.y, r.y + r.h / 2, r.y + r.h);
+    }
+    return { xs, ys };
+  }
+  function hideGuides() { $('guideX').style.display = 'none'; $('guideY').style.display = 'none'; }
+  function findSnap(vals, targets, tol = 8) {
+    let best = null;
+    for (const v of vals) {
+      for (const t of targets) {
+        const d = t - v;
+        if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
+      }
+    }
+    return best;
+  }
   function startDrag() {
     drag.active = true;
     frame.style.pointerEvents = 'none';
@@ -202,13 +225,27 @@
   addEventListener('mousemove', e => {
     if (drag && drag.active) {
       const p = slidePoint(e);
-      let nx = drag.t0[0] + p.x - drag.x0, ny = drag.t0[1] + p.y - drag.y0;
-      if (e.shiftKey) { if (Math.abs(p.x - drag.x0) > Math.abs(p.y - drag.y0)) ny = drag.t0[1]; else nx = drag.t0[0]; }
+      let dx = p.x - drag.x0, dy = p.y - drag.y0;
+      if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+      let gx = null, gy = null;
+      if (!e.altKey && drag.snap && drag.r0) {
+        const bx = drag.r0.x + dx, by = drag.r0.y + dy, bw = drag.r0.w, bh = drag.r0.h;
+        const sx = findSnap([bx, bx + bw / 2, bx + bw], drag.snap.xs);
+        const sy = findSnap([by, by + bh / 2, by + bh], drag.snap.ys);
+        if (sx) { dx += sx.d; gx = sx.at; }
+        if (sy) { dy += sy.d; gy = sy.at; }
+      }
+      $('guideX').style.display = gx != null ? 'block' : 'none';
+      if (gx != null) $('guideX').style.left = gx + 'px';
+      $('guideY').style.display = gy != null ? 'block' : 'none';
+      if (gy != null) $('guideY').style.top = gy + 'px';
+      const nx = drag.t0[0] + dx, ny = drag.t0[1] + dy;
       drag.el.style.translate = `${px(nx)} ${px(ny)}`;
       drawSel(); syncFields();
     } else if (resize) doResize(e);
   });
   addEventListener('mouseup', () => {
+    hideGuides();
     if (drag && drag.active) {
       frame.style.pointerEvents = ''; document.body.style.cursor = '';
       const t = parseT(drag.el);
@@ -437,6 +474,8 @@
     h += `<div class="sec"><h4>Vị trí & kích thước <button data-act="resetpos">Đặt lại</button></h4><div class="grid2">
       ${fld('Dịch ngang X', num('tx', Math.round(t[0]), '0'))}${fld('Dịch dọc Y', num('ty', Math.round(t[1]), '0'))}
       ${fld('Rộng', num('width', parseFloat(sel.style.width) || '', Math.round(r.w)))}${fld('Cao', num('height', parseFloat(sel.style.height) || '', Math.round(r.h)))}
+      ${fld('Lớp (z-index)', num('z-index', sel.style.zIndex || '', cs.zIndex === 'auto' ? 'auto' : cs.zIndex, 'step="1"'))}
+      <div class="fld"><span>Thứ tự lớp</span><div class="btns"><button class="btn" data-act="zup" title="Đưa lên trước">▲ Lên</button><button class="btn" data-act="zdown" title="Đưa xuống sau">▼ Xuống</button></div></div>
     </div></div>`;
     if (!isImg) h += `<div class="sec"><h4>Chữ</h4><div class="grid2">
       ${fld('Cỡ chữ (px)', num('font-size', parseFloat(sel.style.fontSize) || '', Math.round(parseFloat(cs.fontSize))))}
@@ -503,6 +542,9 @@
         ${fld('Kiểu chuyển động', `<select data-k="transition-timing-function">${EASES.map(([v, l]) => `<option value="${esc(v)}" ${st.transitionTimingFunction === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
     if (caps.dataA || a || timed) h += `</div>${timed ? '<p class="tip" style="margin-top:8px">Để trống “Bắt đầu sau” thì tính theo thứ tự (mỗi bậc 0,09 giây).</p>' : ''}</div>`;
     if (!caps.dataA && !a && !timed) h += `<div class="sec"><h4>Xuất hiện</h4><p class="tip">Bộ slide này không dùng hệ hiệu ứng <code>data-a</code> nên không đặt hiệu ứng xuất hiện ở đây được.</p></div>`;
+    h += `<div class="sec"><h4>Mở từng bước (khi bấm Next)</h4><div class="grid2">
+      ${fld('Bước hiện (data-step)', `<input type="number" data-step-attr value="${esc(el.getAttribute('data-step') ?? '')}" placeholder="0 (hiện ngay)" min="0" max="50" step="1">`, 'full')}
+    </div></div>`;
     if (cnt) {
       const g = k => esc(cnt.getAttribute(k) ?? '');
       h += `<div class="sec"><h4>Nhảy số <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">
@@ -559,6 +601,7 @@
         if (k === 'opacity') val = v === '' ? null : String(Math.max(0, Math.min(100, +v)) / 100);
         const set = { [k]: val };
         if ((k === 'width' || k === 'height') && el.tagName === 'IMG' && val) set['max-width'] = 'none';
+        if (k === 'z-index' && val !== null && win.getComputedStyle(el).position === 'static') set.position = 'relative';
         liveStyle(el, set);
       });
     });
@@ -596,6 +639,14 @@
       names.forEach(c => el.classList.remove(c)); if (lp.value) el.classList.add(lp.value);
       op([{ op: 'class', id: idOf(el), remove: names, add: lp.value ? [lp.value] : [] }, ...(lp.value ? [] : [{ op: 'style', id: idOf(el), set: { 'animation-duration': null } }])]).then(() => renderInspector());
     };
+    const stAttr = P.querySelector('[data-step-attr]');
+    if (stAttr) stAttr.onchange = () => {
+      const n = Math.max(0, Math.min(50, Math.round(Number(stAttr.value) || 0)));
+      const v = !stAttr.value.trim() || n === 0 ? null : String(n);
+      if (v) el.setAttribute('data-step', v); else el.removeAttribute('data-step');
+      stAttr.value = v || '';
+      op([{ op: 'attr', id: idOf(el), name: 'data-step', value: v }]);
+    };
     P.querySelectorAll('[data-attr]').forEach(inp => inp.onchange = () => {
       op([{ op: 'attr', id: idOf(el), name: inp.dataset.attr, value: inp.value.trim() || null }], { reload: true, selectAfter: idOf(el) });
     });
@@ -610,6 +661,16 @@
       case 'del': return removeSel();
       case 'preview': return preview();
       case 'resetpos': return liveStyle(el, { translate: null, width: null, height: null, 'max-width': null }), renderInspector();
+      case 'zup':
+      case 'zdown': {
+        const cs = win.getComputedStyle(el);
+        const cur = parseInt(cs.zIndex, 10) || 0;
+        const nz = a === 'zup' ? cur + 1 : cur - 1;
+        const set = { 'z-index': String(nz) };
+        if (cs.position === 'static') set.position = 'relative';
+        liveStyle(el, set);
+        return renderInspector();
+      }
       case 'img': return pickImage('replace');
       case 'savecomp': {
         $('saveComp').innerHTML = `<div class="fld"><span>Tên component</span><input type="text" id="compName" value="${esc(friendly(el))}"></div>

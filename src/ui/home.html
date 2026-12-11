@@ -16,6 +16,7 @@
       <button class="btn" id="bScreen" disabled><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span id="screenLbl">Màn chiếu: Tự động</span></button>
       <div class="pop" id="screenPop"></div>
     </div>
+    <button class="btn" id="bPdf" disabled title="Xuất bộ slide thành PDF"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 15h8M8 11h4"/></svg>Xuất PDF</button>
     <button class="btn" id="bEdit" disabled title="Chỉnh sửa slide (E)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Chỉnh sửa</button>
     <div class="split">
       <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (⌘⇧↵ / F5)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu từ đầu</button>
@@ -31,7 +32,7 @@
     <p class="sub">Mở một gói slide, cắm máy chiếu, bấm <b>Trình chiếu</b>. Slide lên màn chiếu, còn màn này hiện ghi chú, đồng hồ và slide kế tiếp.</p>
     <div id="drop" class="drop">
       <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a></span></div>
+      <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a><span id="aOpenZipWrap" hidden> · <a href="#" id="aOpenZip">chọn file .zip…</a></span></span></div>
     </div>
     <div id="recentBox" class="recentBox">
       <h3>Gần đây</h3>

@@ -8,9 +8,15 @@ const { loadDeck, safeResolve } = require('./lib/deck');
 const { DeckEditor } = require('./lib/deckedit');
 const { pickDisplays } = require('./lib/displays');
 const { keyAction } = require('./lib/keys');
+const { buildPdfFromJpegs } = require('./lib/pdfexport');
+const { RemoteServer } = require('./lib/remote');
 
 const isMac = process.platform === 'darwin';
 const OFF = !!process.env.HP_SHOT; // chế độ tự kiểm tra: vẽ ngoài màn hình, chụp ảnh
+if (!OFF && !app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
 const UI = f => path.join(__dirname, 'ui', f);
 const PAGE = f => `hp://app/${f}`;
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -30,11 +36,18 @@ const editor = new DeckEditor({
   componentsFile: path.join(app.getPath(OFF ? 'temp' : 'userData'), OFF ? 'hp-selftest-components.json' : 'components.json'),
 });
 const st = {
-  index: 0, screen: null, showing: false, single: false, view: 'audience', // view: màn đang hiện khi chỉ có 1 màn
-  timer: { running: false, startedAt: 0, acc: 0 },
+  index: 0, step: 0, stepTotal: 0, screen: null, showing: false, single: false, view: 'audience', // view: màn đang hiện khi chỉ có 1 màn
+  timer: { running: false, startedAt: 0, acc: 0, targetMs: 0 },
+  draw: { mode: null, color: '#ff3b30' },
 };
 let digits = '', digitsTimer = null, gridOpen = false;
 let win = { home: null, editor: null, audience: null, presenter: null };
+const remote = new RemoteServer({
+  getDeck: () => deck,
+  getState: () => snapshot(),
+  onCmd: (type, arg) => run(type, arg),
+  onClientsChange: info => send('remote', info),
+});
 
 // ───────────────────────── Tuỳ chọn ─────────────────────────
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
@@ -45,8 +58,8 @@ function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs,
 // ───────────────────────── Gửi trạng thái ─────────────────────────
 function allWins() { return Object.values(win).filter(w => w && !w.isDestroyed()); }
 function send(ch, ...a) { allWins().forEach(w => w.webContents.send(ch, ...a)); }
-function snapshot() { return { ...st, timer: { ...st.timer }, total: deck ? deck.slides.length : 0, digits }; }
-function broadcast() { send('state', snapshot()); }
+function snapshot() { return { ...st, timer: { ...st.timer }, draw: { ...st.draw }, total: deck ? deck.slides.length : 0, digits }; }
+function broadcast() { send('state', snapshot()); remote.broadcast(); }
 function deckInfo() {
   if (!deck) return null;
   const { root, title, size, slides, source, id, zip } = deck;
@@ -63,7 +76,7 @@ function displaysInfo() {
 // ───────────────────────── Mở gói ─────────────────────────
 async function openPackage(p) {
   let dir = p;
-  if (/\.zip$/i.test(p) && fs.statSync(p).isFile()) {
+  if (/\.(zip|hpdeck)$/i.test(p) && fs.statSync(p).isFile()) {
     const extract = require('extract-zip');
     const h = crypto.createHash('sha1').update(p + fs.statSync(p).mtimeMs).digest('hex').slice(0, 12);
     dir = path.join(app.getPath('temp'), 'html-presenter', h);
@@ -163,7 +176,9 @@ function go(n) {
   if (!deck) return;
   const total = deck.slides.length;
   st.index = Math.max(0, Math.min(total - 1, n));
+  st.step = 0; st.stepTotal = 0;
   st.screen = null;
+  send('draw-event', { type: 'clear' });
   if (st.showing && !st.timer.running && st.timer.acc === 0) timerStart();
   broadcast();
 }
@@ -176,15 +191,25 @@ function run(type, arg) {
     case 'next':
       if (st.screen === 'end') endShow();
       else if (st.screen) { st.screen = null; broadcast(); }
+      else if (st.showing && st.step < st.stepTotal) { st.step++; broadcast(); }
       else if (st.showing && st.index === deck.slides.length - 1) { st.screen = 'end'; broadcast(); }
       else go(st.index + 1);
       break;
-    case 'prev': if (st.screen) { st.screen = null; broadcast(); } else go(st.index - 1); break;
+    case 'prev':
+      if (st.screen) { st.screen = null; broadcast(); }
+      else if (st.showing && st.step > 0) { st.step--; broadcast(); }
+      else go(st.index - 1);
+      break;
     case 'goto': go(Number(arg)); break;
     case 'first': go(0); break;
     case 'last': go(deck.slides.length - 1); break;
+    case 'stepTotal':
+      st.stepTotal = Math.max(0, Number(arg) || 0);
+      if (st.step > st.stepTotal) st.step = st.stepTotal;
+      broadcast();
+      break;
     case 'black': case 'white': st.screen = st.screen === type ? null : type; broadcast(); break;
-    case 'replay': send('replay'); break;
+    case 'replay': st.step = 0; broadcast(); send('replay'); break;
     case 'grid': if (st.showing) send('grid'); break;
     case 'gridState': gridOpen = !!arg; break;
     case 'toggleView': toggleView(); break;
@@ -194,7 +219,12 @@ function run(type, arg) {
     case 'edit': openEditor(arg); break;
     case 'end': endShow(); break;
     case 'timerToggle': st.timer.running ? timerPause() : timerStart(); broadcast(); break;
-    case 'timerReset': st.timer = { running: st.timer.running, startedAt: Date.now(), acc: 0 }; broadcast(); break;
+    case 'timerReset': st.timer = { ...st.timer, startedAt: Date.now(), acc: 0 }; broadcast(); break;
+    case 'timerTarget': st.timer.targetMs = Math.max(0, Number(arg) || 0); broadcast(); break;
+    case 'laser': st.draw.mode = st.draw.mode === 'laser' ? null : 'laser'; broadcast(); break;
+    case 'pen': st.draw.mode = st.draw.mode === 'pen' ? null : 'pen'; broadcast(); break;
+    case 'drawColor': st.draw.color = String(arg || '#ff3b30'); broadcast(); break;
+    case 'clearInk': send('draw-event', { type: 'clear' }); break;
     case 'notesSize': prefs.notesSize = Math.max(14, Math.min(48, Number(arg))); savePrefs(); send('prefs', prefs); break;
   }
 }
@@ -215,6 +245,7 @@ function onInput(e, input) {
   }
   if (digits) { digits = ''; clearTimeout(digitsTimer); }
   if (a.type === 'end' && gridOpen) { send('grid', false); return; }
+  if (a.type === 'end' && st.draw.mode) { st.draw.mode = null; broadcast(); return; }
   if (a.type !== 'noop') run(a.type);
 }
 
@@ -248,9 +279,17 @@ function blockNav(w) {
 function setFull(w, display, on = true) {
   if (!w || w.isDestroyed()) return;
   if (OFF) { w.setContentSize(1600, 900); return; }
-  if (isMac) w.setSimpleFullScreen(false); else w.setFullScreen(false);
-  w.setBounds(display.bounds);
-  if (on) { if (isMac) w.setSimpleFullScreen(true); else w.setFullScreen(true); }
+  if (isMac) {
+    w.setSimpleFullScreen(false);
+    w.setBounds(display.bounds);
+    if (on) w.setSimpleFullScreen(true);
+  } else {
+    if (w.isMaximized()) w.unmaximize();
+    w.setFullScreen(false);
+    w.setBounds(display.bounds);
+    if (process.platform === 'win32') w.setBounds(display.bounds);
+    if (on) w.setFullScreen(true);
+  }
 }
 
 function openEditor(i) {
@@ -277,13 +316,15 @@ function startShow(from = 0) {
   if (!deck) return;
   if (st.showing) { go(from); return; }
   st.showing = true; st.view = 'audience';
-  st.timer = { running: false, startedAt: 0, acc: 0 };
+  st.timer = { running: false, startedAt: 0, acc: 0, targetMs: st.timer.targetMs || 0 };
+  st.step = 0; st.stepTotal = 0; st.draw = { mode: null, color: st.draw.color || '#ff3b30' };
   st.index = Math.max(0, Math.min(deck.slides.length - 1, from)); st.screen = null;
 
   win.audience = new BrowserWindow({
-    show: false, frame: false, backgroundColor: '#000000', title: deck.title,
+    show: false, frame: false, autoHideMenuBar: true, backgroundColor: '#000000', title: deck.title,
     enableLargerThanScreen: true, hasShadow: false, webPreferences: webPrefs(),
   });
+  win.audience.setMenu(null);
   win.presenter = new BrowserWindow({
     show: false, width: 1400, height: 860, backgroundColor: '#1b1b1b', title: 'Màn người trình bày — ' + deck.title,
     titleBarStyle: isMac ? 'hiddenInset' : 'default', webPreferences: webPrefs(),
@@ -314,9 +355,11 @@ function layout() {
   setFull(A, pick.audience);
   if (!OFF) A.show();
   if (pick.single) {
+    if (!OFF && P.isMaximized()) P.unmaximize();
     P.setBounds(pick.presenter.workArea);
     if (st.view === 'presenter') { P.show(); P.focus(); } else { P.hide(); A.focus(); }
   } else {
+    if (!OFF && P.isMaximized()) P.unmaximize();
     P.setBounds(pick.presenter.workArea);
     if (OFF) P.setContentSize(1440, 900); else { P.show(); P.maximize(); P.focus(); }
     A.setAlwaysOnTop(false);
@@ -341,6 +384,9 @@ function swapDisplays() {
 function endShow() {
   if (!st.showing) return;
   st.showing = false; gridOpen = false; timerPause();
+  st.draw = { mode: null, color: st.draw.color || '#ff3b30' };
+  st.step = 0; st.stepTotal = 0;
+  remote.stop().then(info => send('remote', info));
   for (const k of ['audience', 'presenter']) {
     const w = win[k]; win[k] = null;
     if (w && !w.isDestroyed()) { if (isMac) w.setSimpleFullScreen(false); w.destroy(); }
@@ -351,12 +397,27 @@ function endShow() {
 }
 
 // ───────────────────────── Menu ─────────────────────────
-async function openDialog() {
-  const r = await dialog.showOpenDialog(win.home || undefined, {
-    title: 'Mở gói slide', buttonLabel: 'Mở',
-    properties: ['openDirectory', 'openFile'],
-    filters: [{ name: 'Gói slide', extensions: ['zip', 'json'] }],
-  });
+async function openDialog(mode) {
+  let opts;
+  if (isMac && !mode) {
+    opts = {
+      title: 'Mở gói slide', buttonLabel: 'Mở',
+      properties: ['openDirectory', 'openFile'],
+      filters: [{ name: 'Gói slide', extensions: ['zip', 'hpdeck', 'json'] }],
+    };
+  } else if (mode === 'file') {
+    opts = {
+      title: 'Mở file gói slide (.zip / .hpdeck / deck.json)', buttonLabel: 'Mở',
+      properties: ['openFile'],
+      filters: [{ name: 'Gói slide', extensions: ['zip', 'hpdeck', 'json'] }],
+    };
+  } else {
+    opts = {
+      title: 'Mở thư mục gói slide', buttonLabel: 'Mở',
+      properties: ['openDirectory'],
+    };
+  }
+  const r = await dialog.showOpenDialog(win.home || undefined, opts);
   if (r.canceled || !r.filePaths[0]) return null;
   let p = r.filePaths[0];
   if (/deck\.json$/i.test(p)) p = path.dirname(p);
@@ -378,11 +439,17 @@ function buildMenu() {
       { role: 'hide', label: 'Ẩn' }, { role: 'hideOthers', label: 'Ẩn ứng dụng khác' }, { type: 'separator' },
       { role: 'quit', label: 'Thoát' }] }] : []),
     { label: 'Tệp', submenu: [
-      { label: 'Mở gói slide…', accelerator: 'CmdOrCtrl+O', click: () => openDialog() },
+      ...(isMac
+        ? [{ label: 'Mở gói slide…', accelerator: 'CmdOrCtrl+O', click: () => openDialog() }]
+        : [
+            { label: 'Mở thư mục gói slide…', accelerator: 'CmdOrCtrl+O', click: () => openDialog('dir') },
+            { label: 'Mở file .zip / deck.json…', accelerator: 'CmdOrCtrl+Shift+O', click: () => openDialog('file') },
+          ]),
       { label: 'Mở gần đây', submenu: recent.length ? recent : [{ label: '(trống)', enabled: false }] },
       { type: 'separator' },
       { label: 'Mở thư mục gói', enabled: !!deck, click: () => deck && shell.openPath(deck.root) },
       { label: 'Tải lại gói', accelerator: 'CmdOrCtrl+R', enabled: !!deck && !st.showing, click: () => deck && tryOpen(prefs.recent[0].path) },
+      { label: 'Xuất PDF…', accelerator: 'CmdOrCtrl+Shift+P', enabled: !!deck && !st.showing, click: () => exportPdf() },
       ...(isMac ? [] : [{ type: 'separator' }, { role: 'quit', label: 'Thoát' }]) ] },
     // Không gắn undo/redo ở đây: Ctrl/⌘Z do trình sửa slide tự xử lý.
     { label: 'Sửa', submenu: [
@@ -405,12 +472,63 @@ function buildMenu() {
 }
 
 // ───────────────────────── IPC ─────────────────────────
-ipcMain.handle('init', () => ({ deck: deckInfo(), state: snapshot(), thumbs: thumbsArr(), displays: displaysInfo(), prefs, platform: process.platform }));
-ipcMain.handle('open-dialog', () => openDialog());
+ipcMain.handle('init', () => ({ deck: deckInfo(), state: snapshot(), thumbs: thumbsArr(), displays: displaysInfo(), prefs, platform: process.platform, remote: remote.status() }));
+ipcMain.handle('open-dialog', (_e, mode) => openDialog(mode));
 ipcMain.handle('open-path', (_e, p) => tryOpen(p));
 ipcMain.handle('forget-recent', (_e, p) => { prefs.recent = prefs.recent.filter(r => r.path !== p); savePrefs(); buildMenu(); return prefs; });
+ipcMain.handle('export-pdf', () => exportPdf());
+ipcMain.handle('remote-info', () => remote.status());
+ipcMain.handle('remote-toggle', async () => {
+  const info = remote.server ? await remote.stop() : await remote.start();
+  send('remote', info);
+  return info;
+});
+ipcMain.on('draw-event', (_e, ev) => send('draw-event', ev));
 ipcMain.on('cmd', (_e, type, arg) => run(type, arg));
 ipcMain.on('select', (_e, i) => { if (deck && !st.showing) { st.index = Math.max(0, Math.min(deck.slides.length - 1, i)); broadcast(); } });
+
+async function exportPdf() {
+  if (!deck) return { ok: false, error: 'Chưa mở bộ slide' };
+  const parent = win.editor && !win.editor.isDestroyed() ? win.editor : (win.home || undefined);
+  const def = path.join(path.dirname(deck.root), path.basename(deck.root) + '.pdf');
+  const r = await dialog.showSaveDialog(parent, {
+    title: 'Xuất bộ slide thành PDF',
+    defaultPath: def,
+    filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+  });
+  if (r.canceled || !r.filePath) return { ok: true, canceled: true };
+  const [W, H] = deck.size;
+  const w = new BrowserWindow({
+    show: false, width: W, height: H, useContentSize: true, frame: false,
+    webPreferences: { offscreen: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+  });
+  w.webContents.setAudioMuted(true);
+  w.webContents.setFrameRate(30);
+  try {
+    const pages = [];
+    for (let i = 0; i < deck.slides.length; i++) {
+      send('export-progress', { current: i + 1, total: deck.slides.length });
+      await w.loadURL(`hp://app/deck/${deck.id}/${encodeURI(deck.slides[i].file)}`);
+      await w.webContents.executeJavaScript(`(() => {
+        try {
+          window.postMessage({ deck: 'play' }, '*');
+          window.postMessage({ deck: 'step', step: 9999 }, '*');
+          if (document.body) document.body.classList.add('go');
+        } catch {}
+      })()`).catch(() => {});
+      await new Promise(res => setTimeout(res, 1900));
+      const img = await w.webContents.capturePage();
+      pages.push({ width: W, height: H, jpeg: img.toJPEG(92) });
+    }
+    fs.writeFileSync(r.filePath, buildPdfFromJpegs(pages));
+    return { ok: true, path: r.filePath, count: pages.length };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally {
+    send('export-progress', null);
+    if (!w.isDestroyed()) w.destroy();
+  }
+}
 
 // ───────────────────────── Chỉnh sửa ─────────────────────────
 const thumbTimers = new Map();
@@ -431,8 +549,11 @@ ipcMain.handle('edit:saveComponent', ed(p => ({ item: editor.saveComponent(p) })
 ipcMain.handle('edit:deleteComponent', ed(id => { editor.deleteComponent(id); return {}; }));
 ipcMain.handle('edit:insertComponent', ed((file, stageId, cid, x, y, v) => touched(file, editor.insertComponent(file, stageId, cid, x, y, v))));
 ipcMain.handle('edit:exportZip', ed(async () => {
-  const def = deck.zip ? deck.zip.replace(/\.zip$/i, '-da-sua.zip') : path.join(path.dirname(deck.root), path.basename(deck.root) + '.zip');
-  const r = await dialog.showSaveDialog(win.editor || undefined, { title: 'Lưu gói slide', defaultPath: def, filters: [{ name: 'Gói slide', extensions: ['zip'] }] });
+  const def = deck.zip ? deck.zip.replace(/\.(zip|hpdeck)$/i, '-da-sua.$1') : path.join(path.dirname(deck.root), path.basename(deck.root) + '.zip');
+  const r = await dialog.showSaveDialog(win.editor || undefined, {
+    title: 'Lưu gói slide', defaultPath: def,
+    filters: [{ name: 'Gói slide (.zip)', extensions: ['zip'] }, { name: 'HTML Presenter Deck (.hpdeck)', extensions: ['hpdeck'] }],
+  });
   if (r.canceled || !r.filePath) return { canceled: true };
   editor.exportZip(r.filePath);
   return { path: r.filePath };
@@ -440,7 +561,20 @@ ipcMain.handle('edit:exportZip', ed(async () => {
 
 // ───────────────────────── Khởi động ─────────────────────────
 let pendingOpen = null;
+app.on('second-instance', (_e, argv) => {
+  const target = (win.presenter && !win.presenter.isDestroyed() && win.presenter)
+    || (win.editor && !win.editor.isDestroyed() && win.editor)
+    || win.home;
+  if (target && !target.isDestroyed()) {
+    if (target.isMinimized()) target.restore();
+    target.show(); target.focus();
+  }
+  const argPath = argv.slice(1).find(a => !a.startsWith('-') && a !== '.' && fs.existsSync(a) && !a.endsWith('.js'));
+  if (argPath && !st.showing) tryOpen(path.resolve(argPath));
+});
+
 app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) tryOpen(p); else pendingOpen = p; });
+app.on('before-quit', () => { remote.stop(); });
 
 app.whenReady().then(() => {
   loadPrefs();

@@ -58,6 +58,7 @@
       this.front = this.a; this.back = this.b;
       host.appendChild(this.stage);
       this.file = null; this.pending = null; this.want = null; this.busy = false;
+      this._step = this.o.mode === 'final' ? 9999 : 0;
       this.ro = new ResizeObserver(() => this.fit());
       this.ro.observe(host);
       this.fit();
@@ -81,7 +82,7 @@
     }
     load(f, file) {
       clearTimeout(f._lt);
-      f._file = file; f._ready = false; f._frozen = false;
+      f._file = file; f._ready = false; f._frozen = false; f._steps = 0;
       f.src = this.o.base + encodeURI(file);
     }
     fit() {
@@ -150,6 +151,8 @@
         nu.classList.add('on'); old.classList.remove('on');
       }
       [this.front, this.back] = [this.back, this.front];
+      this._step = this.o.mode === 'final' ? 9999 : 0;
+      if (this.o.onSteps) this.o.onSteps(nu._steps || 0);
       this.play();
       if (this.o.freeze) { const f = nu; setTimeout(() => { if (this.front === f) freezeFrame(f); }, 3500); }
       const wait = Math.max(ms, 450) + 250;
@@ -161,16 +164,28 @@
         else if (this.want !== this.file) { old.removeAttribute('src'); old._file = null; old._ready = false; }
       }, wait);
     }
-    post(f) { try { f.contentWindow.postMessage({ deck: 'play' }, '*'); } catch {} }
+    post(f) {
+      try {
+        f.contentWindow.postMessage({ deck: 'play' }, '*');
+        f.contentWindow.postMessage({ deck: 'step', step: this._step }, '*');
+      } catch {}
+    }
     play() { this.post(this.front); }
+    setStep(step) {
+      this._step = this.o.mode === 'final' ? 9999 : Math.max(0, Number(step) || 0);
+      try { this.front.contentWindow.postMessage({ deck: 'step', step: this._step }, '*'); } catch {}
+    }
     owns(src) { return src === this.a.contentWindow ? this.a : src === this.b.contentWindow ? this.b : null; }
     onMessage(e) {
       const f = this.owns(e.source);
       if (!f) return false;
       const d = e.data || {};
       if (d.deck === 'ready') {
-        if (f === this.front && this.pending === null) this.play();
-        else this.isReady(f);
+        f._steps = Math.max(0, Number(d.steps) || 0);
+        if (f === this.front && this.pending === null) {
+          if (this.o.onSteps) this.o.onSteps(f._steps);
+          this.play();
+        } else this.isReady(f);
       } else if (d.deck === 'nav' && this.o.onNav && f === this.front) this.o.onNav(d.delta);
       return true;
     }

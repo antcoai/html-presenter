@@ -2,6 +2,7 @@
   "name": "html-presenter",
   "productName": "HTML Presenter",
   "version": "1.0.0",
+  "author": "duchieutrinh",
   "description": "Trình chiếu slide HTML với màn người trình bày, kiểu PowerPoint",
   "main": "src/main.js",
   "private": true,
@@ -9,6 +10,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "dist:mac": "electron-builder --mac zip --arm64 --x64",
+    "dist:win": "electron-builder --win nsis portable --x64",
     "dist:linux": "electron-builder --linux AppImage",
     "web": "node web/server.js"
   },
@@ -23,6 +25,15 @@
       "output": "dist",
       "buildResources": "build"
     },
+    "fileAssociations": [
+      {
+        "ext": "hpdeck",
+        "name": "HTML Presenter Deck",
+        "description": "Gói slide trình chiếu HTML Presenter",
+        "role": "Editor",
+        "icon": "build/icon.png"
+      }
+    ],
     "mac": {
       "category": "public.app-category.productivity",
       "identity": null,
@@ -37,6 +48,24 @@
         "AppImage"
       ],
       "category": "Office"
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HTML Presenter"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
     }
   },
   "dependencies": {
