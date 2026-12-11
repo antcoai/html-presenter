@@ -181,6 +181,9 @@ svg.ic{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;str
 .go [data-a=wipe]{clip-path:inset(0 0 0 0)}
 .go [data-a=pop]{transition-timing-function:cubic-bezier(.3,1.6,.5,1)}
 
+/* chạy lại: về trạng thái đầu ngay lập tức */
+html.reset *{transition:none!important}
+
 /* Vẽ nét SVG */
 .draw{stroke-dasharray:var(--len,1200);stroke-dashoffset:var(--len,1200);transition:stroke-dashoffset 1.6s var(--ease);transition-delay:calc(var(--d,0) * 90ms + 200ms)}
 .go .draw{stroke-dashoffset:0}
@@ -236,5 +239,5 @@ svg.ic{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;str
 .b28{font-size:28px;font-weight:700;color:var(--navy);line-height:1.25}
 .dark .b28{color:#fff}.dark .t22,.dark .t24{color:rgba(255,255,255,.78)}.dark .t20{color:rgba(255,255,255,.6)}
 
-/* Ghi chú người nói: chỉ hiện trên màn người trình bày của HTML Presenter */
+/* Ghi chú người nói: chỉ hiện trên màn người trình bày của OpenDeck */
 aside.notes{display:none!important}

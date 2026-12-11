@@ -7,7 +7,9 @@
 
   const STRINGS = {
     vi: {
-      appName: 'HTML Presenter',
+      appName: 'OpenDeck',
+      heroPrompt: 'Bạn muốn trình bày điều gì?',
+      openZipShort: 'Mở .zip / .hpdeck…',
       newDeck: 'Tạo mới',
       newDeckTitle: 'Tạo bộ slide mới từ mẫu chuẩn',
       openPack: 'Mở gói…',
@@ -84,7 +86,9 @@
       menuWindow: 'Cửa sổ',
     },
     en: {
-      appName: 'HTML Presenter',
+      appName: 'OpenDeck',
+      heroPrompt: 'What would you like to present?',
+      openZipShort: 'Open .zip / .hpdeck…',
       newDeck: 'New Deck',
       newDeckTitle: 'Create a new slide deck from starter template',
       openPack: 'Open…',

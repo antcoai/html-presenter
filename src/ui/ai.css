@@ -80,3 +80,14 @@
 .aiClip,.aiGo{height:34px;padding:0 13px;border-radius:7px;font:inherit;cursor:pointer;border:1px solid #c8c6c4;background:#fff}
 .aiGo{background:#c43e1c;border-color:#c43e1c;color:#fff;font-weight:600}.aiGo[disabled]{opacity:.5}
 .aiErr{margin:8px 0 0;color:#a4262c}
+
+/* chọn phong cách */
+.styles{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:4px 0 8px}
+.sty{padding:0;border:0;background:none;font:inherit;font-size:12px;cursor:pointer;text-align:center;min-width:0}
+.sty img,.sty i{display:block;width:100%;aspect-ratio:16/9;border-radius:6px;object-fit:cover;box-shadow:0 0 0 1px #e1dfdd}
+.sty i{display:grid;place-items:center;background:#f3f2f1;font-style:normal;font-size:11px;color:#605e5c}
+.sty span{display:block;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sty:hover img,.sty:hover i{box-shadow:0 0 0 2px #e5b5a6}
+.sty[aria-checked=true] img,.sty[aria-checked=true] i{box-shadow:0 0 0 3px #c43e1c}
+.sty[aria-checked=true] span{color:#c43e1c;font-weight:600}
+@media (max-width:640px){.styles{grid-template-columns:repeat(4,1fr)}}

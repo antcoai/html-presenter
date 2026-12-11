@@ -13,6 +13,7 @@ function binDirs() {
   const out = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
   out.push(path.join(HOME, '.local/bin'), path.join(HOME, '.claude/local'), path.join(HOME, '.bun/bin'),
     path.join(HOME, '.npm-global/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin');
+  if (process.platform === 'win32' && process.env.APPDATA) out.push(path.join(process.env.APPDATA, 'npm'));
   try {
     const nvm = path.join(HOME, '.nvm/versions/node');
     for (const v of fs.readdirSync(nvm).sort().reverse()) out.push(path.join(nvm, v, 'bin'));
@@ -23,10 +24,20 @@ function findBin(name) {
   const forced = process.env[`HP_${name.toUpperCase()}_BIN`];
   if (forced) return forced;
   for (const d of binDirs()) {
-    const p = path.join(d, name);
-    try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch {}
+    for (const ext of process.platform === 'win32' ? ['.exe', '.cmd'] : ['']) {
+      const p = path.join(d, name + ext);
+      try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch {}
+    }
   }
   return null;
+}
+/** Lệnh thật để chạy CLI. Windows: file .cmd của npm không chạy thẳng được (và không an toàn với tham số lạ) → gọi đúng chương trình mà nó trỏ tới. */
+function launch(bin, args, env) {
+  if (!/\.cmd$/i.test(bin)) return [bin, args, env];
+  const m = /%(?:~dp0|dp0%)\\(?!node\.exe)([^"%]+\.(?:js|cjs|mjs|exe))"/i.exec(fs.readFileSync(bin, 'utf8'));
+  if (!m) throw new Error('Không chạy được ' + path.basename(bin));
+  const target = path.join(path.dirname(bin), ...m[1].split('\\'));
+  return /\.exe$/i.test(target) ? [target, args, env] : [process.execPath, [target, ...args], { ...env, ELECTRON_RUN_AS_NODE: '1' }];
 }
 const PROVIDERS = {
   claude: { label: 'Claude', bin: 'claude', install: 'npm install -g @anthropic-ai/claude-code' },
@@ -35,7 +46,8 @@ const PROVIDERS = {
 
 function runCli(bin, args, env) {
   return new Promise(resolve => {
-    execFile(bin, args, { env, timeout: 20000 }, (err, stdout, stderr) => resolve({ code: err ? 1 : 0, out: `${stdout}${stderr}` }));
+    try { [bin, args, env] = launch(bin, args, env); } catch (e) { return resolve({ code: 1, out: e.message }); }
+    execFile(bin, args, { env, windowsHide: true, timeout: 20000 }, (err, stdout, stderr) => resolve({ code: err ? 1 : 0, out: `${stdout}${stderr}` }));
   });
 }
 
@@ -144,7 +156,8 @@ class Accounts {
     const again = this.logins.get(id); if (again && again.state.running) return { ...again.state };
     const env = this.env(a); env.BROWSER = 'true'; // không tự bật trình duyệt, giao diện hiện link
     const args = a.provider === 'claude' ? ['auth', 'login', '--claudeai'] : ['login', '--device-auth'];
-    const child = spawn(findBin(PROVIDERS[a.provider].bin), args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const [cmd, argv, envv] = launch(findBin(PROVIDERS[a.provider].bin), args, env);
+    const child = spawn(cmd, argv, { env: envv, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const state = { running: true, needsCode: false };
     this.logins.set(id, { child, state });
     let out = '';
@@ -171,4 +184,4 @@ class Accounts {
 }
 const pick = s => (s ? Object.fromEntries(['label', 'model', 'apiKey'].filter(k => s[k]).map(k => [k, s[k]])) : {});
 
-module.exports = { Accounts, findBin, PROVIDERS };
+module.exports = { Accounts, findBin, launch, PROVIDERS };

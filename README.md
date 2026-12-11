@@ -1,47 +1,88 @@
-# HTML Presenter
+# OpenDeck
 
-App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **màn người trình bày** giống PowerPoint:
-- **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ, hỗ trợ bút laser, vẽ chú thích trực tiếp, **nút QR nổi kéo thả** và hiển thị câu hỏi Q&A / biểu đồ bình chọn / cảm xúc bay.
-- **Màn laptop**: slide hiện tại, slide kế tiếp, ghi chú, đồng hồ đếm xuôi/đếm ngược, giờ hiện tại, dải ảnh nhỏ của mọi slide, điều khiển từ điện thoại (LAN / Internet qua Cloudflare Tunnel) và quản lý Q&A / Live Poll.
-- **Thân thiện cộng đồng:** **Tạo bộ slide mới 1-nhấp** từ mẫu chuẩn, **Xuất PDF**, **Xuất Q&A (.md)**, gói `.hpdeck` (nhấp đúp mở ngay), và chuyển đổi ngôn ngữ **VI / EN**.
+Làm slide đẹp bằng AI, sửa ngay bằng chuột, trình chiếu với màn riêng cho người nói và tương tác khán giả thời gian thực. Chạy trên **Windows**, **macOS** và **Linux**.
 
-## Cài trên Windows
-1. Lấy file trong `dist/` (hoặc từ trang **Releases** trên GitHub):
-   - Bộ cài đặt: `HTML Presenter Setup 1.2.0.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
-   - Bản chạy ngay không cần cài: `HTML Presenter-1.2.0-portable.exe`.
-2. Nếu Windows SmartScreen hiện cảnh báo vì app chưa ký số: bấm **More info → Run anyway**.
-3. Khi cắm máy chiếu, bấm `Win + P` chọn **Extend (Mở rộng)**.
+![Sửa slide trong OpenDeck](docs/anh/sua-slide.png)
 
-## Cài trên Mac
-1. Lấy file trong `dist/`:
-   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.2.0-arm64-mac.zip`
-   - Mac chip Intel: `HTML Presenter-1.2.0-mac.zip`
-2. Giải nén, kéo **HTML Presenter.app** vào **Applications**.
-3. App chưa ký số Apple, nên lần đầu mở: **chuột phải → Open → Open**.
-   Nếu macOS báo *"bị hỏng, không thể mở"*, chạy trong Terminal:
-   ```
-   xattr -cr "/Applications/HTML Presenter.app"
-   ```
-   Vẫn không mở được thì ký tạm (ad-hoc) trên máy đó:
-   ```
-   codesign --force --deep --sign - "/Applications/HTML Presenter.app"
-   ```
+## Tính năng nổi bật
+
+- **Tạo slide bằng AI (6 phong cách & 23 kỹ năng):** Dựng bài trình bày từ mô tả hoặc đính kèm PDF, Word, PowerPoint, Excel, ảnh; hỗ trợ kiểm tra thẩm mỹ tự động và dùng thêm skill Claude/Codex riêng của bạn.
+- **Trình sửa trực quan mượt mà:** Nhấp để sửa chữ, thanh công cụ nổi (`qbar`), tự động thu nhỏ ảnh lớn khi dán/thả, đường gióng căn lề thông minh (`Smart Guides`), chỉnh `z-index` và từng bước xuất hiện (`data-step`).
+- **Màn người trình bày & tương tác khán giả:** Slide tiếp theo (dùng thumbnail cache nhanh), ghi chú, đồng hồ đếm xuôi/đếm ngược, bút laser, bút vẽ chú thích, **2 luồng QR tách biệt** (Khán giả `/watch` & Điều khiển diễn giả), **Q&A**, **Cảm xúc bay**, **Bình chọn trực tiếp (Live Poll)** và chia sẻ Internet qua **Cloudflare Quick Tunnel**.
+- **Tiện ích cộng đồng:** **Tạo mới 1-nhấp** từ mẫu chuẩn, **Xuất PDF**, **Xuất Q&A (`.md`)**, gói `.hpdeck` (nhấp đúp mở ngay), và giao diện song ngữ **Việt / Anh (`VI / EN`)**.
+
+## Tải về & Cài đặt
+
+Vào trang **Releases** trên GitHub của repo, chọn đúng file cho máy bạn:
+
+| Máy của bạn | File cài đặt / chạy ngay |
+|---|---|
+| Windows 10/11 (Bộ cài đặt) | `OpenDeck Setup 1.3.0.exe` (chọn thư mục cài, shortcut Desktop/Start Menu, liên kết `.hpdeck`) |
+| Windows 10/11 (Portable) | `OpenDeck-1.3.0-portable.exe` (chạy ngay không cần cài) |
+| Mac chip M1 trở lên | `OpenDeck-mac-arm64.dmg` |
+| Mac chip Intel | `OpenDeck-mac-x64.dmg` |
+| Linux | `OpenDeck-1.3.0.AppImage` |
+
+Không biết Mac chip gì: bấm biểu tượng quả táo → **Giới thiệu về máy Mac này**.
+
+App chưa có chữ ký số của Apple và Microsoft, nên **lần đầu mở** máy sẽ cảnh báo. Chỉ phải làm một lần.
+
+**Windows:** mở file `.exe`. Nếu hiện bảng xanh *Windows protected your PC*, bấm **More info** → **Run anyway**.
+
+**Mac:**
+1. Mở file `.dmg`, kéo **OpenDeck** vào **Applications**.
+2. Mở OpenDeck. Khi máy báo không mở được, bấm **Done**.
+3. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống dưới, bấm **Vẫn mở** (Open Anyway).
+
+Nếu Mac báo *"bị hỏng"*, mở Terminal và chạy: `xattr -cr /Applications/OpenDeck.app`
+
+## Tạo slide bằng AI
+
+Ở trang chủ, chọn phong cách, gõ điều bạn muốn, ví dụ: *"Làm 8 slide giới thiệu quán cà phê, phong cách sang trọng"*. Có thể đính kèm ảnh, PDF, Word, PowerPoint, Excel.
+
+AI dùng tài khoản Claude hoặc ChatGPT của bạn. Cài một trong hai công cụ sau (cần [Node.js](https://nodejs.org)), rồi bấm ⚙ trong app để đăng nhập:
+
+```
+npm install -g @anthropic-ai/claude-code     # Claude
+npm install -g @openai/codex                 # ChatGPT
+```
+
+Nội dung slide và file đính kèm mà AI đọc sẽ được gửi tới Anthropic hoặc OpenAI. Không dùng AI thì vẫn mở, tạo mới, sửa và trình chiếu slide bình thường.
+
+### Kỹ năng
+
+Trợ lý có sẵn 23 kỹ năng chuyên sâu và tự chọn cái hợp việc: dựng mạch bài, viết chữ, tìm số liệu có nguồn, nghiên cứu thị trường, vẽ biểu đồ và sơ đồ, làm đẹp bố cục, báo cáo, gọi vốn, đào tạo, rà soát…
+
+- **Chỉ định kỹ năng:** gõ `/` trong ô chat.
+- **Dùng kỹ năng của bạn:** bấm **Kỹ năng** → **Tự viết** hoặc **Nhập file** (`.md`, hoặc `.zip` kiểu skill của Claude).
+- Skill Claude, Codex đã cài trên máy cũng hiện ở đó, bật cái nào thì dùng cái đó.
+
+## Sửa slide
+
+| Muốn | Làm |
+|---|---|
+| Sửa chữ | Nhấp vào chữ để chọn, nhấp lần nữa để gõ |
+| Đổi cỡ, độ đậm, màu | Thanh nổi hiện cạnh khối đang chọn |
+| Di chuyển | Kéo. Khối tự dính thẳng hàng (giữ Alt để tắt) |
+| Đổi kích thước | Kéo các ô vuông ở cạnh, góc |
+| Thêm ảnh | Dán (Ctrl/⌘ V) hoặc kéo ảnh thả vào trang |
+| Chọn cả khối lớn | Giữ Ctrl/⌘ rồi nhấp |
+| Thứ tự lớp / mở từng bước | Chỉnh `z-index` (▲ Lên / ▼ Xuống) hoặc `data-step` trong bảng Thuộc tính |
+| Nhờ AI sửa một khối | Chọn khối, bấm **AI**, gõ yêu cầu |
+| Hoàn tác | Ctrl/⌘ Z |
+
+Mọi thay đổi tự lưu. Bản gốc được giữ trong thư mục `.hp-backup` của bài.
 
 ## Trình chiếu
-1. **Mở gói** (⌘O) hoặc kéo thả thư mục / file .zip vào cửa sổ.
-2. Cắm máy chiếu. Trong *Cài đặt hệ thống → Màn hình*, chọn **Mở rộng** (không chọn *Phản chiếu/Mirror*).
-3. Bấm **Trình chiếu từ đầu** (⌘⇧↵ hoặc F5), hoặc **Từ slide này** (⌘↵, nhấp đúp vào slide).
-   Slide tự lên màn ngoài, màn người trình bày nằm ở laptop. Muốn chọn màn khác thì bấm **Màn chiếu ▾**.
+
+Cắm máy chiếu, để màn hình ở chế độ **Mở rộng**, rồi bấm **Trình chiếu**. Slide hiện trên máy chiếu; máy bạn hiện slide tiếp theo, ghi chú và đồng hồ.
 
 | Phím | Việc |
 |---|---|
-| → ↓ Space PageDown Enter N, nhấp chuột | Slide sau |
-| ← ↑ PageUp Backspace P, nhấp chuột phải | Slide trước |
-| Gõ số + Enter | Tới slide đó |
-| Home / End | Slide đầu / cuối |
-| B hoặc `.` | Màn đen (bấm lại để tiếp tục) |
-| W hoặc `,` | Màn trắng |
-| R | Chạy lại hiệu ứng slide |
+| → hoặc Space | Slide sau |
+| ← | Slide trước |
+| Gõ số rồi Enter | Tới slide đó |
+| B / W | Màn đen / màn trắng |
 | G | Xem tất cả slide |
 | Q | Đổi trạng thái nút QR khán giả trên màn chiếu (Ẩn / Nút mờ / Mở QR) |
 | L | Bật/tắt bút laser trên màn chiếu |
@@ -50,71 +91,30 @@ App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **m�
 | Tab | Chỉ có 1 màn hình: đổi qua lại giữa màn chiếu và màn người trình bày. Có 2 màn: hoán đổi hai màn |
 | Esc | Kết thúc trình chiếu |
 
-Bút trình chiếu (Logitech, Kensington…) gửi PageDown/PageUp/B/Esc nên dùng được ngay.
-Âm thanh/video chỉ phát ở màn chiếu, màn người trình bày tắt tiếng.
-Cắm hay rút máy chiếu khi đang chiếu: app tự chuyển màn, giữ nguyên slide đang chiếu.
+Bút trình chiếu dùng được ngay.
 
-## Chỉnh sửa slide (kiểu Canva)
+---
 
-Mở gói → bấm **Chỉnh sửa** (hoặc ⌘E). Mọi thay đổi ghi thẳng vào file HTML của slide (chỉ sửa đúng đoạn bị đổi), bản gốc được sao lưu trong `.hp-backup/`.
+## Dành cho lập trình viên
 
-| Thao tác | Cách làm |
-|---|---|
-| Chọn khối | Nhấp; nhấp tiếp để vào khối bên trong; ⌘/Ctrl+nhấp chọn thẳng phần tử sâu nhất; Esc lên khối cha |
-| Sửa chữ | Nhấp đúp (hoặc Enter); Enter xuống dòng; Esc/nhấp ra ngoài để xong |
-| Di chuyển / đổi cỡ | Kéo khối (Shift: đi thẳng hàng), mũi tên dịch 1px (Shift 10px); kéo tay nắm ở góc/cạnh |
-| Xoá / nhân bản | Delete · ⌘/Ctrl+D |
-| Hoàn tác / làm lại | ⌘/Ctrl+Z · ⌘/Ctrl+⇧Z |
-| Thuộc tính | Bảng bên phải: vị trí, cỡ, chữ, màu theo bảng màu của bộ slide, nền, bo góc, độ mờ, ảnh, số đếm |
-| Xuất hiện | Kiểu (`data-a`), thứ tự (`--d`), bắt đầu sau (giây), thời lượng, kiểu chuyển động (mượt, đều, nảy, lò xo…), nút **Xem thử**. Thanh tiến độ (`.bar-fill`) và nét vẽ (`.draw`) chỉnh được thời gian như vậy |
-| Nhảy số | Giá trị, số lẻ, thời gian chạy, bắt đầu sau, chữ đứng trước/sau, dấu ngăn hàng nghìn (cần `deck.js` mới — xem dưới) |
-| Chuyển động lặp | Phóng chậm, nhấp nhô, nhịp sáng, xoay chậm (chỉ hiện các kiểu bộ slide có) + thời gian một vòng |
-| Chuyển slide | Không chọn khối → bảng Slide: tiêu đề, ghi chú, hiệu ứng chuyển (mờ dần / trượt / phóng to / không) và thời lượng, nền tối, chân trang |
-| Component | Tab **Thành phần**: chèn khối có sẵn; chọn một khối → **Lưu khối này thành component** để dùng lại ở slide/bộ khác |
-| Quản lý slide | Cột trái: thêm, nhân bản, xoá, kéo thả đổi thứ tự (ghi vào `deck.json` hoặc `assets/config.js`) |
-
-**An toàn khi sửa:**
-- Chữ do script của slide tạo ra lúc chạy (gõ chữ, chữ đổi theo ảnh…) bị khoá, không ghi đè vào file.
-- Nếu file slide bị sửa ở nơi khác (tab/cửa sổ khác, VS Code), thao tác cũ bị từ chối và trình sửa tự tải lại; hoàn tác cũng không đè lên thay đổi bên ngoài.
-- Ô "Class"/"CSS inline" hiện giá trị trong file, không phải giá trị script đã đổi khi chạy.
-
-**deck.js đời 2** (`window.DECK_RUNTIME = 2`): nhảy số hiểu thêm `data-dur`, `data-start` (giây), `data-prefix`, `data-suffix`, `data-group="0"`. Bộ slide cũ vẫn chạy; chép `assets/deck.js` từ mẫu trong skill để dùng các cài đặt này.
-
-**Trình chiếu mượt:** slide kế tiếp được tải sẵn nên bấm next hiện ngay; ô "slide tiếp theo" và ảnh nhỏ (bản web) tự đóng băng sau khi hiện; app Mac tạm dừng chụp ảnh thu nhỏ trong lúc trình chiếu. Trường `transitionDuration` (giây) trong `deck.json`/`SLIDES` đặt thời lượng chuyển slide.
-
-Gói mở từ `.zip` được sửa trên bản giải nén tạm: bấm **Lưu .zip** để giữ lại. Bản localhost cũng có trình sửa (nút **Chỉnh sửa** ở trang chính); **Lưu .zip** ở đó ghi `<tên>.zip` cạnh thư mục gói.
-
-## Trợ lý AI (Claude, ChatGPT)
-
-Trong trình sửa, khung **Trợ lý AI** nằm ở cột phải (tab cạnh **Thuộc tính**), kèm thanh chat dưới slide: gõ yêu cầu ở đó, trang đang mở tự đính kèm. Ở màn chính có ô **Tạo bài trình bày bằng AI**. Trợ lý tạo slide theo chuẩn trong `src/ai/chuan/`, tự chụp ảnh xem lại, và sửa thẳng vào bộ slide.
-
-- **Kết nối:** cần cài Claude CLI (`npm install -g @anthropic-ai/claude-code`) hoặc Codex CLI cho ChatGPT (`npm install -g @openai/codex`). Bấm ⚙ để đăng nhập bằng gói Claude/ChatGPT, thêm nhiều tài khoản, hoặc nhập khoá API. Tài khoản hết lượt thì tự chuyển sang tài khoản khác đang đăng nhập.
-- **Đính kèm:** ảnh, PDF, Word, PowerPoint, Excel, văn bản (tối đa 40 MB). PDF dạng ảnh quét không đọc được chữ.
-- **Hoàn tác lượt này:** trả mọi slide về trước lượt đó (dùng được tới khi tắt app). Ctrl/⌘Z vẫn hoàn tác từng slide.
-- **An toàn:** trợ lý chỉ có bộ công cụ làm slide và tìm web, không chạy lệnh, không đọc file máy; không thêm được script, iframe hay tài nguyên Internet vào slide; không đè lên chỗ người dùng vừa sửa tay. Nội dung slide và file đính kèm mà trợ lý đọc được gửi tới Anthropic/OpenAI.
-- Bộ mới nằm ở `Documents/HTML Presenter/` (app) hoặc `<thư mục gốc>/bo-slide-ai/` (bản web). Trò chuyện và khoá API lưu trên máy, quyền chỉ chủ máy đọc.
-
-Mã nguồn: `src/ai/` (`service.js` điều phối, `tools.js` bộ công cụ, `run.js` chạy CLI, `guard.js` kiểm nội dung), giao diện `src/ui/ai.js`.
-
-## Bản chạy trên trình duyệt (localhost)
-Không cần cài app, chạy được trên Linux, Mac và Windows (cần Node.js):
 ```
 npm install
-npm run web -- ../cho-so/cho-so-mong-cai      # hoặc: node web/server.js <gói> --port 4100 --root <thư mục tìm gói>
+npm start            # chạy app (Ubuntu: npx electron . --no-sandbox)
+npm run web          # chạy trên trình duyệt, http://localhost:4100
+npm test
 ```
-Mở **http://localhost:4100** bằng **Chrome hoặc Edge**. Bấm **Trình chiếu**: tab hiện tại chuyển thành màn người trình bày, đồng thời một cửa sổ màn chiếu bật lên.
-- Cho phép **cửa sổ bật lên (popup)** với localhost.
-- Bấm **Màn chiếu ▾** để Chrome xin quyền *quản lý cửa sổ trên nhiều màn hình*. Khi được cấp quyền, cửa sổ màn chiếu tự mở trên máy chiếu. Nếu không, hãy kéo cửa sổ sang máy chiếu.
-- Trong cửa sổ màn chiếu, bấm một lần (hoặc phím **F**) để chiếu toàn màn hình.
-- Nút ⇄ / phím Tab trên màn người trình bày mở lại cửa sổ màn chiếu nếu lỡ đóng.
-- **Mở gói…**: gõ đường dẫn, hoặc chọn từ danh sách gói tìm thấy trong thư mục `--root` (mặc định là thư mục cha của `html-presenter`).
 
-## Chuẩn gói slide
-Một **thư mục** (hoặc **.zip** của thư mục đó) có `deck.json` ở gốc. Xem ví dụ trong `goi-mau/`.
+**Phát hành bản mới:** tăng `version` trong `package.json`, rồi đẩy tag (ví dụ `git tag v1.2.0 && git push origin v1.2.0`). GitHub tự đóng gói cho macOS và Windows, chạy thử, rồi đăng lên trang tải.
+
+**Cấu trúc:** `src/main.js` (cửa sổ, màn hình), `src/ui/` (giao diện), `src/lib/` (đọc và sửa slide), `src/ai/` (trợ lý AI; phong cách ở `src/ai/skills/`, kỹ năng ở `src/ai/library/`), `web/` (bản trình duyệt).
+
+### Chuẩn bộ slide
+
+Một thư mục (hoặc `.zip`) có `deck.json`, mỗi slide là một file HTML 1920×1080. Xem ví dụ trong `examples/starter/`.
 
 ```json
 {
-  "title": "Tên bài trình bày",
+  "title": "Tên bài",
   "size": [1920, 1080],
   "slides": [
     { "file": "slides/01-bia.html", "title": "Trang bìa", "notes": "Ghi chú người nói" },
@@ -126,11 +126,12 @@ Một **thư mục** (hoặc **.zip** của thư mục đó) có `deck.json` ở
 - `title`, `notes` không bắt buộc. Nếu thiếu `title`, app lấy từ thẻ `<title>` của slide.
 - Có thể viết ghi chú ngay trong slide: `<aside class="notes">…</aside>`. Phần này không hiện trên màn chiếu.
 - Mọi file (ảnh, font, video) phải nằm trong thư mục gói và dùng đường dẫn tương đối. App chạy được khi không có mạng.
-- **Tương thích:** gói không có `deck.json` nhưng có `assets/config.js` khai báo `window.SLIDES` (kiểu `cho-so-mong-cai`) vẫn mở được.
+- **Tương thích:** gói không có `deck.json` nhưng có `assets/config.js` khai báo `window.SLIDES` vẫn mở được.
 - **Mở từng ý (`data-step`):** gắn `data-step="1"`, `data-step="2"`… lên các phần tử cần xuất hiện theo từng lần bấm Next; trong Editor hỗ trợ chỉnh trực tiếp trường **Bước hiện (`data-step`)**, **Smart Guides** căn gióng và thứ tự lớp **Z-index**.
 - Xem lịch sử thay đổi chi tiết tại [CHANGELOG.md](./CHANGELOG.md).
 
-**Hiệu ứng vào slide (tuỳ chọn).** App tải ngầm slide kế tiếp rồi chuyển mờ dần, nên không bị nháy trắng. Muốn hiệu ứng chạy đúng lúc slide hiện ra:
+Ảnh, phông chữ, video để trong thư mục và dùng đường dẫn tương đối. Muốn hiệu ứng chạy đúng lúc slide hiện ra:
+
 ```js
 // trong slide
 parent.postMessage({ deck: 'ready', steps: 0 }, '*'); // khi đã tải xong (sau document.fonts.ready)
@@ -140,17 +141,23 @@ addEventListener('message', e => {
 });
 parent.postMessage({ deck: 'nav', delta: 1 }, '*');    // (tuỳ chọn) slide tự yêu cầu sang trang
 ```
-Slide không làm theo giao thức này vẫn chiếu bình thường.
 
-## Phát triển
+## Đóng gói & tự kiểm tra
+
 ```
-npm install
-npm start                # trên Linux (Ubuntu) dùng: npx electron . --no-sandbox
-npm test                 # test phần đọc gói, chọn màn hình, phím tắt
 npm run dist:win         # build bộ cài NSIS + Portable .exe cho Windows (x64)
-npm run dist:mac         # build .zip cho Mac (arm64 + x64), chạy được trên Linux
+npm run dist:mac         # build .dmg cho Mac (arm64 + x64)
+npm run dist:linux       # build AppImage cho Linux
 ```
-Tự kiểm tra không cần màn hình (vẽ ngoài màn hình, chụp ảnh các màn):
-`HP_SHOT=/tmp/shots npx electron . --no-sandbox ../cho-so/cho-so-mong-cai`
 
-Mã nguồn: `src/main.js` (cửa sổ, màn hình, phím, giao thức `deck://`), `src/lib/` (đọc gói, chọn màn, phím), `src/ui/` (home, audience, presenter).
+Tự kiểm tra không cần màn hình (vẽ ngoài màn hình, chụp ảnh các màn):
+`HP_SHOT=/tmp/shots npx electron . --no-sandbox examples/starter`
+
+## Giấy phép: miễn phí, không dùng cho thương mại
+
+Mã nguồn công khai theo [PolyForm Noncommercial 1.0.0](LICENSE.md).
+
+- **Được:** dùng, sửa, chia sẻ cho học tập, nghiên cứu, việc cá nhân, trường học, tổ chức từ thiện, cơ quan nhà nước.
+- **Không được:** dùng hoặc bán lại cho mục đích thương mại nếu chưa được đồng ý bằng văn bản.
+
+Cần dùng cho thương mại: [mở một yêu cầu](https://github.com/antcoai/html-presenter/issues). Phông chữ đi kèm theo giấy phép SIL OFL riêng; thư viện bên thứ ba theo giấy phép của chúng. Bản trong `LICENSE.md` là bản có hiệu lực.

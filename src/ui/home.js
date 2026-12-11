@@ -3,21 +3,22 @@
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const init = await hp.init();
   if (init.platform === 'darwin') document.body.classList.add('mac');
-  let deck = null, state = init.state, thumbs = init.thumbs.slice(), prefs = init.prefs, displays = init.displays;
+  let deck = null, state = init.state, thumbs = init.thumbs.slice(), prefs = init.prefs, displays = init.displays || [];
   let view = null;
 
   // ───── màn bắt đầu ─────
   function renderRecent() {
     const r = prefs.recent || [];
-    $('recentBox').style.display = r.length ? '' : 'none';
     $('recent').innerHTML = r.map(x => `
-      <div class="r" data-p="${esc(x.path)}">
-        <div class="ic">${/\.hpdeck$/i.test(x.path) ? 'DECK' : /\.zip$/i.test(x.path) ? 'ZIP' : 'HTML'}</div>
-        <div class="t"><b>${esc(x.title)}</b><span>${esc(x.path)}</span></div>
-        <small style="color:var(--mut2)">${x.count} slide</small>
-        <button class="x" title="Bỏ khỏi danh sách">×</button>
+      <div class="r" data-p="${esc(x.path)}" data-id="${esc(x.id || '')}" tabindex="0" role="button" title="${esc(x.path)}">
+        <div class="cv">${x.cover ? `<img src="${esc(x.cover)}" alt="">` : `<span>${esc(x.title)}</span>`}</div>
+        <div class="t"><b>${esc(x.title)}</b><small>${x.count} slide${/\.hpdeck$/i.test(x.path) ? ' · file .hpdeck' : /\.zip$/i.test(x.path) ? ' · file .zip' : ''}</small></div>
+        <button class="x" title="Bỏ khỏi danh sách" aria-label="Bỏ khỏi danh sách">×</button>
       </div>`).join('');
+    if (!r.length) $('recent').innerHTML = '<p class="none">Chưa có bài nào. Mô tả ý tưởng ở trên để tạo bài đầu tiên.</p>';
+    $('recent').querySelectorAll('.r').forEach(el => { if (el.dataset.id && !el.querySelector('.cv img') && !/\.(zip|hpdeck)$/i.test(el.dataset.p)) SlideView.mini(el.querySelector('.cv'), `/bia/${el.dataset.id}/`, 1920, 1080); });
   }
+  $('recent').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.r')) { e.stopPropagation(); hp.openPath(e.target.dataset.p); } };
   $('recent').onclick = async e => {
     const r = e.target.closest('.r'); if (!r) return;
     if (e.target.closest('.x')) { prefs = await hp.forgetRecent(r.dataset.p); renderRecent(); return; }
@@ -25,7 +26,7 @@
   };
   const open = e => { if (e) e.preventDefault(); hp.openDialog(); };
   $('bOpen').onclick = open; $('aOpen').onclick = open;
-  const newDeck = () => hp.newDeck();
+  const newDeck = e => { if (e) e.preventDefault(); hp.newDeck(); };
   $('bNew').onclick = newDeck; $('bNewStart').onclick = newDeck;
   $('bLang').onclick = async () => { prefs = await hp.setLang(prefs.lang === 'en' ? 'vi' : 'en'); syncLang(); };
 
@@ -33,7 +34,7 @@
     const L = prefs.lang || 'vi';
     HP_I18N.applyI18n(L);
     if (init.platform !== 'darwin' && init.platform !== 'web') {
-      $('aOpen').textContent = HP_I18N.t(L, 'chooseFolder');
+      $('aOpen').textContent = HP_I18N.t(L, 'openDir');
       $('aOpenZipWrap').hidden = false;
       $('aOpenZip').onclick = e => { e.preventDefault(); hp.openDialog('file'); };
       $('bFromStart').title = L === 'en' ? 'Present from Start (Ctrl+Shift+Enter / F5)' : 'Trình chiếu từ đầu (Ctrl+Shift+Enter / F5)';
@@ -59,11 +60,17 @@
 
   // ───── gói đã mở ─────
   function build(d) {
+    const old = deck;
     deck = d;
+    // chỉ đổi thông tin (tiêu đề, ghi chú…): không dựng lại, khỏi nháy
+    if (view && old && old.base === d.base && old.slides.map(s => s.file).join() === d.slides.map(s => s.file).join()) {
+      document.body.classList.add('has'); $('docTitle').textContent = d.title; document.title = d.title + ' — OpenDeck';
+      return;
+    }
     thumbs = thumbs.length === d.slides.length ? thumbs : new Array(d.slides.length).fill(null);
     document.body.classList.add('has');
     $('docTitle').textContent = d.title;
-    document.title = d.title + ' — HTML Presenter';
+    document.title = d.title + ' — OpenDeck';
     for (const b of ['bFromStart', 'bFromCur', 'bScreen', 'bEdit', 'bPdf']) $(b).disabled = false;
     $('list').innerHTML = d.slides.map((s, i) => `
       <div class="it2" data-i="${i}" title="${esc(s.title)}">
@@ -74,7 +81,7 @@
       const i = +el.dataset.i;
       if (!thumbs[i]) SlideView.mini(el.querySelector('.th'), d.base + encodeURI(d.slides[i].file), d.size[0], d.size[1]);
     });
-    $('preview').innerHTML = '';
+    if (view) view.destroy();
     view = new SlideView($('preview'), { W: d.size[0], H: d.size[1], base: d.base });
     const withNotes = d.slides.filter(s => s.notes).length;
     $('stLeft').textContent = `${d.slides.length} slide · ${withNotes} slide có ghi chú · đọc từ ${d.source}`;
@@ -85,6 +92,7 @@
     if (!deck) return;
     const i = s.index;
     view.show(deck.slides[i].file);
+    view.prefetch((deck.slides[i + 1] || {}).file);
     const n = deck.slides[i].notes;
     $('notes').textContent = n || 'Slide này chưa có ghi chú. Thêm "notes" trong deck.json hoặc <aside class="notes"> trong slide.';
     $('notes').classList.toggle('empty', !n);
@@ -92,6 +100,8 @@
     const c = $('list').querySelector('.it2.cur'); if (c) c.scrollIntoView({ block: 'nearest' });
   }
   $('list').onclick = e => { const t = e.target.closest('.it2'); if (t) hp.select(+t.dataset.i); };
+  // rê chuột vào slide nào thì tải sẵn slide đó
+  $('list').onmouseover = e => { const t = e.target.closest('.it2'); clearTimeout(build.h); if (t && view) build.h = setTimeout(() => view.prefetch(deck.slides[+t.dataset.i].file), 60); };
   $('list').ondblclick = e => { const t = e.target.closest('.it2'); if (t) hp.cmd('start', +t.dataset.i); };
   $('bFromStart').onclick = () => hp.cmd('start', 0);
   $('bFromCur').onclick = () => hp.cmd('start', state.index);
@@ -113,7 +123,7 @@
 
   // Phím trong màn xem trước: lên/xuống chọn slide, Enter/F5 trình chiếu
   addEventListener('keydown', e => {
-    if (!deck || e.metaKey || e.ctrlKey) return;
+    if (!deck || e.metaKey || e.ctrlKey || !document.body.classList.contains('has') || e.target.closest('input,textarea,select,[contenteditable]')) return;
     if (['ArrowDown', 'ArrowRight', 'PageDown'].includes(e.key)) { e.preventDefault(); hp.select(state.index + 1); }
     else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); hp.select(state.index - 1); }
     else if (e.key === 'Home') hp.select(0);
@@ -144,9 +154,8 @@
     $('screenPop').classList.remove('on');
   };
   addEventListener('click', () => $('screenPop').classList.remove('on'));
-
   // ───── sự kiện ─────
-  hp.on('deck', d => { if (d) { thumbs = []; build(d); apply(state); } });
+  hp.on('deck', d => { if (d) { thumbs = (d.thumbs || []).slice(); build(d); apply(state); } });
   hp.on('state', apply);
   hp.on('thumb', (i, url) => {
     thumbs[i] = url;
@@ -154,7 +163,7 @@
     if (el) el.innerHTML = `<img src="${url}" alt="">`;
   });
   hp.on('displays', (d, p) => { displays = d; prefs = p; renderScreens(); });
-  hp.on('prefs', p => { prefs = p; syncLang(); });
+  hp.on('prefs', p => { prefs = p; renderRecent(); syncLang(); });
 
   renderRecent(); syncLang();
   if (init.deck) { build(init.deck); apply(state); }

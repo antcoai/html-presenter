@@ -52,6 +52,7 @@ jobs:
           name: dist-${{ matrix.os }}
           path: |
             dist/*.exe
+            dist/*.dmg
             dist/*.zip
             dist/*.AppImage
           if-no-files-found: ignore
@@ -60,5 +61,6 @@ jobs:
         with:
           files: |
             dist/*.exe
+            dist/*.dmg
             dist/*.zip
             dist/*.AppImage

@@ -2,7 +2,7 @@
    CẤU HÌNH CHUNG: sửa ở đây, mọi slide tự cập nhật.
    - DECK: thông tin hiển thị. Phần tử có data-cfg="org" sẽ lấy DECK.org.
    - SLIDES: thứ tự trình chiếu (file nằm trong slides/). Số trang tự đánh.
-     "notes": ghi chú người nói, chỉ hiện trên màn người trình bày (HTML Presenter).
+     "notes": ghi chú người nói, chỉ hiện trên màn người trình bày (OpenDeck).
    ========================================================= */
 window.DECK = {
   title:    "Tên bài trình bày",

@@ -16,7 +16,7 @@ code{font:12.5px ui-monospace,"SF Mono",Menlo,monospace;background:#f0eeec;paddi
 body.mac .top{padding-left:84px}
 .drag{position:absolute;inset:0;-webkit-app-region:drag}
 .top > *:not(.drag){position:relative;-webkit-app-region:no-drag}
-.brand{display:flex;align-items:center;gap:10px;min-width:0;pointer-events:none}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
 .logo{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;background:#fff;color:var(--acc);font-size:12px}
 .brand b{font-weight:600;font-size:14px}
 .doc{opacity:.8;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -111,3 +111,5 @@ body:not(.has) #bEdit,body:not(.has) #bFromStart{display:none}
 .pop .it[disabled]{display:none}
 .pop .it[hidden]{display:none}
 .pop .sub{position:static;box-shadow:none;border:0;border-left:2px solid var(--line);border-radius:0;margin:2px 0 4px 16px;padding:0 0 0 6px;min-width:0}
+.rhActs{display:flex;align-items:center;gap:4px;margin-right:-10px}
+.rhActs .open{margin-right:0}

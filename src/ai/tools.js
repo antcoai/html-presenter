@@ -5,7 +5,8 @@ const path = require('path');
 const vm = require('vm');
 const { hash } = require('../lib/htmledit');
 const { checkSlide, scan } = require('./guard');
-const { standard, newDeckDir, slug } = require('./prompt');
+const { standard, slug } = require('./prompt');
+const skills = require('./skills');
 
 /** Ghi nhận file bị đổi trong một lượt để hoàn tác cả lượt. */
 class Turn {
@@ -34,7 +35,8 @@ const same = (a, b) => (a === null || b === null ? a === b : a.equals(b));
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'integer', description: d });
-const SLIDE = obj({ name: S('tên ngắn không dấu cho file, vd "thi-truong"'), title: S('tiêu đề trong danh sách'), notes: S('ghi chú người nói'), html: S('toàn bộ HTML của slide'), transition: { type: 'string', enum: ['fade', 'slide', 'zoom', 'none'] } }, ['name', 'title', 'html']);
+const SLIDE = obj({ name: S('tên ngắn không dấu cho file, vd "thi-truong"'), title: S('tiêu đề trong danh sách'), notes: S('ghi chú người nói'), html: S('toàn bộ HTML của slide'), transition: { type: 'string', enum: ['fade', 'slide', 'zoom', 'push', 'wipe', 'iris', 'none'] } }, ['name', 'title', 'html']);
+const STYLES = 'Phong cách: ' + skills.list().map(s => `${s.id} (${s.label}: ${s.desc}; hợp ${s.use})`).join(' · ');
 const TOOLS = [
   { name: 'get_deck', description: 'Trạng thái bộ slide đang mở: tên, danh sách slide (số, tiêu đề, ghi chú), bảng màu, ảnh sẵn có. Gọi đầu mỗi yêu cầu.', inputSchema: obj({}) },
   { name: 'get_standard', description: 'Chuẩn slide HTML: danh mục class, bố cục, icon, và mã nguồn slide mẫu. Đọc trước khi viết slide mới.', inputSchema: obj({}) },
@@ -44,14 +46,17 @@ const TOOLS = [
   { name: 'add_slides', description: 'Thêm một hay nhiều slide sau slide số "after" (0 = đầu bài).', inputSchema: obj({ after: N('chèn sau slide này'), slides: { type: 'array', items: SLIDE } }, ['after', 'slides']) },
   { name: 'delete_slides', description: 'Xoá các slide (bản sao vẫn còn trong sao lưu).', inputSchema: obj({ slides: { type: 'array', items: { type: 'integer' } } }, ['slides']) },
   { name: 'move_slide', description: 'Chuyển slide "from" tới vị trí "to".', inputSchema: obj({ from: N('số slide'), to: N('vị trí mới') }, ['from', 'to']) },
-  { name: 'set_slides_info', description: 'Đổi tiêu đề, ghi chú người nói, hiệu ứng chuyển của nhiều slide.', inputSchema: obj({ items: { type: 'array', items: obj({ slide: N('số slide'), title: S('tiêu đề'), notes: S('ghi chú'), transition: { type: 'string', enum: ['fade', 'slide', 'zoom', 'none'] }, transitionDuration: { type: 'number', description: 'giây' } }, ['slide']) } }, ['items']) },
+  { name: 'set_slides_info', description: 'Đổi tiêu đề, ghi chú người nói, hiệu ứng chuyển của nhiều slide.', inputSchema: obj({ items: { type: 'array', items: obj({ slide: N('số slide'), title: S('tiêu đề'), notes: S('ghi chú'), transition: { type: 'string', enum: ['fade', 'slide', 'zoom', 'push', 'wipe', 'iris', 'none'] }, transitionDuration: { type: 'number', description: 'giây' } }, ['slide']) } }, ['items']) },
   { name: 'set_deck_info', description: 'Thông tin chung của bài (hiện ở bìa, chân trang, trang cảm ơn).', inputSchema: obj({ title: S('tên bài'), subtitle: S('dòng mô tả'), org: S('đơn vị'), date: S('ngày'), place: S('địa điểm'), contact: S('liên hệ') }) },
   { name: 'set_theme', description: 'Đổi màu cả bộ qua biến màu, vd {"--navy":"#10233f"}. Xem tên biến ở get_deck.', inputSchema: obj({ vars: { type: 'object', additionalProperties: { type: 'string' } } }, ['vars']) },
-  { name: 'create_deck', description: 'Tạo bộ slide MỚI theo khuôn chuẩn (5 slide mẫu) rồi mở nó. Bộ đang mở giữ nguyên.', inputSchema: obj({ title: S('tên bài') }, ['title']) },
+  { name: 'set_style', description: 'Đổi phong cách cả bộ (phông chữ, màu, diện mạo, chuyển động), nội dung giữ nguyên. Trả về hướng dẫn thiết kế của phong cách đó. ' + STYLES, inputSchema: obj({ style: { type: 'string', enum: skills.list().map(s => s.id) } }, ['style']) },
+  { name: 'create_deck', description: 'Tạo bộ slide MỚI theo khuôn chuẩn (5 slide mẫu) rồi mở nó. Bộ đang mở giữ nguyên. ' + STYLES, inputSchema: obj({ title: S('tên bài'), style: { type: 'string', enum: skills.list().map(s => s.id) } }, ['title']) },
   { name: 'view_slides', description: 'Chụp ảnh slide để tự xem lại (tối đa 4).', inputSchema: obj({ slides: { type: 'array', items: { type: 'integer' } } }, ['slides']) },
-  { name: 'check_deck', description: 'Kiểm lỗi cả bộ: thiếu file, chữ mẫu chưa thay, thiếu ghi chú.', inputSchema: obj({}) },
+  { name: 'check_deck', description: 'Kiểm lỗi cả bộ: thiếu file, chữ mẫu chưa thay, thiếu ghi chú, và ĐO thẩm mỹ trên slide thật (chữ tràn, chồng, quá nhỏ, khó đọc, quá nhiều chữ).', inputSchema: obj({}) },
   { name: 'read_attachment', description: 'Đọc chữ trong tài liệu người dùng đính kèm. Dài thì đọc tiếp bằng from.', inputSchema: obj({ id: S('mã file đính kèm'), from: N('vị trí bắt đầu, mặc định 0') }, ['id']) },
   { name: 'view_attachment', description: 'Xem ảnh người dùng đính kèm.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
+  { name: 'use_skill', description: 'Đọc hướng dẫn của một kỹ năng chuyên sâu trong danh mục.', inputSchema: obj({ id: S('mã kỹ năng') }, ['id']) },
+  { name: 'read_skill_file', description: 'Đọc tài liệu kèm theo của một kỹ năng.', inputSchema: obj({ id: S('mã kỹ năng'), file: S('tên tài liệu') }, ['id', 'file']) },
   { name: 'use_image', description: 'Đưa ảnh đính kèm vào bộ slide, trả về đường dẫn để đặt vào <img src>.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
 ];
 
@@ -98,14 +103,14 @@ function makeTools(ctx) {
       const d = deckNow(), css = path.join(d.root, 'assets', 'deck.css'), img = path.join(d.root, 'assets', 'img');
       const root = fs.existsSync(css) ? (/:root\s*\{([\s\S]*?)\}/.exec(fs.readFileSync(css, 'utf8')) || [])[1] || '' : '';
       return text({
-        title: d.title, standard: !!root, size: d.size,
+        title: d.title, standard: !!root, style: (skills.of(d.root) || {}).id || null, size: d.size,
         slides: d.slides.map((s, i) => ({ n: i + 1, title: s.title, notes: s.notes ? s.notes.slice(0, 160) : '', transition: s.transition })),
         colors: Object.fromEntries([...root.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{3,8})/gi)].map(m => [m[1], m[2]])),
         images: fs.existsSync(img) ? fs.readdirSync(img).slice(0, 60).map(f => 'assets/img/' + f) : [],
         attachments: ctx.files(),
       });
     },
-    get_standard: () => text(standard()),
+    get_standard: () => text(standard(skills.of(deckNow().root))),
     read_slide({ slide }) {
       const s = at(slide), html = fs.readFileSync(abs(s.file), 'utf8');
       ctx.turn().seen.set(s.file, hash(html));
@@ -123,6 +128,7 @@ function makeTools(ctx) {
     },
     add_slides({ after, slides }) {
       const d = deckNow(); if (!slides.length) throw new Error('Không có slide nào để thêm.');
+      const style = skills.of(d.root);
       const pos = Math.max(0, Math.min(d.slides.length, after));
       const dir = path.posix.dirname(d.slides[0].file);
       // kiểm hết trước, đạt mới ghi
@@ -135,7 +141,7 @@ function makeTools(ctx) {
         if (w.length) warns.push(`slide ${pos + i + 1}: ${w.join(' · ')}`);
         return { rel, s };
       });
-      tx(() => ctx.editor.addSlides(pos, items.map(({ rel, s }) => ({ rel, html: s.html, title: s.title, notes: s.notes, transition: s.transition }))));
+      tx(() => ctx.editor.addSlides(pos, items.map(({ rel, s }) => ({ rel, html: s.html, title: s.title, notes: s.notes, transition: s.transition || (style && style.transition) || undefined }))));
       for (const { rel, s } of items) ctx.turn().seen.set(rel, hash(s.html));
       return text(`Đã thêm slide ${pos + 1}–${pos + items.length}. Bộ có ${ctx.deck().slides.length} slide.` + (warns.length ? ' Lưu ý: ' + warns.join('; ') : ''));
     },
@@ -187,13 +193,19 @@ function makeTools(ctx) {
       tx(() => ctx.editor.write(f, css.slice(0, m.index) + block + css.slice(m.index + m[0].length)));
       return text('Đã đổi màu cả bộ.');
     },
-    async create_deck({ title }) { await ctx.newDeck(title); return text(`Đã tạo và mở bộ "${title}" với ${ctx.deck().slides.length} slide mẫu. Viết lại hoặc xoá các slide mẫu.`); },
+    set_style({ style }) {
+      const d = deckNow(), s = skills.get(style);
+      if (!skills.of(d.root)) throw new Error('Bộ slide này có kiểu riêng, không đổi phong cách được. Muốn dùng phong cách mới thì tạo bộ mới bằng create_deck.');
+      tx(() => { for (const [f, data] of skills.files(style)) { const p = path.join(d.root, 'assets', f); fs.mkdirSync(path.dirname(p), { recursive: true }); ctx.editor.write(p, data); } });
+      return text(`Đã đổi sang phong cách ${s.label}. Hướng dẫn thiết kế:\n\n${s.guide}`);
+    },
+    async create_deck({ title, style }) { await ctx.newDeck(title, style); return text(`Đã tạo và mở bộ "${title}" với ${ctx.deck().slides.length} slide mẫu. Viết lại hoặc xoá các slide mẫu.`); },
     async view_slides({ slides }) {
       const ns = [...new Set(slides)].slice(0, 4), files = ns.map(n => at(n).file);
       const imgs = await ctx.shoot(files);
       return ns.flatMap((n, i) => [{ type: 'text', text: `Slide ${n}:` }, imgs[i] ? { type: 'image', data: imgs[i].toString('base64'), mimeType: imgs[i][0] === 0x89 ? 'image/png' : 'image/jpeg' } : { type: 'text', text: '(không chụp được)' }]);
     },
-    check_deck() {
+    async check_deck() {
       const d = deckNow(), out = [];
       d.slides.forEach((s, i) => {
         const html = fs.readFileSync(abs(s.file), 'utf8');
@@ -201,6 +213,9 @@ function makeTools(ctx) {
         if (scan(html).active.some(a => a.startsWith('tài nguyên ngoài'))) out.push(`Slide ${i + 1}: dùng tài nguyên Internet, mất mạng sẽ hỏng`);
         if (!s.notes) out.push(`Slide ${i + 1}: chưa có ghi chú người nói`);
       });
+      if (ctx.measure) {
+        try { (await ctx.measure(d.slides.map(s => s.file))).forEach((l, i) => l && l.length && out.push(`Slide ${i + 1}: ${l.join(' · ')}`)); } catch (e) { out.push('(Chưa đo được thẩm mỹ: ' + e.message + '. Dùng view_slides để xem.)'); }
+      }
       return text(out.length ? out.join('\n') : `Không có lỗi (${d.slides.length} slide).`);
     },
     read_attachment({ id, from = 0 }) {
@@ -212,6 +227,8 @@ function makeTools(ctx) {
       const a = ctx.attach.get(id); if (a.kind !== 'image') throw new Error('Đây là tài liệu, dùng read_attachment.');
       return [{ type: 'image', data: fs.readFileSync(a.path).toString('base64'), mimeType: a.mime }];
     },
+    use_skill: ({ id }) => text(ctx.library.guide(id)),
+    read_skill_file: ({ id, file }) => text(ctx.library.file(id, file)),
     use_image({ id }) {
       const a = ctx.attach.get(id), d = deckNow(); if (a.kind !== 'image') throw new Error('File này không phải ảnh.');
       const src = tx(() => ctx.editor.upload(d.slides[0].file, a.name, fs.readFileSync(a.path)));

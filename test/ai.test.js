@@ -105,3 +105,33 @@ test('đọc sự kiện Claude / Codex', () => {
   assert.equal(c({ type: 'result', is_error: true, result: 'hết lượt' })[1].message, 'hết lượt');
   assert.equal(fromCodex()({ type: 'item.completed', item: { id: 'a', type: 'mcp_tool_call', status: 'completed', result: { is_error: true, content: [{ type: 'text', text: 'e' }] } } })[0].ok, false);
 });
+
+test('Phong cách: mỗi bộ đủ phông tiếng Việt, đổi qua lại giữ nội dung và hoàn tác được', async () => {
+  const skills = require('../src/ai/skills');
+  const all = skills.list();
+  assert.equal(all.length, 6);
+  for (const s of all) {
+    assert.ok(s.label && s.desc && s.use && s.transition && s.guide.length > 200, s.id);
+    const f = new Map(skills.files(s.id)), css = f.get('deck.css'), fonts = f.get('fonts/fonts.css').toString();
+    assert.equal(css.match(/^:root\{/gm).length, 1);
+    assert.match(fonts, /\/\* vietnamese \*\//);
+    for (const [, u] of fonts.matchAll(/url\(([^)]+)\)/g)) { assert.ok(!/^https?:/.test(u)); assert.ok(f.has('fonts/' + u), u); }
+    assert.ok(fs.existsSync(path.join(__dirname, '../src/ui', `style-${s.id}.jpg`)));
+    for (const [, v] of css.matchAll(/var\((--(?:head|card|dark|em|em-dark|font-h|font-t|hw|hls|hlh|cover|em-style))\)/g)) assert.ok(new RegExp(`${v}:`).test(css), s.id + ' thiếu ' + v);
+  }
+  const x = setup(), before = x.snap(), slide1 = fs.readFileSync(path.join(x.dir, 'slides/01-bia.html'), 'utf8');
+  assert.match(await x.call('get_standard', {}), /Phong cách đang dùng: Hiện đại[\s\S]*l-lotrinh/);
+  assert.match(await x.call('set_style', { style: 'tap-chi' }), /Tạp chí/);
+  assert.equal(skills.of(x.dir).id, 'tap-chi');
+  assert.equal(fs.readFileSync(path.join(x.dir, 'slides/01-bia.html'), 'utf8'), slide1);
+  await x.call('add_slides', { after: 1, slides: [{ name: 'a', title: 'A', html: page('A') }] });
+  x.s.turn.undo();
+  assert.deepEqual(x.snap(), before);
+  await assert.rejects(x.call('set_style', { style: '../x' }));
+});
+
+test('Phong cách: slide mẫu đạt kiểm nội dung của app', () => {
+  const { checkSlide } = require('../src/ai/guard');
+  const x = setup();
+  for (const [n, h] of require('../src/ai/skills').slides()) assert.doesNotThrow(() => checkSlide(h, '', { root: x.dir, rel: 'slides/a.html' }), n);
+});

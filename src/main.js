@@ -5,8 +5,11 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { loadDeck, safeResolve } = require('./lib/deck');
+const Thumbs = require('./lib/thumbs');
+const { recentId, coverRoot, coverPage } = require('./lib/cover');
 const { DeckEditor } = require('./lib/deckedit');
 const { AiService } = require('./ai/service');
+const { measure } = require('./ai/measure');
 const { pickDisplays } = require('./lib/displays');
 const { keyAction } = require('./lib/keys');
 const { buildPdfFromJpegs } = require('./lib/pdfexport');
@@ -34,6 +37,10 @@ protocol.registerSchemesAsPrivileged([{
 let deck = null;          // {root,title,size,slides,source,id,zip}
 const thumbMap = new Map(); // file slide → dataURL ảnh thu nhỏ
 const thumbsArr = () => (deck ? deck.slides.map(s => thumbMap.get(s.file) || null) : []);
+// App từng tên là "HTML Presenter": giữ nguyên chỗ lưu cài đặt, tài khoản AI của người dùng cũ
+const oldData = path.join(app.getPath('appData'), 'HTML Presenter');
+if (fs.existsSync(oldData)) app.setPath('userData', oldData);
+
 const editor = new DeckEditor({
   deck: () => deck,
   reload: () => reloadDeck(),
@@ -85,7 +92,10 @@ const tunnel = new TunnelManager({
 // ───────────────────────── Tuỳ chọn ─────────────────────────
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
 let prefs = { recent: [], audienceDisplayId: null, swapped: false, notesSize: 22, lang: 'vi', audienceQrPos: { x: 0.92, y: 0.88 } };
-function loadPrefs() { try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {} }
+function loadPrefs() {
+  try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {}
+  prefs.recent = (prefs.recent || []).map(r => ({ ...r, id: recentId(r.path) }));
+}
 function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 2)); } catch {} }
 
 // ───────────────────────── Gửi trạng thái ─────────────────────────
@@ -140,7 +150,7 @@ async function openPackage(p) {
   deck = d;
   thumbMap.clear();
   st.index = 0; st.screen = null;
-  prefs.recent = [{ path: p, title: d.title, count: d.slides.length },
+  prefs.recent = [{ path: p, id: recentId(p), title: d.title, count: d.slides.length },
     ...prefs.recent.filter(r => r.path !== p)].slice(0, 8);
   savePrefs();
   buildMenu();
@@ -167,6 +177,14 @@ const HTML_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-contro
 async function serveApp(req) {
   const u = new URL(req.url);
   const p = decodeURIComponent(u.pathname);
+  if (p.startsWith('/bia/')) { // trang bìa các bài mở gần đây (chỉ thư mục có trong danh sách)
+    const [, , id, ...rest] = p.split('/'), root = coverRoot(prefs.recent, id);
+    if (!root) return new Response('Không có', { status: 404 });
+    if (!rest.join('')) return new Response(coverPage(root), { headers: HTML_HEADERS });
+    const file = safeResolve(root, rest.join('/'));
+    if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return new Response('Không có', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  }
   if (!p.startsWith('/deck/')) {
     const page = p === '/' ? 'home.html' : p.slice(1);
     if (!/^[\w.-]+$/.test(page) || !fs.existsSync(UI(page))) return new Response('Không có', { status: 404 });
@@ -206,20 +224,26 @@ async function makeThumbsNow(d, files) {
   w.setContentSize(W, H); // có nền tảng bỏ qua cỡ lúc tạo cửa sổ ẩn
   w.webContents.setAudioMuted(true);
   w.webContents.setFrameRate(30);
+  const got = (file, url) => {
+    thumbMap.set(file, url);
+    const i = deck.slides.findIndex(s => s.file === file);
+    if (i >= 0) send('thumb', i, url);
+  };
   try {
     for (const file of files) {
       // Không chụp khi đang trình chiếu: nhường máy cho màn chiếu (tránh giật khi chuyển slide).
       while (st.showing && !OFF) await new Promise(r => setTimeout(r, 1000));
       if (!deck || deck.id !== d.id || w.isDestroyed()) break;
+      const key = Thumbs.key(d.root, file);
+      if (Thumbs.has(key) && !OFF) { got(file, 'data:image/jpeg;base64,' + fs.readFileSync(Thumbs.file(key)).toString('base64')); continue; }
       await w.loadURL(`hp://app/deck/${d.id}/${encodeURI(file)}`).catch(() => {});
       await new Promise(r => setTimeout(r, 2200));
       if (!deck || deck.id !== d.id || w.isDestroyed()) break;
       const img = await w.webContents.capturePage();
       if (img.isEmpty()) continue;
-      const url = 'data:image/jpeg;base64,' + img.resize({ width: 480, quality: 'good' }).toJPEG(82).toString('base64');
-      thumbMap.set(file, url);
-      const i = deck.slides.findIndex(s => s.file === file);
-      if (i >= 0) send('thumb', i, url);
+      const jpg = img.resize({ width: 640, quality: 'good' }).toJPEG(82);
+      if (!OFF && Thumbs.key(d.root, file) === key) Thumbs.save(key, jpg);
+      got(file, 'data:image/jpeg;base64,' + jpg.toString('base64'));
     }
   } finally { if (!w.isDestroyed()) w.destroy(); }
 }
@@ -358,7 +382,7 @@ function webPrefs(extra = {}) {
 function createHome() {
   win.home = new BrowserWindow({
     width: 1280, height: 820, minWidth: 900, minHeight: 600, show: false,
-    title: 'HTML Presenter', backgroundColor: '#f3f2f1',
+    title: 'OpenDeck', backgroundColor: '#f3f2f1',
     titleBarStyle: isMac ? 'hiddenInset' : 'default',
     webPreferences: webPrefs(),
   });
@@ -535,8 +559,8 @@ function buildMenu() {
   const L = prefs.lang || 'vi';
   const recent = prefs.recent.map(r => ({ label: `${r.title}  (${r.count} slide)`, click: () => tryOpen(r.path) }));
   const tpl = [
-    ...(isMac ? [{ label: 'HTML Presenter', submenu: [
-      { role: 'about', label: L === 'en' ? 'About HTML Presenter' : 'Giới thiệu HTML Presenter' }, { type: 'separator' },
+    ...(isMac ? [{ label: 'OpenDeck', submenu: [
+      { role: 'about', label: L === 'en' ? 'About OpenDeck' : 'Giới thiệu OpenDeck' }, { type: 'separator' },
       { role: 'hide', label: L === 'en' ? 'Hide' : 'Ẩn' }, { role: 'hideOthers', label: L === 'en' ? 'Hide Others' : 'Ẩn ứng dụng khác' }, { type: 'separator' },
       { role: 'quit', label: t(L, 'menuQuit') }] }] : []),
     { label: t(L, 'menuFile'), submenu: [
@@ -753,11 +777,27 @@ async function aiShoot(files) {
   } finally { if (!w.isDestroyed()) w.destroy(); }
   return out;
 }
+/** Đo lỗi thẩm mỹ trên slide thật: mỗi slide một mảng lỗi. */
+async function aiMeasure(files) {
+  const [W, H] = deck.size, id = deck.id;
+  const w = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, frame: false, webPreferences: { offscreen: true, backgroundThrottling: false, sandbox: true } });
+  w.setContentSize(W, H);
+  w.webContents.setAudioMuted(true);
+  const out = [];
+  try {
+    for (const f of files) {
+      await w.loadURL(`hp://app/deck/${id}/${encodeURI(f)}?final`).catch(() => {});
+      await new Promise(r => setTimeout(r, 450));
+      out.push(await w.webContents.executeJavaScript(`(${measure})(document)`).catch(() => []));
+    }
+  } finally { if (!w.isDestroyed()) w.destroy(); }
+  return out;
+}
 function startAi() {
   ai = new AiService({
     deck: () => deck, editor, dataDir: path.join(app.getPath(OFF ? 'temp' : 'userData'), 'ai'),
-    decksDir: path.join(app.getPath('documents'), 'HTML Presenter'),
-    send: ev => send('ai', ev), open: openPackage, changed: aiChanged, shoot: aiShoot,
+    decksDir: path.join(app.getPath('documents'), 'OpenDeck'),
+    send: ev => send('ai', ev), open: openPackage, changed: aiChanged, shoot: aiShoot, measure: aiMeasure,
   });
 }
 ipcMain.handle('ai', ed((name, args) => ai.api(name, args)));

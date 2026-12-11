@@ -85,9 +85,6 @@ main{display:grid;grid-template-columns:clamp(180px,16vw,232px) minmax(0,1fr) cl
 .stageWrap{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 6px rgba(0,0,0,.1),0 14px 40px rgba(0,0,0,.14);background:#fff}
 #frame{display:block;border:0;background:#fff}
 .overlay{position:absolute;inset:0;pointer-events:none}
-.guide{position:absolute;display:none;pointer-events:none;background:rgba(211,82,48,.88);z-index:5}
-.guide.x{top:0;bottom:0;width:calc(1.5px * var(--k,1))}
-.guide.y{left:0;right:0;height:calc(1.5px * var(--k,1))}
 .hover,.sel{position:absolute;display:none;pointer-events:none}
 .hover{outline:calc(1.5px * var(--k,1)) solid rgba(47,111,237,.55)}
 .sel{outline:calc(2px * var(--k,1)) solid var(--sel)}

@@ -14,7 +14,7 @@
     deck = d;
     $('deckTitle').textContent = d.title;
     $('total').textContent = d.slides.length;
-    for (const id of ['cur', 'next']) $(id).innerHTML = '';
+    for (const v of [cur, next]) if (v) v.destroy();
     cur = new SlideView($('cur'), { W: d.size[0], H: d.size[1], base: d.base, onNav: dl => hp.cmd(dl > 0 ? 'next' : 'prev') });
     next = new SlideView($('next'), { W: d.size[0], H: d.size[1], base: d.base, mode: 'final', fade: false, freeze: true });
     // lớp phủ màn đen/trắng nằm trong khung slide
@@ -64,7 +64,10 @@
     cur.prefetch(deck.slides[i + 1] ? deck.slides[i + 1].file : null);
     const hasNext = i + 1 < n;
     $('nextEnd').classList.toggle('on', !hasNext);
-    if (hasNext) next.show(deck.slides[i + 1].file); else next.clear();
+    // ô "slide tiếp theo": có ảnh sẵn thì dùng ảnh, đỡ phải chạy thêm một slide trong lúc chiếu
+    const pic = hasNext && thumbs[i + 1];
+    $('nextImg').hidden = !pic; if (pic) { $('nextImg').src = pic; next.clear(); }
+    else if (hasNext) next.show(deck.slides[i + 1].file); else next.clear();
     $('nextTitle').textContent = hasNext ? `${i + 2}. ${deck.slides[i + 1].title}` : '';
     $('pos').textContent = i + 1;
     $('stepPos').textContent = s.stepTotal > 0 ? ` · Bước ${s.step}/${s.stepTotal}` : '';
@@ -471,7 +474,7 @@
 
   // ───── sự kiện từ main ─────
   hp.on('state', apply);
-  hp.on('deck', d => { if (d) { thumbs = new Array(d.slides.length).fill(null); build(d); apply(state); } });
+  hp.on('deck', d => { if (d) { thumbs = (d.thumbs || d.slides.map(() => null)).slice(); build(d); apply(state); } });
   hp.on('thumb', (i, url) => {
     thumbs[i] = url;
     document.querySelectorAll(`[data-i="${i}"]`).forEach(el => {

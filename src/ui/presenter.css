@@ -159,3 +159,6 @@ body.mac .gridHead{padding-top:40px}
 .gridList .cell{cursor:pointer}
 .gridList .cell:hover .th{border-color:#777}
 .gridList .cell.cur .th{border-color:var(--acc)}
+
+[hidden]{display:none!important}
+#nextImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}

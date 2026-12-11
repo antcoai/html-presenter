@@ -2,15 +2,18 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="logo.svg">
 <title>Chỉnh sửa slide</title>
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="ai.css">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
   <div class="drag"></div>
   <div class="brand">
-    <button class="tb ghost" id="bBack" title="Về màn chính"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="tb" id="bHome"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Trang chủ</button>
+    <button class="tb ghost" id="bBack" title="Quay lại xem bài"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <span id="docTitle" class="doc"></span>
   </div>
   <div class="acts">
@@ -27,7 +30,7 @@
   </div>
 </header>
 
-<div id="zipNote" class="banner" hidden>Bộ slide mở từ file .zip: thay đổi đang lưu ở bản giải nén tạm. Bấm <b>Lưu .zip</b> để giữ lại.</div>
+<div id="zipNote" class="banner" hidden>Bộ slide mở từ file .zip: thay đổi đang lưu ở bản giải nén tạm. <button class="btn" id="bZipBanner">Lưu thành .zip</button></div>
 
 <main>
   <aside class="left">
@@ -53,9 +56,7 @@
     <div class="stageWrap" id="stageWrap">
       <iframe id="frame" title="slide"></iframe>
       <div class="overlay" id="overlay">
-        <div class="guide x" id="guideX"></div>
-        <div class="guide y" id="guideY"></div>
-        <div class="hover" id="hoverBox"></div>
+        <div class="hover" id="hoverBox"></div><i class="guide gx" id="gx" hidden></i><i class="guide gy" id="gy" hidden></i>
         <div class="sel" id="selBox">
           <span class="tag" id="selTag"></span>
           <i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>
@@ -63,6 +64,7 @@
         </div>
       </div>
     </div>
+    <div class="qbar" id="qbar" hidden></div>
     <div class="loading" id="loading">Đang tải slide…</div>
   </section>
   <div class="aiDock" id="aiDock"></div>
@@ -79,7 +81,7 @@
 </main>
 
 <footer class="status">
-  <span id="stLeft" data-i18n="editorStatus">Nhấp để chọn · Nhấp tiếp để chọn khối bên trong · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá</span>
+  <span id="stLeft">Nhấp để chọn · Nhấp lần nữa để sửa chữ · Kéo để di chuyển · Dán hoặc thả ảnh vào trang</span>
   <span id="stRight"></span>
 </footer>
 
@@ -89,7 +91,9 @@
 <script src="i18n.js"></script>
 <script src="menu.js"></script>
 <script src="slideview.js"></script>
+<script src="shrink.js"></script>
 <script src="editor.js"></script>
+<script src="kynang.js"></script>
 <script src="ai.js"></script>
 </body>
 </html>

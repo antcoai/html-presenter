@@ -1,6 +1,23 @@
 # Nhật ký thay đổi (Changelog)
 
-Mọi thay đổi đáng chú ý của **HTML Presenter** được ghi lại tại đây theo định dạng [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/).
+Mọi thay đổi đáng chú ý của **OpenDeck (HTML Presenter)** được ghi lại tại đây theo định dạng [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/).
+
+---
+
+## [1.3.0] - 2026-12-11
+
+Đồng bộ toàn diện nhánh `upstream/bo-phong-cach` từ tác giả gốc (`antcoai/html-presenter`) kết hợp đầy đủ các tính năng cộng đồng **v1.1–v1.2.1**.
+
+### Điểm mới từ tác giả gốc (`upstream/bo-phong-cach`)
+- **Thương hiệu & Giao diện OpenDeck (`src/ui/app.css`, `src/ui/logo.svg`, `LICENSE.md`):** giao diện sáng hiện đại với màn hình tạo bài bằng AI ngay trang chủ, thẻ ảnh bìa cho danh sách bài gần đây (`/bia/`), giữ nguyên thư mục dữ liệu người dùng cũ (`HTML Presenter` → `OpenDeck`).
+- **6 phong cách slide & Kiểm tra thẩm mỹ AI (`src/ai/skills/`, `src/ai/measure.js`):** 6 bộ phong cách kèm font tiếng Việt offline, 16 bố cục chuẩn, chuyển động lò xo và kiểm tra bố cục tự động.
+- **23 kỹ năng chuyên sâu cho Trợ lý AI (`src/ai/library/`, `src/ui/kynang.js`):** hỗ trợ gõ `/` chọn nhanh, tự viết hoặc nhập skill `.md`/`.zip` và đọc skill Claude/Codex trên máy.
+- **Tối ưu hiệu năng & Trình sửa slide (`src/lib/thumbs.js`, `src/ui/slideview.js`, `src/ui/shrink.js`, `src/ui/editor.js`, `web/`):** cache thumbnail ra đĩa, chuyển slide mượt không nháy, ô *Tiếp theo* dùng ảnh tĩnh (`#nextImg`), tự thu nhỏ ảnh lớn khi dán/thả, thanh công cụ nổi (`qbar`), đường gióng (`#gx`/`#gy`), bản web chuyển sang WebSocket.
+
+### Tính năng cộng đồng được giữ trọn vẹn
+- Đóng gói Windows **NSIS + Portable** và liên kết file `.hpdeck` (`package.json`, `.github/workflows/build.yml`).
+- Menu `⋯` ở Trang chủ & Editor để truy cập **Xuất PDF**, **Tạo mới (Starter Deck)**, **Chọn màn chiếu**, **Xem hiệu ứng**, **Lưu `.zip`**, cùng nút chuyển đổi song ngữ **VI / EN**.
+- Trình chiếu nâng cao: **Dual-QR** (Khán giả `/watch` & Điều khiển), **Cloudflare Quick Tunnel**, **Q&A**, **Cảm xúc bay**, **Live Poll**, **Bút laser/vẽ**, **Đếm ngược**, **`data-step`** và chỉnh **`z-index`** trong Editor.
 
 ---
 

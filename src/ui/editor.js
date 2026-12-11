@@ -41,11 +41,14 @@
     return out; // sâu nhất trước
   }
   function pick(t, deep) {
+    // nhấp vào đâu chọn đúng thứ đó: chữ → cả đoạn chữ, ảnh → ảnh, còn lại → khối nhỏ nhất. Giữ Ctrl/⌘: khối lớn ngoài cùng.
     const c = chain(t); if (!c.length) return null;
-    if (deep) return c[0];
-    if (sel && c.includes(sel)) return sel;
-    if (sel) { let a = parentHp(sel); while (a) { const i = c.indexOf(a); if (i > 0) return c[i - 1]; if (i === 0) return a; a = parentHp(a); } }
-    return c[c.length - 1];
+    if (deep) return c[c.length - 1];
+    if (c[0].tagName === 'IMG') return c[0];
+    const txt = c.filter(textEditable);
+    if (txt.length) return txt[txt.length - 1];
+    const ok = c.find(e => !e.closest('svg') || e.tagName.toLowerCase() === 'svg') || c[0], r = slideRect(ok);
+    return r.w >= W * .9 && r.h >= H * .8 ? null : ok;   // khung bao cả trang: coi như nhấp vào nền
   }
   // Dấu vân tay chữ — giống hệt src/lib/htmledit.js (hash, norm, srcText)
   const hashStr = str => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
@@ -90,6 +93,7 @@
     const x = (cw - W * scale) / 2, y = (ch - H * scale) / 2;
     wrap.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
     wrap.style.setProperty('--k', 1 / scale);
+    fit.x = x; fit.y = y;
     drawSel();
   }
   new ResizeObserver(fit).observe(canvas);
@@ -99,7 +103,9 @@
     if (previewEnd) previewEnd();
     commitEdit(); flushStyle();
     idx = Math.max(0, Math.min(deck.slides.length - 1, i));
+    const same = file === deck.slides[idx].file;
     file = deck.slides[idx].file;
+    if (!same && thumbs[idx]) { wrap.style.background = `#fff url("${thumbs[idx]}") 0 0/100% 100%`; frame.style.opacity = 0; }
     pendingSelect = selectId;
     sel = null; hov = null; drawSel(); drawHover();
     const lo = $('loading'); clearTimeout(loadSlide.t); loadSlide.t = setTimeout(() => lo.classList.add('on'), 300);
@@ -111,6 +117,7 @@
   frame.addEventListener('load', () => {
     clearTimeout(loadSlide.t); $('loading').classList.remove('on');
     doc = frame.contentDocument; win = frame.contentWindow;
+    requestAnimationFrame(() => requestAnimationFrame(() => { frame.style.opacity = ''; wrap.style.background = ''; }));
     if (!doc) return;
     try { srcMap = JSON.parse(doc.getElementById('hp-src').textContent); } catch { srcMap = null; }
     caps = detectCaps();
@@ -133,8 +140,8 @@
   }
   function drawSel() {
     const b = $('selBox');
-    if (previewing) { b.style.display = 'none'; return; }
-    place(b, sel);
+    if (previewing) { b.style.display = 'none'; $('qbar').hidden = true; return; }
+    place(b, sel); placeBar();
     b.classList.toggle('editing', !!editing);
     if (sel) {
       const r = slideRect(sel);
@@ -157,10 +164,14 @@
     cap('mousemove', e => {
       e.stopPropagation();
       if (drag && !drag.active && (Math.abs(e.clientX - drag.x0) > 3 || Math.abs(e.clientY - drag.y0) > 3) && e.buttons === 1) startDrag();
+      if (drag && drag.active) return dragMove({ x: e.clientX, y: e.clientY }, e);   // trình duyệt giữ chuột trong khung slide khi đang bấm
       if (editing) return;
-      hov = pick(e.target, e.metaKey || e.ctrlKey); drawHover();
+      const big = e.metaKey || e.ctrlKey;
+      if (hookFrame.t === e.target && hookFrame.big === big) return;   // vẫn trên phần tử cũ
+      hookFrame.t = e.target; hookFrame.big = big;
+      hov = pick(e.target, big); drawHover();
     });
-    cap('mouseleave', () => { hov = null; drawHover(); });
+    cap('mouseleave', () => { hov = hookFrame.t = null; drawHover(); });
     cap('mousedown', e => {
       if (previewEnd) { e.preventDefault(); e.stopPropagation(); previewEnd(); return; }
       if (editing && editing.contains(e.target)) { e.stopPropagation(); return; }
@@ -168,12 +179,24 @@
       commitEdit();
       if (e.button !== 0) return;
       const t = pick(e.target, e.metaKey || e.ctrlKey);
-      select(t);
-      if (t) drag = { el: t, x0: e.clientX, y0: e.clientY, t0: parseT(t), r0: slideRect(t), snap: collectSnap(t), active: false };
+      // nhấp vào thứ nằm trong khối đang chọn: kéo thì kéo cả khối, thả ra tại chỗ thì chọn thứ bên trong
+      const inner = t && sel && sel !== t && sel.contains(t);
+      const again = t && sel === t;
+      if (!inner) select(t);
+      const el = inner ? sel : t;
+      if (el) drag = { el, x0: e.clientX, y0: e.clientY, t0: parseT(el), active: false, next: inner ? t : null, again };
     });
-    cap('mouseup', e => { e.stopPropagation(); if (!drag || !drag.active) drag = null; });
+    cap('mouseup', e => {
+      e.stopPropagation();
+      if (!drag) return;
+      if (drag.active) return dragEnd();
+      const d = drag; drag = null;
+      if (d.next) select(d.next);
+      else if (d.again && textEditable(d.el)) startEdit(d.el, e);   // nhấp lần nữa vào chữ đang chọn: gõ luôn
+    });
     cap('click', e => { if (editing && editing.contains(e.target)) return; e.preventDefault(); e.stopPropagation(); });
     cap('dblclick', e => {
+      if (editing && editing.contains(e.target)) { e.stopPropagation(); return; }
       e.preventDefault(); e.stopPropagation();
       const c = chain(e.target);
       const t = c.find(textEditable);
@@ -183,79 +206,70 @@
     });
     cap('keydown', e => { e.stopPropagation(); onKey(e); });
     cap('paste', e => {
-      if (!editing) return;
+      if (!editing) return onPaste(e);
       e.preventDefault();
       doc.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
     });
     cap('input', () => drawSel());
     cap('dragstart', e => e.preventDefault());
+    cap('dragover', e => e.preventDefault());
+    cap('drop', onDrop);
     cap('contextmenu', e => e.preventDefault());
     cap('wheel', e => e.preventDefault());
     cap('scroll', () => { drawSel(); drawHover(); });
   }
 
   // ───────────── kéo di chuyển + căn gióng thông minh ─────────────
-  function collectSnap(target) {
-    const xs = [0, W / 2, W], ys = [0, H / 2, H];
-    if (!doc) return { xs, ys };
-    for (const el of doc.querySelectorAll('[data-hp]')) {
-      if (el === target || isRoot(el) || el.contains(target) || target.contains(el)) continue;
-      const r = slideRect(el);
-      if (r.w < 2 || r.h < 2) continue;
-      xs.push(r.x, r.x + r.w / 2, r.x + r.w);
-      ys.push(r.y, r.y + r.h / 2, r.y + r.h);
-    }
-    return { xs, ys };
-  }
-  function hideGuides() { $('guideX').style.display = 'none'; $('guideY').style.display = 'none'; }
-  function findSnap(vals, targets, tol = 8) {
-    let best = null;
-    for (const v of vals) {
-      for (const t of targets) {
-        const d = t - v;
-        if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
-      }
-    }
-    return best;
-  }
   function startDrag() {
-    drag.active = true;
+    drag.active = true; drag.next = null;
+    drag.r0 = slideRect(drag.el); drag.snap = snapPoints(drag.el);
     frame.style.pointerEvents = 'none';
     document.body.style.cursor = 'move';
   }
+  /** Các mốc để bắt dính khi kéo: giữa trang và mép/tâm của các khối khác. */
+  function snapPoints(el) {
+    const xs = [W / 2], ys = [H / 2];
+    for (const o of [...doc.querySelectorAll('[data-hp]')].filter(o => !isRoot(o) && !o.contains(el) && !el.contains(o) && !o.closest('svg')).slice(0, 120)) {
+      const r = slideRect(o); if (r.w < 24 || r.h < 12) continue;
+      xs.push(r.x, r.x + r.w / 2, r.x + r.w); ys.push(r.y, r.y + r.h / 2, r.y + r.h);
+    }
+    return { xs, ys };
+  }
+  /** Bắt dính (giữ Alt để tắt) + hiện đường gióng. */
+  function snapTo(nx, ny, off) {
+    const { r0, t0, snap } = drag, lim = 6 / scale;
+    const near = (pts, start, size) => {
+      let best = null;
+      for (const q of pts) for (const f of [0, .5, 1]) { const d = q - (start + size * f); if (Math.abs(d) <= lim && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, q }; }
+      return best;
+    };
+    const gx = off ? null : near(snap.xs, r0.x + nx - t0[0], r0.w), gy = off ? null : near(snap.ys, r0.y + ny - t0[1], r0.h);
+    $('gx').hidden = !gx; if (gx) $('gx').style.left = gx.q + 'px';
+    $('gy').hidden = !gy; if (gy) $('gy').style.top = gy.q + 'px';
+    return [nx + (gx ? gx.d : 0), ny + (gy ? gy.d : 0)];
+  }
   function slidePoint(e) { const r = wrap.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
-  addEventListener('mousemove', e => {
-    if (drag && drag.active) {
-      const p = slidePoint(e);
-      let dx = p.x - drag.x0, dy = p.y - drag.y0;
-      if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
-      let gx = null, gy = null;
-      if (!e.altKey && drag.snap && drag.r0) {
-        const bx = drag.r0.x + dx, by = drag.r0.y + dy, bw = drag.r0.w, bh = drag.r0.h;
-        const sx = findSnap([bx, bx + bw / 2, bx + bw], drag.snap.xs);
-        const sy = findSnap([by, by + bh / 2, by + bh], drag.snap.ys);
-        if (sx) { dx += sx.d; gx = sx.at; }
-        if (sy) { dy += sy.d; gy = sy.at; }
-      }
-      $('guideX').style.display = gx != null ? 'block' : 'none';
-      if (gx != null) $('guideX').style.left = gx + 'px';
-      $('guideY').style.display = gy != null ? 'block' : 'none';
-      if (gy != null) $('guideY').style.top = gy + 'px';
-      const nx = drag.t0[0] + dx, ny = drag.t0[1] + dy;
+  function dragMove(p, e) {
+      let nx = drag.t0[0] + p.x - drag.x0, ny = drag.t0[1] + p.y - drag.y0;
+      if (e.shiftKey) { if (Math.abs(p.x - drag.x0) > Math.abs(p.y - drag.y0)) ny = drag.t0[1]; else nx = drag.t0[0]; }
+      [nx, ny] = snapTo(nx, ny, e.altKey);
       drag.el.style.translate = `${px(nx)} ${px(ny)}`;
       drawSel(); syncFields();
-    } else if (resize) doResize(e);
+  }
+  addEventListener('mousemove', e => {
+    if (drag && drag.active) dragMove(slidePoint(e), e); else if (resize) doResize(e);
   });
-  addEventListener('mouseup', () => {
-    hideGuides();
+  function dragEnd() {
     if (drag && drag.active) {
       frame.style.pointerEvents = ''; document.body.style.cursor = '';
+      $('gx').hidden = $('gy').hidden = true;
       const t = parseT(drag.el);
       if (t[0] !== drag.t0[0] || t[1] !== drag.t0[1]) commitStyle(drag.el, { translate: t[0] || t[1] ? `${px(t[0])} ${px(t[1])}` : null });
     }
     drag = null;
-    if (resize) endResize();
-  });
+    drawSel();
+  }
+  addEventListener('mouseup', () => { dragEnd(); if (resize) endResize(); });
 
   // ───────────── đổi kích thước ─────────────
   $('selBox').addEventListener('mousedown', e => {
@@ -308,10 +322,11 @@
   }
   function commitEdit() {
     if (!editing) return;
+    flushStyle();   // cỡ chữ, màu đổi trong lúc gõ phải lưu trước khi slide tải lại
     const el = editing; editing = null;
     el.removeAttribute('contenteditable');
     try { win.getSelection().removeAllRanges(); } catch {}
-    $('stLeft').textContent = 'Nhấp để chọn · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá';
+    $('stLeft').textContent = 'Nhấp để chọn · Nhấp lần nữa để sửa chữ · Kéo để di chuyển · Dán hoặc thả ảnh vào trang';
     const html = cleanHTML(el);
     drawSel();
     const s = srcOf(el);
@@ -371,6 +386,7 @@
     if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); undo(e.shiftKey); return; }
     if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); undo(true); return; }
     if (mod && (k === 'd' || k === 'D')) { e.preventDefault(); if (sel) op([{ op: 'duplicate', id: idOf(sel) }]); return; }
+    if (mod && (k === 'c' || k === 'C') && sel) { copied = { id: idOf(sel), file }; toast('Đã chép. Ctrl/⌘V để dán'); return; }
     if (mod && (k === 's' || k === 'S')) { e.preventDefault(); flushStyle(); toast('Mọi thay đổi đã tự lưu'); return; }
     if (mod) return;
     if ((k === 'Delete' || k === 'Backspace') && sel) { e.preventDefault(); removeSel(); return; }
@@ -413,7 +429,7 @@
     previewing = true; drawSel(); drawHover();
     const t = (v, i) => { const a = String(v).split(','); return parseFloat(a[Math.min(i, a.length - 1)]) * (/ms/.test(a[0]) ? 1 : 1000) || 0; };
     let longest = 2200;
-    doc.querySelectorAll('[data-a], .bar-fill, .draw').forEach(el => {
+    doc.querySelectorAll('[data-a], .bar-fill, .draw, .fill, .arc').forEach(el => {
       const cs = win.getComputedStyle(el); let m = 0;
       cs.transitionDuration.split(',').forEach((_, i) => { m = Math.max(m, t(cs.transitionDelay, i) + t(cs.transitionDuration, i)); });
       longest = Math.max(longest, m + 300);
@@ -430,33 +446,85 @@
       if (st && st.isConnected) st.textContent = txt;
       if (doc) doc.body.classList.add('go');
       previewing = false; drawSel();
-      $('stLeft').textContent = 'Nhấp để chọn · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá';
+      $('stLeft').textContent = 'Nhấp để chọn · Nhấp lần nữa để sửa chữ · Kéo để di chuyển · Dán hoặc thả ảnh vào trang';
     };
     stop.t = setTimeout(stop, longest);
     previewEnd = stop;
   }
 
   // ───────────── bảng thuộc tính ─────────────
-  const ANIMS = [['', 'Không có'], ['up', 'Trượt lên'], ['down', 'Trượt xuống'], ['left', 'Từ trái vào'], ['right', 'Từ phải vào'], ['fade', 'Hiện dần'],
-    ['zoom', 'Phóng to'], ['pop', 'Nảy ra'], ['blur', 'Rõ dần'], ['rise', 'Nhô lên 3D'], ['wipe', 'Quét ngang']];
-  const TRANS = [['', 'Mờ dần (mặc định)'], ['slide', 'Trượt sang'], ['zoom', 'Phóng to'], ['none', 'Không hiệu ứng']];
+  const ANIMS = () => [['', 'Không có'], ['up', 'Trượt lên'], ['down', 'Trượt xuống'], ['left', 'Từ trái vào'], ['right', 'Từ phải vào'], ['fade', 'Hiện dần'],
+    ['zoom', 'Phóng to'], ['pop', 'Nảy ra'], ['blur', 'Rõ dần'], ['rise', 'Nhô lên 3D'], ['wipe', 'Quét ngang'], ...(caps && caps.kinetic ? [['words', 'Chữ chạy từng từ'], ['mask', 'Kéo màn lên'], ['tilt', 'Xoay 3D'], ['drop', 'Rơi xuống'], ['iris', 'Mở vòng tròn']] : [])];
+  const TRANS = [['', 'Mờ dần (mặc định)'], ['slide', 'Trượt sang'], ['zoom', 'Phóng to'], ['push', 'Đẩy lên'], ['wipe', 'Quét chéo'], ['iris', 'Mở vòng tròn'], ['none', 'Không hiệu ứng']];
   const VARS = ['--navy', '--teal', '--teal-2', '--mint', '--mint-2', '--mint-soft', '--clay', '--gold', '--sky', '--plum', '--red', '--ink', '--muted', '--paper'];
   function palette() {
     const cs = win ? win.getComputedStyle(doc.documentElement) : null;
     const out = [];
     if (cs) for (const v of VARS) { const c = cs.getPropertyValue(v).trim(); if (c) out.push([`var(${v})`, c]); }
     out.push(['#ffffff', '#ffffff'], ['#000000', '#000000']);
-    return out;
+    const seen = new Set(); return out.filter(([, c]) => { const k = rgbHex2(c); return seen.has(k) ? false : seen.add(k); });
   }
+  const rgbHex2 = c => c.trim().toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3');
   const rgbHex = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? '#' + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, '0')).join('') : '#000000'; };
   function colorRow(prop, cur, allowNone) {
     return `<div class="colors" data-color="${prop}">${allowNone ? '<button class="sw none" data-v="" title="Không màu"></button>' : ''}${palette().map(([v, c]) =>
-      `<button class="sw" data-v="${esc(v)}" title="${esc(v)}" style="background:${esc(c)}"></button>`).join('')}<input type="color" value="${rgbHex(cur)}" title="Màu tuỳ chọn"></div>`;
+      `<button class="sw${rgbHex(cur) === rgbHex2(c) && !/, 0\)$/.test(cur) ? ' on' : ''}" data-v="${esc(v)}" title="${esc(c)}" style="background:${esc(c)}"></button>`).join('')}<input type="color" value="${rgbHex(cur)}" title="Màu tuỳ chọn"></div>`;
   }
-  const fld = (label, inner, cls = '') => `<label class="fld ${cls}"><span>${label}</span>${inner}</label>`;
+  /** Ô nhập. label: "Ngắn|Giải thích đầy đủ khi rê chuột". Ô có nút bên trong không được là <label> (nhấp chỗ trống sẽ bấm nhầm nút đầu). */
+  const fld = (label, inner, cls = '') => {
+    const [s, l] = label.split('|'), many = /<button/.test(inner), tag = many ? 'div' : 'label';
+    return `<${tag} class="fld ${cls}${many ? ' stack' : ''}"${l ? ` title="${l}"` : ''}><span>${s}</span>${inner}</${tag}>`;
+  };
   const num = (key, val, ph, extra = '') => `<input type="number" data-k="${key}" value="${esc(val)}" placeholder="${esc(ph)}" ${extra}>`;
 
+  // ───────────── thanh công cụ nổi cạnh khối đang chọn ─────────────
+  const svg = d => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  const ALIGN = { left: '<path d="M4 6h16M4 12h10M4 18h13"/>', center: '<path d="M4 6h16M7 12h10M5 18h14"/>', right: '<path d="M4 6h16M10 12h10M7 18h13"/>' };
+  const alignOf = cs => (cs.textAlign === 'center' ? 'center' : /right|end/.test(cs.textAlign) ? 'right' : 'left');
+  function renderBar() {
+    const q = $('qbar'); if (!sel || !doc) { q.hidden = true; return; }
+    const cs = win.getComputedStyle(sel), isImg = sel.tagName === 'IMG', txt = textEditable(sel);
+    const b = (k, t, inner, c = '') => `<button data-q="${k}" class="${c}" title="${t}" aria-label="${t}">${inner}</button>`;
+    let h = '';
+    if (txt) h += b('smaller', 'Chữ nhỏ hơn', 'A−') + `<span class="n" id="qSize">${Math.round(parseFloat(cs.fontSize))}</span>` + b('bigger', 'Chữ to hơn', 'A+')
+      + b('bold', 'Đậm', '<b>B</b>', +cs.fontWeight >= 600 ? 'on' : '') + b('align', 'Căn trái, giữa, phải', svg(ALIGN[alignOf(cs)]))
+      + b('color', 'Màu chữ', `<i class="dot2" style="background:${esc(cs.color)}"></i>`) + '<hr>';
+    else if (isImg) h += b('img', 'Thay ảnh', 'Thay ảnh') + '<hr>';
+    else h += b('color', 'Màu nền', `<i class="dot2" style="background:${esc(cs.backgroundColor)}"></i>`) + b('img', 'Đặt ảnh vào khối', svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>')) + '<hr>';
+    h += b('ai', 'Nhờ AI sửa khối này', svg('<path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z"/>') + 'AI') + b('dup', 'Nhân bản', svg('<rect x="8" y="8" width="12" height="12" rx="2.500"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>'))
+      + b('del', 'Xoá', svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'), 'danger');
+    q.innerHTML = h + `<div class="qpop" id="qPop" hidden>${colorRow(txt ? 'color' : 'background', txt ? cs.color : cs.backgroundColor, !txt)}</div>`;
+    const prop = txt ? 'color' : 'background', el = sel;
+    const set = v => { liveStyle(el, { [prop]: v || null }); const d = q.querySelector('.dot2'); if (d) d.style.background = win.getComputedStyle(el)[prop === 'color' ? 'color' : 'backgroundColor']; };
+    q.querySelector('.colors').onclick = e => { const s = e.target.closest('.sw'); if (s) { set(s.dataset.v); $('qPop').hidden = true; } };
+    q.querySelector('input[type=color]').oninput = e => set(e.target.value);
+    placeBar();
+  }
+  function placeBar() {
+    const q = $('qbar');
+    if (!sel || !q.firstChild || (drag && drag.active) || resize) { q.hidden = true; return; }
+    q.hidden = false;
+    const r = slideRect(sel), w = q.offsetWidth, hh = q.offsetHeight, cw = canvas.clientWidth, ch = canvas.clientHeight;
+    const top = fit.y + r.y * scale - hh - 10, under = fit.y + (r.y + r.h) * scale + 10;
+    q.style.left = Math.max(8, Math.min(cw - w - 8, fit.x + (r.x + r.w / 2) * scale - w / 2)) + 'px';
+    q.style.top = (top >= 6 ? top : under + hh <= ch - 6 ? under : 6) + 'px';
+  }
+  $('qbar').addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });   // không làm mất con trỏ đang gõ
+  $('qbar').addEventListener('click', e => {
+    const b = e.target.closest('[data-q]'); if (!b || !sel) return;
+    const cs = win.getComputedStyle(sel), k = b.dataset.q;
+    if (k === 'smaller' || k === 'bigger') {
+      const s = parseFloat(cs.fontSize), n = Math.max(12, Math.min(400, Math.round(k === 'bigger' ? Math.max(s * 1.1, s + 1) : Math.min(s / 1.1, s - 1))));
+      liveStyle(sel, { 'font-size': px(n) }); $('qSize').textContent = n; placeBar();
+    } else if (k === 'bold') { const on = +cs.fontWeight >= 600; liveStyle(sel, { 'font-weight': on ? '400' : '700' }); b.classList.toggle('on', !on); }
+    else if (k === 'align') { const n = { left: 'center', center: 'right', right: 'left' }[alignOf(cs)]; liveStyle(sel, { 'text-align': n }); b.innerHTML = svg(ALIGN[n]); }
+    else if (k === 'color') $('qPop').hidden = !$('qPop').hidden;
+    else if (k === 'ai') { commitEdit(); const t = document.querySelector('.aiBox textarea'); if (t) { t.focus(); t.placeholder = 'Muốn AI sửa khối này thế nào?'; } }
+    else { if (k !== 'img') commitEdit(); act(k); }
+  });
+
   function renderInspector() {
+    renderBar();
     const el = $('inspector');
     if (!doc) { el.innerHTML = '<div class="empty">Đang tải…</div>'; return; }
     if (!sel) { el.innerHTML = slidePanel(); bindSlidePanel(); return; }
@@ -464,44 +532,49 @@
     const isImg = sel.tagName === 'IMG', txt = textEditable(sel);
     const cnt = sel.matches('[data-count]') ? sel : sel.querySelector('[data-count]');
     const cfg = sel.matches('[data-cfg]') ? sel : null;
-    let h = `<div class="sec"><div class="head1"><b>${friendly(sel)}</b><code title="${esc(sel.className)}">&lt;${sel.tagName.toLowerCase()}${sel.className ? ' .' + esc(String(sel.className).split(/\s+/).join('.')) : ''}&gt;</code></div>
-      <div class="btns">
-        ${parentHp(sel) ? '<button class="btn" data-act="parent" title="Esc">↖ Khối cha</button>' : ''}
-        ${txt ? '<button class="btn" data-act="edit" title="Enter / nhấp đúp">✎ Sửa chữ</button>' : ''}
-        <button class="btn" data-act="dup" title="Ctrl/⌘D">⧉ Nhân bản</button>
-        <button class="btn danger" data-act="del" title="Delete">🗑 Xoá</button>
-      </div></div>`;
+    let h = `<div class="sec"><div class="head1"><b>${friendly(sel)}</b><div class="tools">
+        ${parentHp(sel) ? '<button data-act="parent" title="Chọn khối chứa nó (Esc)" aria-label="Chọn khối chứa nó (Esc)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v4"/></svg></button>' : ''}
+        ${txt ? '<button data-act="edit" title="Sửa chữ (Enter hoặc nhấp đúp)" aria-label="Sửa chữ (Enter hoặc nhấp đúp)"><svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg></button>' : ''}
+        <button data-act="dup" title="Nhân bản (Ctrl/⌘D)" aria-label="Nhân bản (Ctrl/⌘D)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></button>
+        <button class="danger" data-act="del" title="Xoá (Delete)" aria-label="Xoá (Delete)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      </div></div></div>`;
     if (scriptText(sel)) h += `<div class="sec"><p class="tip">Chữ trong khối này do <b>script của slide</b> tạo ra khi chạy (ví dụ hiệu ứng gõ chữ, chữ đổi theo ảnh), nên không sửa trực tiếp ở đây. Vẫn chỉnh được vị trí, màu, hiệu ứng.</p></div>`;
     if (cfg) h += `<div class="sec"><p class="tip">Chữ này lấy từ cấu hình chung <b>DECK.${esc(cfg.getAttribute('data-cfg'))}</b> trong <code>assets/config.js</code>, sửa ở đó để đổi trên mọi slide.</p></div>`;
-    h += `<div class="sec"><h4>Vị trí & kích thước <button data-act="resetpos">Đặt lại</button></h4><div class="grid2">
-      ${fld('Dịch ngang X', num('tx', Math.round(t[0]), '0'))}${fld('Dịch dọc Y', num('ty', Math.round(t[1]), '0'))}
+    let more = `<div class="sec"><h4>Vị trí & kích thước <button data-act="resetpos">Đặt lại</button></h4><div class="grid2">
+      ${fld('X|Dịch ngang (px)', num('tx', Math.round(t[0]), '0'))}${fld('Y|Dịch dọc (px)', num('ty', Math.round(t[1]), '0'))}
       ${fld('Rộng', num('width', parseFloat(sel.style.width) || '', Math.round(r.w)))}${fld('Cao', num('height', parseFloat(sel.style.height) || '', Math.round(r.h)))}
       ${fld('Lớp (z-index)', num('z-index', sel.style.zIndex || '', cs.zIndex === 'auto' ? 'auto' : cs.zIndex, 'step="1"'))}
       <div class="fld"><span>Thứ tự lớp</span><div class="btns"><button class="btn" data-act="zup" title="Đưa lên trước">▲ Lên</button><button class="btn" data-act="zdown" title="Đưa xuống sau">▼ Xuống</button></div></div>
     </div></div>`;
-    if (!isImg) h += `<div class="sec"><h4>Chữ</h4><div class="grid2">
-      ${fld('Cỡ chữ (px)', num('font-size', parseFloat(sel.style.fontSize) || '', Math.round(parseFloat(cs.fontSize))))}
-      ${fld('Độ đậm', `<select data-k="font-weight">${['', '400', '500', '600', '700', '800'].map(w => `<option value="${w}" ${sel.style.fontWeight === w ? 'selected' : ''}>${w || 'Mặc định (' + cs.fontWeight + ')'}</option>`).join('')}</select>`)}
-      ${fld('Giãn dòng', num('line-height', sel.style.lineHeight || '', (parseFloat(cs.lineHeight) / parseFloat(cs.fontSize) || 1.4).toFixed(2), 'step="0.05" min="0.8" max="3"'))}
-      ${fld('Căn lề', `<div class="seg" data-seg="text-align">${[['left', '⟸'], ['center', '≡'], ['right', '⟹']].map(([v, l]) => `<button data-v="${v}" class="${cs.textAlign === v || (v === 'left' && cs.textAlign === 'start') ? 'on' : ''}">${l}</button>`).join('')}</div>`)}
+    if (!isImg && sel.textContent.trim()) h += `<div class="sec"><h4>Chữ</h4><div class="grid2">
+      ${fld('Cỡ|Cỡ chữ (px)', num('font-size', parseFloat(sel.style.fontSize) || '', Math.round(parseFloat(cs.fontSize))))}
+      ${fld('Đậm|Độ đậm của chữ', `<select data-k="font-weight">${['', '400', '500', '600', '700', '800'].map(w => `<option value="${w}" ${sel.style.fontWeight === w ? 'selected' : ''}>${w || cs.fontWeight}</option>`).join('')}</select>`)}
+      ${fld('Giãn dòng|Khoảng cách giữa các dòng', num('line-height', sel.style.lineHeight || '', (parseFloat(cs.lineHeight) / parseFloat(cs.fontSize) || 1.4).toFixed(2), 'step="0.05" min="0.8" max="3"'))}
+      ${fld('Căn lề', `<div class="seg" data-seg="text-align">${[['left', '4 6h16M4 12h10M4 18h13'], ['center', '4 6h16M7 12h10M5 18h14'], ['right', '4 6h16M10 12h10M7 18h13']].map(([v, l]) => `<button data-v="${v}" class="${cs.textAlign === v || (v === 'left' && cs.textAlign === 'start') ? 'on' : ''}"><svg viewBox="0 0 24 24"><path d="M${l}"/></svg></button>`).join('')}</div>`, 'full')}
       ${fld('Màu chữ', colorRow('color', cs.color), 'full')}
     </div></div>`;
-    h += `<div class="sec"><h4>Nền & viền</h4><div class="grid2">
-      ${fld('Màu nền', colorRow('background', cs.backgroundColor, true), 'full')}
-      ${fld('Bo góc (px)', num('border-radius', parseFloat(sel.style.borderRadius) || '', Math.round(parseFloat(cs.borderTopLeftRadius)) || 0))}
-      ${fld('Độ mờ (%)', num('opacity', sel.style.opacity ? Math.round(sel.style.opacity * 100) : '', 100, 'min="0" max="100" step="5"'))}
+    if (!isImg && !txt) h += `<div class="sec"><h4>Nền</h4>${colorRow('background', cs.backgroundColor, true)}</div>`;
+    more += `<div class="sec"><h4>Nền & viền</h4><div class="grid2">
+      ${!isImg && txt ? fld('Màu nền', colorRow('background', cs.backgroundColor, true), 'full') : ''}
+      ${fld('Bo góc|Bo góc (px)', num('border-radius', parseFloat(sel.style.borderRadius) || '', Math.round(parseFloat(cs.borderTopLeftRadius)) || 0))}
+      ${fld('Độ mờ|Độ mờ (%)', num('opacity', sel.style.opacity ? Math.round(sel.style.opacity * 100) : '', 100, 'min="0" max="100" step="5"'))}
     </div></div>`;
-    if (isImg) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">🖼 Thay ảnh…</button></div><div class="grid2" style="margin-top:10px">
+    if (isImg) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">Thay ảnh…</button></div><div class="grid2" style="margin-top:10px">
       ${fld('Cách vừa khung', `<select data-k="object-fit">${[['', 'Mặc định'], ['cover', 'Phủ kín (cắt bớt)'], ['contain', 'Vừa trọn ảnh']].map(([v, l]) => `<option value="${v}" ${sel.style.objectFit === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
     </div></div>`;
-    else if (!txt) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">🖼 Đặt ảnh vào khối…</button></div></div>`;
-    h += motionPanel(sel, cs, cnt);
-    h += `<div class="sec"><h4>Component</h4><div id="saveComp"><button class="btn wide" data-act="savecomp">＋ Lưu khối này thành component</button></div></div>`;
-    h += `<div class="sec"><h4>Nâng cao</h4><div class="grid2">
+    else if (!txt) h += `<div class="sec"><h4>Ảnh</h4><div class="btns"><button class="btn" data-act="img">Đặt ảnh vào khối…</button></div></div>`;
+    const a = sel.getAttribute('data-a') || '';
+    if (caps.dataA || a) h += `<div class="sec"><h4>Hiệu ứng xuất hiện <button data-act="preview">Xem thử</button></h4>
+      ${fld('Kiểu', `<select data-anim>${ANIMS().map(([v, l]) => `<option value="${v}" ${a === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}</div>`;
+    more += motionPanel(sel, cs, cnt);
+    more += `<div class="sec"><div id="saveComp"><button class="btn wide" data-act="savecomp">Lưu khối này thành mẫu dùng lại</button></div></div>`;
+    more += `<div class="sec"><h4>Dành cho người biết CSS</h4><div class="grid2">
       ${fld('Class', `<input type="text" data-attr="class" value="${esc(srcOf(sel) ? srcOf(sel)[1] : sel.getAttribute('class') || '')}">`, 'full')}
       ${fld('CSS inline', `<textarea class="code" data-attr="style">${esc(srcOf(sel) ? srcOf(sel)[2] : sel.getAttribute('style') || '')}</textarea>`, 'full')}
     </div></div>`;
+    h += `<details class="more" ${localStorage.getItem('hp-more') ? 'open' : ''}><summary>Tuỳ chỉnh thêm</summary>${more}</details>`;
     el.innerHTML = h;
+    el.querySelector('details.more').ontoggle = e => { if (e.target.open) localStorage.setItem('hp-more', '1'); else localStorage.removeItem('hp-more'); };
     bindElementPanel();
   }
 
@@ -520,6 +593,7 @@
     const all = sels.join(' , ');
     return {
       dataA: /\[data-a/.test(all),
+      kinetic: /\.wi\b/.test(all),
       loops: LOOPS.filter(([c]) => new RegExp('\\.' + c.replace('-', '\\-') + '(?![\\w-])').test(all)),
       runtime: +(win.DECK_RUNTIME || 1),
     };
@@ -533,30 +607,27 @@
     const autoDelay = (+(order || cs.getPropertyValue('--d') || 0)) * 0.09 + (a ? 0.12 : 0.4);
     const defDur = el.matches('.bar-fill, .draw') ? 1.6 : 0.8;
     let h = '';
-    if (caps.dataA || a) {
-      h += `<div class="sec"><h4>Xuất hiện <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">
-        ${fld('Kiểu', `<select data-anim>${ANIMS.map(([v, l]) => `<option value="${v}" ${a === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}`;
-    } else if (timed) h += `<div class="sec"><h4>Chạy dần <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">`;
+    if (a) h += '<div class="sec"><h4>Thời gian hiệu ứng</h4><div class="grid2">';
+    else if (timed) h += `<div class="sec"><h4>Chạy dần <button data-act="preview">Xem thử</button></h4><div class="grid2">`;
     if (timed) h += `
         ${fld('Thứ tự', num('--d', order, '0', 'min="0" max="40" step="1"'))}
-        ${fld('Bắt đầu sau (giây)', num('transition-delay', sec2(st.transitionDelay), autoDelay.toFixed(2), 'min="0" max="30" step="0.05"'))}
-        ${fld('Thời lượng (giây)', num('transition-duration', sec2(st.transitionDuration), defDur, 'min="0.05" max="10" step="0.1"'))}
-        ${fld('Kiểu chuyển động', `<select data-k="transition-timing-function">${EASES.map(([v, l]) => `<option value="${esc(v)}" ${st.transitionTimingFunction === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
-    if (caps.dataA || a || timed) h += `</div>${timed ? '<p class="tip" style="margin-top:8px">Để trống “Bắt đầu sau” thì tính theo thứ tự (mỗi bậc 0,09 giây).</p>' : ''}</div>`;
-    if (!caps.dataA && !a && !timed) h += `<div class="sec"><h4>Xuất hiện</h4><p class="tip">Bộ slide này không dùng hệ hiệu ứng <code>data-a</code> nên không đặt hiệu ứng xuất hiện ở đây được.</p></div>`;
+        ${fld('Trễ (s)|Bắt đầu sau bao nhiêu giây', num('transition-delay', sec2(st.transitionDelay), autoDelay.toFixed(2), 'min="0" max="30" step="0.05"'))}
+        ${fld('Dài (s)|Chạy trong bao nhiêu giây', num('transition-duration', sec2(st.transitionDuration), defDur, 'min="0.05" max="10" step="0.1"'))}
+        ${fld('Nhịp|Kiểu chuyển động nhanh chậm', `<select data-k="transition-timing-function">${EASES.map(([v, l]) => `<option value="${esc(v)}" ${st.transitionTimingFunction === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
+    if (timed) h += `</div>${timed ? '<p class="tip" style="margin-top:8px">Để trống “Trễ” thì tính theo thứ tự (mỗi bậc 0,09 giây).</p>' : ''}</div>`;
     h += `<div class="sec"><h4>Mở từng bước (khi bấm Next)</h4><div class="grid2">
       ${fld('Bước hiện (data-step)', `<input type="number" data-step-attr value="${esc(el.getAttribute('data-step') ?? '')}" placeholder="0 (hiện ngay)" min="0" max="50" step="1">`, 'full')}
     </div></div>`;
     if (cnt) {
       const g = k => esc(cnt.getAttribute(k) ?? '');
-      h += `<div class="sec"><h4>Nhảy số <button data-act="preview">▶ Xem thử</button></h4><div class="grid2">
+      h += `<div class="sec"><h4>Nhảy số <button data-act="preview">Xem thử</button></h4><div class="grid2">
         ${fld('Giá trị', `<input type="number" data-ca="data-count" value="${g('data-count')}" step="any">`)}
-        ${fld('Số chữ số lẻ', `<input type="number" data-ca="data-dec" value="${g('data-dec')}" placeholder="0" min="0" max="4">`)}`;
+        ${fld('Số lẻ|Số chữ số sau dấu phẩy', `<input type="number" data-ca="data-dec" value="${g('data-dec')}" placeholder="0" min="0" max="4">`)}`;
       if (caps.runtime >= 2) h += `
-        ${fld('Thời gian chạy (giây)', `<input type="number" data-ca="data-dur" value="${g('data-dur')}" placeholder="1.6" min="0" max="20" step="0.1">`)}
-        ${fld('Bắt đầu sau (giây)', `<input type="number" data-ca="data-start" value="${g('data-start')}" placeholder="${(((+cnt.getAttribute('data-delay') || 0) * 90 + 350) / 1000).toFixed(2)}" min="0" max="30" step="0.05">`)}
-        ${fld('Chữ đứng trước', `<input type="text" data-ca="data-prefix" value="${g('data-prefix')}" placeholder="vd: +">`)}
-        ${fld('Chữ đứng sau', `<input type="text" data-ca="data-suffix" value="${g('data-suffix')}" placeholder="vd: %">`)}
+        ${fld('Chạy (s)|Thời gian chạy số (giây)', `<input type="number" data-ca="data-dur" value="${g('data-dur')}" placeholder="1.6" min="0" max="20" step="0.1">`)}
+        ${fld('Trễ (s)|Bắt đầu sau bao nhiêu giây', `<input type="number" data-ca="data-start" value="${g('data-start')}" placeholder="${(((+cnt.getAttribute('data-delay') || 0) * 90 + 350) / 1000).toFixed(2)}" min="0" max="30" step="0.05">`)}
+        ${fld('Trước|Chữ đứng trước số', `<input type="text" data-ca="data-prefix" value="${g('data-prefix')}" placeholder="vd: +">`)}
+        ${fld('Sau|Chữ đứng sau số', `<input type="text" data-ca="data-suffix" value="${g('data-suffix')}" placeholder="vd: %">`)}
         <label class="check full"><input type="checkbox" data-cgroup ${cnt.getAttribute('data-group') === '0' ? '' : 'checked'}> Có dấu chấm ngăn hàng nghìn (1.234)</label>`;
       h += `</div>${caps.runtime >= 2 ? '' : '<p class="tip" style="margin-top:8px">Bộ slide dùng <code>deck.js</code> đời cũ: chỉ chỉnh được giá trị và số lẻ. Chép <code>assets/deck.js</code> mới từ mẫu để có thêm thời gian chạy, chữ trước/sau.</p>'}</div>`;
     }
@@ -565,8 +636,8 @@
       const ad = st.animationDuration;
       h += `<div class="sec"><h4>Chuyển động lặp</h4><div class="grid2">
         ${fld('Kiểu', `<select data-loop>${[['', 'Không'], ...caps.loops].map(([v, l]) => `<option value="${v}" ${curLoop === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-        ${curLoop ? fld('Một vòng (giây)', num('animation-duration', sec2(ad), sec2(cs.animationDuration) || '', 'min="0.2" max="120" step="0.5"')) : ''}
-      </div><p class="tip" style="margin-top:8px">Trong trình sửa chuyển động lặp tạm dừng cho dễ chọn; bấm <b>Xem hiệu ứng</b> để xem.</p></div>`;
+        ${curLoop ? fld('Vòng (s)|Một vòng mất bao nhiêu giây', num('animation-duration', sec2(ad), sec2(cs.animationDuration) || '', 'min="0.2" max="120" step="0.5"')) : ''}
+      </div><p class="tip" style="margin-top:8px">Trong trình sửa chuyển động lặp tạm dừng cho dễ chọn; bấm phím <b>P</b> để xem.</p></div>`;
     }
     return h;
   }
@@ -711,22 +782,21 @@
   function slidePanel() {
     const s = deck.slides[idx], st = stageEl();
     const dark = st && st.classList.contains('dark'), nofoot = st && st.hasAttribute('data-nofoot');
-    return `<div class="sec"><div class="head1"><b>Slide ${idx + 1}</b><code>${esc(file)}</code></div>
-      <div class="btns"><button class="btn" data-sact="dup">⧉ Nhân bản slide</button><button class="btn danger" data-sact="del">🗑 Xoá slide</button></div></div>
-      <div class="sec"><h4>Thông tin</h4><div class="grid2">
+    return `<div class="sec"><div class="head1"><b>Slide ${idx + 1}</b><div class="tools"><button data-sact="dup" title="Nhân bản slide" aria-label="Nhân bản slide"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></button><button class="danger" data-sact="del" title="Xoá slide" aria-label="Xoá slide"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div></div></div>
+      ${st ? `<div class="sec"><h4>Nền trang</h4>
+        <label class="check"><input type="checkbox" id="sDark" ${dark ? 'checked' : ''}> Nền tối</label>
+        <label class="check"><input type="checkbox" id="sFoot" ${nofoot ? '' : 'checked'}> Hiện chân trang (tên bài + số trang)</label>
+        <div class="fld stack" style="margin-top:12px"><span>Màu nền riêng</span>${colorRow('background', win.getComputedStyle(st).backgroundColor, true)}</div>
+      </div>` : ''}
+      <div class="sec"><h4>Ghi chú</h4><div class="grid2">
         ${fld('Tiêu đề slide', `<input type="text" id="sTitle" value="${esc(s.title)}">`, 'full')}
         ${fld('Ghi chú người nói', `<textarea id="sNotes" placeholder="Chỉ hiện trên màn người trình bày">${esc(s.notes || '')}</textarea>`, 'full')}
       </div></div>
       <div class="sec"><h4>Chuyển slide</h4><div class="grid2">
-        ${fld('Hiệu ứng khi chuyển tới slide này', `<select id="sTrans">${TRANS.map(([v, l]) => `<option value="${v}" ${(s.transition || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
-        ${fld('Thời lượng (giây)', `<input type="number" id="sTransDur" value="${s.transitionDuration || ''}" placeholder="${s.transition === 'slide' || s.transition === 'zoom' ? '0.6' : '0.45'}" min="0.1" max="5" step="0.05">`)}
+        ${fld('Kiểu|Hiệu ứng khi chuyển tới slide này', `<select id="sTrans">${TRANS.map(([v, l]) => `<option value="${v}" ${(s.transition || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
+        ${fld('Dài (s)|Chuyển trong bao nhiêu giây', `<input type="number" id="sTransDur" value="${s.transitionDuration || ''}" placeholder="${s.transition && s.transition !== 'fade' ? '0.7' : '0.45'}" min="0.1" max="5" step="0.05">`)}
       </div></div>
-      ${st ? `<div class="sec"><h4>Nền slide</h4>
-        <label class="check"><input type="checkbox" id="sDark" ${dark ? 'checked' : ''}> Nền tối</label>
-        <label class="check"><input type="checkbox" id="sFoot" ${nofoot ? '' : 'checked'}> Hiện chân trang (tên bài + số trang)</label>
-        <div class="fld" style="margin-top:10px"><span>Màu nền riêng</span>${colorRow('background', win.getComputedStyle(st).backgroundColor, true)}</div>
-      </div>` : ''}
-      <div class="sec"><p class="tip"><b>Mẹo:</b> nhấp một khối để chọn; nhấp đúp vào chữ để sửa; giữ Ctrl/⌘ khi nhấp để chọn thẳng phần tử bên trong; giữ Shift khi kéo để đi thẳng hàng; mũi tên để dịch 1px (Shift: 10px).</p></div>`;
+`;
   }
   function bindSlidePanel() {
     const P = $('inspector'), st = stageEl();
@@ -835,12 +905,34 @@
 
   // ───────────── ảnh ─────────────
   let pickMode = 'add';
+  async function addImageFile(f) {
+    if (!f || !/^image\//.test(f.type)) return;
+    commitEdit(); flushStyle(); await queue;
+    const im = await shrinkImage(f), up = await hp.edit.upload(file, im.name || 'anh-dan.png', im.buf);
+    if (!up.ok) return toast(up.error, true);
+    const st = stageEl(); if (!st) return toast('Slide này không có khung .stage để chèn', true);
+    op([{ op: 'insert', id: idOf(st), html: `<img src="${up.path}" alt="" data-a="fade" style="position:absolute;left:640px;top:300px;width:640px;max-width:none;border-radius:16px">` }]);
+  }
+  const imageIn = d => d && [...d.files].find(f => /^image\//.test(f.type));
+  let copied = null;   // khối vừa Ctrl+C
+  function onPaste(e) {
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    const f = imageIn(e.clipboardData);
+    if (f) { e.preventDefault(); return addImageFile(f); }
+    if (copied && copied.file === file) { e.preventDefault(); op([{ op: 'duplicate', id: copied.id }]); }
+  }
+  function onDrop(e) { const f = imageIn(e.dataTransfer); if (!f) return; e.preventDefault(); e.stopPropagation(); addImageFile(f); }
+  addEventListener('paste', onPaste);
+  canvas.addEventListener('dragover', e => e.preventDefault());
+  canvas.addEventListener('drop', onDrop);
   function pickImage(mode) { pickMode = mode; $('filePick').value = ''; $('filePick').click(); }
   $('bImage').onclick = () => pickImage('add');
   $('filePick').onchange = async () => {
     const f = $('filePick').files[0]; if (!f) return;
+    if (pickMode !== 'replace' || !sel) return addImageFile(f);
     commitEdit(); flushStyle(); await queue;
-    const up = await hp.edit.upload(file, f.name, await f.arrayBuffer());
+    const im = await shrinkImage(f);
+    const up = await hp.edit.upload(file, im.name, im.buf);
     if (!up.ok) return toast(up.error, true);
     const src = up.path;
     if (pickMode === 'replace' && sel) {
@@ -848,15 +940,14 @@
       else op([{ op: 'text', id: idOf(sel), html: `<img src="${src}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` }], { reload: true, selectAfter: idOf(sel) });
       return;
     }
-    const st = stageEl(); if (!st) return toast('Slide này không có khung .stage để chèn', true);
-    op([{ op: 'insert', id: idOf(st), html: `<img src="${src}" alt="" data-a="fade" style="position:absolute;left:640px;top:300px;width:640px;max-width:none;border-radius:16px">` }]);
   };
 
   // ───────────── nút thanh trên ─────────────
   $('bUndo').onclick = () => undo(false);
   $('bRedo').onclick = () => undo(true);
-  $('bPreview').onclick = () => preview();
+  if ($('bPreview')) $('bPreview').onclick = () => preview();
   $('bPlay').onclick = async () => { commitEdit(); flushStyle(); await queue; hp.cmd('start', idx); };
+  $('bHome').onclick = async () => { commitEdit(); flushStyle(); await queue; if (WEB) location.href = '/#home'; else { localStorage.setItem('hp-home', Date.now()); window.close(); } };
   $('bBack').onclick = async () => { commitEdit(); flushStyle(); await queue; if (WEB) location.href = '/'; else window.close(); };
   $('bZip').onclick = async () => {
     commitEdit(); flushStyle(); await queue;
@@ -864,6 +955,7 @@
     if (!r.ok) return toast(r.error, true);
     if (!r.canceled) toast('Đã lưu ' + r.path);
   };
+  if ($('bZipBanner')) $('bZipBanner').onclick = $('bZip').onclick;
   canvas.addEventListener('mousedown', e => { if (e.target === canvas) { commitEdit(); select(null); } });
 
   // ───────────── sự kiện từ app ─────────────
@@ -878,7 +970,7 @@
     const gone = !other && !d.slides.some(s => s.file === file);
     deck = d;
     if (!other && !gone) idx = d.slides.findIndex(s => s.file === file);
-    if (d.slides.map(s => s.file).join('|') !== prev) thumbs = d.slides.map(() => null);
+    if (d.slides.map(s => s.file).join('|') !== prev) thumbs = (d.thumbs || d.slides.map(() => null)).slice();
     renderList(); markList();
     if (!sel) renderInspector();
     $('docTitle').textContent = d.title;

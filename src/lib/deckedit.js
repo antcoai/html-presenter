@@ -10,9 +10,9 @@ const { safeResolve } = require('./deck');
 const BUILTIN = require('./components');
 
 const EDIT_HEAD = `<style data-hpedit>
-[data-a],[data-a] *,.bar-fill,.draw{transition:none!important}
+[data-a],[data-a] *,.bar-fill,.draw,.fill,.arc{transition:none!important}
 [data-step]{opacity:1!important;transform:none!important}
-.kb,.bob,.spin-slow,.pulse,.blob{animation-play-state:paused!important}
+.stage::before,.stage::after,.stage .pic img,.kb,.bob,.spin-slow,.pulse,.blob{animation-play-state:paused!important}
 [contenteditable=true]{outline:none;cursor:text;caret-color:#d35230}
 aside.notes{display:none!important}
 </style>`;

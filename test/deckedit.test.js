@@ -9,7 +9,7 @@ const { DeckEditor } = require('../src/lib/deckedit');
 
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-ed-'));
-  fs.cpSync(path.join(__dirname, '..', 'goi-mau'), dir, { recursive: true });
+  fs.cpSync(path.join(__dirname, '..', 'examples', 'starter'), dir, { recursive: true });
   let deck = loadDeck(dir);
   const ed = new DeckEditor({ deck: () => deck, reload: () => { deck = loadDeck(dir); }, componentsFile: path.join(dir, '..', path.basename(dir) + '-comp.json') });
   return { dir, ed, deck: () => deck };

@@ -69,7 +69,8 @@
   const here = location.pathname.split('/').pop();
   const idx = S.findIndex(s => s.file === here);
   const inFrame = window.self !== window.top;
-  const FINAL = /[?&]final\b/.test(location.search);
+  const FINAL = /[?&]final\b/.test(location.search), EDIT = /[?&]hpedit\b/.test(location.search);
+  if (FINAL) document.documentElement.classList.add('final');
 
   function build() {
     document.querySelectorAll('i[data-i]').forEach(el => { el.outerHTML = svgFor(el.dataset.i); });
@@ -125,10 +126,38 @@
     });
   }
 
+  // Chữ động: data-a="words" → tách từng từ để chuyển động lần lượt (chỉ khi chiếu, không đụng trình sửa)
+  function split() {
+    if (FINAL || EDIT || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    document.querySelectorAll('[data-a=words]:not(.split)').forEach(el => {
+      let i = 0; const nodes = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (tw.nextNode()) nodes.push(tw.currentNode);
+      for (const n of nodes) {
+        if (!n.nodeValue.trim()) continue;
+        const f = document.createDocumentFragment();
+        for (const part of n.nodeValue.split(/(\s+)/)) {
+          if (!part.trim()) { f.append(part); continue; }
+          const w = document.createElement('span'), wi = document.createElement('span');
+          w.className = 'w'; wi.className = 'wi'; wi.style.setProperty('--i', i++); wi.textContent = part; w.append(wi); f.append(w);
+        }
+        n.replaceWith(f);
+      }
+      if (el.style.transitionDelay) el.style.setProperty('--t0', el.style.transitionDelay);
+      if (el.style.transitionDuration) el.style.setProperty('--wt', el.style.transitionDuration);
+      el.classList.add('split');
+    });
+  }
+
   function play() {
-    document.body.classList.remove('go');
+    split();
+    const root = document.documentElement;
+    root.classList.add('reset'); document.body.classList.remove('go');
     void document.body.offsetWidth;
+    root.classList.remove('reset');
+    void document.body.offsetWidth;
+    root.classList.add('moving'); clearTimeout(play.t);
     requestAnimationFrame(() => { document.body.classList.add('go'); countUp(); });
+    play.t = setTimeout(() => root.classList.remove('moving'), 4000);
   }
   window.replay = play;
 
@@ -157,8 +186,10 @@
   addEventListener('message', e => { if (e.data && e.data.deck === 'play') play(); });
 
   document.addEventListener('DOMContentLoaded', () => {
-    build();
-    const ready = document.fonts ? document.fonts.ready : Promise.resolve();
+    build(); split();
+    // Báo "sẵn sàng" khi phông đã có và ảnh đã giải mã: lúc hiện ra không bị khựng (chờ ảnh tối đa 1,5 giây)
+    const imgs = Promise.all([...document.images].map(i => i.decode ? i.decode().catch(() => {}) : 0));
+    const ready = Promise.all([document.fonts ? document.fonts.ready : 0, Promise.race([imgs, new Promise(r => setTimeout(r, 1500))])]);
     // Trong khung trình chiếu: chờ index.html ra lệnh "play" khi slide hiện ra.
     ready.then(() => { if (!inFrame) setTimeout(play, 80); else parent.postMessage({ deck: 'ready', file: here }, '*'); });
   });
