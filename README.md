@@ -42,6 +42,14 @@ npm install -g @openai/codex                 # ChatGPT
 
 Nội dung slide và file đính kèm mà AI đọc sẽ được gửi tới Anthropic hoặc OpenAI. Không dùng AI thì vẫn mở, sửa và trình chiếu slide bình thường.
 
+### Kỹ năng
+
+Trợ lý có sẵn hơn 20 kỹ năng chuyên sâu và tự chọn cái hợp việc: dựng mạch bài, viết chữ, tìm số liệu có nguồn, nghiên cứu thị trường, vẽ biểu đồ và sơ đồ, làm đẹp bố cục, báo cáo, gọi vốn, đào tạo, rà soát…
+
+- **Chỉ định kỹ năng:** gõ `/` trong ô chat.
+- **Dùng kỹ năng của bạn:** bấm **Kỹ năng** → **Tự viết** hoặc **Nhập file** (`.md`, hoặc `.zip` kiểu skill của Claude).
+- Skill Claude, Codex đã cài trên máy cũng hiện ở đó, bật cái nào thì dùng cái đó.
+
 ## Sửa slide
 
 | Muốn | Làm |
@@ -86,11 +94,11 @@ npm test
 
 **Phát hành bản mới:** tăng `version` trong `package.json`, rồi đẩy tag (ví dụ `git tag v1.2.0 && git push origin v1.2.0`). GitHub tự đóng gói cho macOS và Windows, chạy thử, rồi đăng lên trang tải.
 
-**Cấu trúc:** `src/main.js` (cửa sổ, màn hình), `src/ui/` (giao diện), `src/lib/` (đọc và sửa slide), `src/ai/` (trợ lý AI, bộ phong cách trong `src/ai/skills/`), `web/` (bản trình duyệt).
+**Cấu trúc:** `src/main.js` (cửa sổ, màn hình), `src/ui/` (giao diện), `src/lib/` (đọc và sửa slide), `src/ai/` (trợ lý AI; phong cách ở `src/ai/skills/`, kỹ năng ở `src/ai/library/`), `web/` (bản trình duyệt).
 
 ### Chuẩn bộ slide
 
-Một thư mục (hoặc `.zip`) có `deck.json`, mỗi slide là một file HTML 1920×1080. Xem ví dụ trong `goi-mau/`.
+Một thư mục (hoặc `.zip`) có `deck.json`, mỗi slide là một file HTML 1920×1080. Xem ví dụ trong `examples/starter/`.
 
 ```json
 {

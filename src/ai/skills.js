@@ -6,7 +6,7 @@ const path = require('path');
 const DIR = path.join(__dirname, 'skills');
 const BASE = path.join(__dirname, 'chuan', 'template', 'assets', 'deck.css');
 const DEFAULT = 'hien-dai';
-const read = (...p) => fs.readFileSync(path.join(DIR, ...p), 'utf8');
+const read = (...p) => fs.readFileSync(path.join(DIR, ...p), 'utf8').replace(/\r\n/g, '\n');
 
 function get(id) {
   if (!/^[a-z][a-z0-9-]*$/.test(String(id)) || !fs.existsSync(path.join(DIR, id, 'SKILL.md'))) throw new Error(`Không có phong cách "${id}". Các phong cách: ${list().map(s => s.id).join(', ')}`);

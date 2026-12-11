@@ -18,6 +18,7 @@
       <textarea id="aiText" rows="1" placeholder="Nhờ AI sửa trang này…"></textarea>
       <div class="aiBar">
         <button type="button" class="ib" id="aiClip" title="Đính kèm ảnh, PDF, Word, PowerPoint, Excel">${IC.clip}</button>
+        <button type="button" class="skBtn" id="aiSkill" title="Kỹ năng cho trợ lý (gõ / để chọn nhanh)">Kỹ năng</button>
         <span class="dot" id="aiDot"></span><select id="aiAcc" title="Tài khoản AI (đổi giữa chừng vẫn giữ ngữ cảnh)"></select>
         <button type="button" class="ib" id="aiGear" title="Tài khoản AI">${IC.gear}</button>
         <button type="button" class="ib" id="aiFresh" title="Trò chuyện mới">${IC.fresh}</button>
@@ -35,6 +36,7 @@
   const attempt = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
 
   const box = $('aiBox'), set = $('aiSet');
+  const sk = Skills.attach({ ta, button: $('aiSkill'), toast });
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; };
 
   // ───── cột phải: 2 tab. Ô chat nằm trong tab Trợ lý AI, hoặc dưới slide khi ở tab Thuộc tính ─────
@@ -111,14 +113,14 @@
     e.preventDefault();
     if (running) return call('stop');
     if (uploading) return toast('Đang tải file lên, chờ một chút');
-    const text = ta.value.trim(); if (!text && !files.length) return;
+    const text = ta.value.trim() || sk.text(); if (!text && !files.length) return;
     await ask(text);
     ta.value = ''; grow();
   });
   async function ask(text, selection) {
     const E = window.__editor; if (E) await E.settle();
-    await call('send', { text, accountId: $('aiAcc').value || localStorage.getItem('hp-ai-account'), files, pages: pages(), slide: E && auto ? E.idx : undefined, selection: !auto ? '' : selection ?? (E ? E.selHtml : '') });
-    files = []; pins = []; auto = true; drawFiles(); showChat();
+    await call('send', { text, skills: sk.ids(), accountId: $('aiAcc').value || localStorage.getItem('hp-ai-account'), files, pages: pages(), slide: E && auto ? E.idx : undefined, selection: !auto ? '' : selection ?? (E ? E.selHtml : '') });
+    files = []; pins = []; auto = true; sk.clear(); drawFiles(); showChat();
   }
   $('aiQuick').onclick = attempt(async e => { const b = e.target.closest('[data-q]'); if (b && !running) { auto = true; pins = []; await ask(b.dataset.q, ''); } });
   // cho biết trợ lý đang nhắm vào đâu: slide nào, khối nào đang chọn, hoặc đang làm bước nào

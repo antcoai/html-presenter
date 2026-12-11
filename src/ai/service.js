@@ -10,6 +10,7 @@ const { startMcp } = require('./mcp');
 const { makeTools, Turn } = require('./tools');
 const { hash } = require('../lib/htmledit');
 const skills = require('./skills');
+const { Library } = require('./library');
 const { SYSTEM, newDeckDir } = require('./prompt');
 
 const rid = () => crypto.randomBytes(6).toString('hex');
@@ -23,11 +24,12 @@ class AiService {
     this.host = host;
     this.accounts = new Accounts(host.dataDir);
     this.attach = new Attachments(host.dataDir);
+    this.library = new Library(host.dataDir);
     this.turns = new Map();  // id tin nhắn AI → Turn (hoàn tác cả lượt; mất khi tắt app)
     this.chat = null;
     this.run = null;         // {turn, abort, msg}
     this.tools = makeTools({
-      deck: host.deck, editor: host.editor, attach: this.attach,
+      deck: host.deck, editor: host.editor, attach: this.attach, library: this.library,
       turn: () => (this.run ? this.run.turn : null),
       files: () => this.filesOf((this.run && this.run.chat) || this.load()),
       changed: abs => host.changed(abs), shoot: host.shoot, measure: host.measure,
@@ -74,6 +76,12 @@ class AiService {
       case 'undo': return this.undo(args[0]);
       case 'clear': { if (this.run) throw new Error('Trợ lý đang làm, bấm dừng trước.'); const c = this.load(); c.messages = []; c.sessions = {}; this.store(c); this.emit({ type: 'reset' }); return {}; }
       case 'styles': return { list: skills.list().map(({ id, label, desc, use }) => ({ id, label, desc, use })) };
+      case 'skills': return { list: this.library.list() };
+      case 'skillToggle': this.library.toggle(args[0], !!args[1]); return { list: this.library.list() };
+      case 'skillRead': return { skill: this.library.read(args[0]) };
+      case 'skillSave': { const id = this.library.save(args[0] || {}); return { id, list: this.library.list() }; }
+      case 'skillRemove': this.library.remove(args[0]); return { list: this.library.list() };
+      case 'skillImport': { const names = await this.library.import(args[0], Buffer.from(String(args[1] || ''), 'base64')); return { names, list: this.library.list() }; }
       case 'newDeck': return this.newDeckFrom(args[0] || {});
       case 'addAccount': return { id: A.add(args[0], args[1]) };
       case 'updateAccount': A.update(args[0], args[1]); return {};
@@ -88,7 +96,7 @@ class AiService {
   }
 
   // ───── một lượt ─────
-  async send({ text, accountId, files, slide, selection, pages }, fresh) {
+  async send({ text, accountId, files, slide, selection, pages, skills: picked }, fresh) {
     text = String(text || '').trim();
     if (!text && !(files && files.length)) throw new Error('Nhập yêu cầu đã');
     if (this.run) throw new Error('Trợ lý đang làm việc, chờ xong hoặc bấm dừng.');
@@ -97,6 +105,7 @@ class AiService {
     const account = this.accounts.get(accountId) || this.accounts.list()[0];
     const chat = this.load();
     const att = (files || []).map(f => { const a = this.attach.get(f.id); return { id: a.id, name: a.name, kind: a.kind }; });
+    const used = [...new Set(Array.isArray(picked) ? picked : [])].slice(0, 6).map(id => this.library.active(id));
     // trang người dùng đính kèm: gửi kèm luôn mã HTML để trợ lý sửa ngay, khỏi đọc lại
     const turn = new Turn(deck.root);
     const pg = [...new Set((Array.isArray(pages) ? pages : []).filter(i => Number.isInteger(i) && deck.slides[i]))].slice(0, 12);
@@ -108,7 +117,7 @@ class AiService {
       room -= html.length; turn.seen.set(s.file, hash(html));
       return `${head}\n<trang-${i + 1}>\n${html}\n</trang-${i + 1}>`;
     });
-    const user = { id: rid(), role: 'user', text, files: [...pg.map(i => ({ name: `Slide ${i + 1} · ${deck.slides[i].title}`, kind: 'page' })), ...att], at: Date.now() };
+    const user = { id: rid(), role: 'user', text, files: [...used.map(s => ({ name: 'Kỹ năng: ' + s.name, kind: 'page' })), ...pg.map(i => ({ name: `Slide ${i + 1} · ${deck.slides[i].title}`, kind: 'page' })), ...att], at: Date.now() };
     const msg = { id: rid(), role: 'ai', parts: [], account: account.label, state: 'run', at: Date.now() };
     const prior = chat.messages.length;
     chat.messages.push(user, msg);
@@ -117,7 +126,7 @@ class AiService {
     this.store(chat);
     this.emit({ type: 'msg', key: chat.key, msg: user }); this.push(msg, true); this.emit({ type: 'running', on: true });
     const where = Number.isInteger(slide) ? `(Đang xem slide ${slide + 1}${selection ? `; khối đang chọn: ${String(selection).slice(0, 1500)}` : ''})` : '';
-    const ask = [fresh ? '(Bộ slide này vừa tạo từ khuôn: 5 slide hiện có chỉ là mẫu, thay hết bằng nội dung thật và đặt lại tên bài. ' + (fresh.style ? `Người dùng đã chọn phong cách “${skills.get(fresh.style).label}”: giữ đúng phong cách này.` : 'Người dùng để phong cách Tự động: chọn phong cách hợp nội dung nhất bằng set_style trước khi viết.') + ')' : where, att.length ? 'File đính kèm: ' + att.map(a => `${a.name} (mã ${a.id}, ${a.kind === 'image' ? 'ảnh' : 'tài liệu'})`).join(', ') : '', pg.length ? `Trang người dùng đính kèm (yêu cầu nói về ${pg.length > 1 ? 'các trang này' : 'trang này'}; mã hiện tại, sửa được ngay):\n\n${pageText.join('\n\n')}\n\nYêu cầu:` : '', text || 'Xem file đính kèm.'].filter(Boolean).join('\n\n');
+    const ask = [fresh ? '(Bộ slide này vừa tạo từ khuôn: 5 slide hiện có chỉ là mẫu, thay hết bằng nội dung thật và đặt lại tên bài. ' + (fresh.style ? `Người dùng đã chọn phong cách “${skills.get(fresh.style).label}”: giữ đúng phong cách này.` : 'Người dùng để phong cách Tự động: chọn phong cách hợp nội dung nhất bằng set_style trước khi viết.') + ')' : where, used.length ? `Người dùng chọn kỹ năng: ${used.map(s => `${s.name} (mã ${s.id})`).join(', ')}. Gọi use_skill đọc từng kỹ năng này trước rồi làm theo.` : '', att.length ? 'File đính kèm: ' + att.map(a => `${a.name} (mã ${a.id}, ${a.kind === 'image' ? 'ảnh' : 'tài liệu'})`).join(', ') : '', pg.length ? `Trang người dùng đính kèm (yêu cầu nói về ${pg.length > 1 ? 'các trang này' : 'trang này'}; mã hiện tại, sửa được ngay):\n\n${pageText.join('\n\n')}\n\nYêu cầu:` : '', text || 'Xem file đính kèm.'].filter(Boolean).join('\n\n');
     this.turn(account, chat, prior, ask).catch(e => { msg.error = e.message; }).finally(() => this.finish());
     return {};
   }
@@ -140,13 +149,13 @@ class AiService {
     /** → lỗi (chuỗi) hoặc null; `moved` = đã làm được gì đó nên không thử lại bằng cách khác. */
     let moved = false;
     const attempt = (acc, sessionId, message) => runAgent({
-      account: acc, env: this.accounts.env(acc), cwd, message, system: SYSTEM, sessionId, mcpUrl: srv.url, token: srv.token, signal: abort.signal,
+      account: acc, env: this.accounts.env(acc), cwd, message, system: SYSTEM + this.library.prompt(), sessionId, mcpUrl: srv.url, token: srv.token, signal: abort.signal,
       onEvent: ev => {
         const parts = msg.parts, last = parts[parts.length - 1];
         if (ev.type === 'session') { chat.sessions[acc.id] = { id: ev.id, seen: chat.messages.length }; return; }
         if (ev.type === 'text-end') { if (last && last.t === 'text') last.end = true; return; }
         if (ev.type === 'text') { if (last && last.t === 'text' && !last.end) last.text += ev.text; else parts.push({ t: 'text', text: ev.text }); }
-        if (ev.type === 'tool-start') { moved = true; parts.push({ t: 'tool', id: ev.id, name: ev.name, label: label(ev.name, ev.input) }); }
+        if (ev.type === 'tool-start') { moved = true; parts.push({ t: 'tool', id: ev.id, name: ev.name, label: ev.name === 'use_skill' ? 'Dùng kỹ năng: ' + this.skillName(ev.input) : label(ev.name, ev.input) }); }
         if (ev.type === 'tool-end') { const p = parts.find(x => x.id === ev.id); if (p) { p.ok = ev.ok; if (!ev.ok) p.note = ev.note; } }
         this.push(msg);
       },
@@ -176,6 +185,8 @@ class AiService {
     if (err) msg.error = err;
   }
 
+  skillName(i) { try { return this.library.find(i.id).name; } catch { return ''; } }
+
   undo(id) {
     if (this.run) throw new Error('Trợ lý đang làm, bấm dừng trước.');
     const chat = this.load(), msg = chat.messages.find(m => m.id === id), t = this.turns.get(id);
@@ -203,13 +214,14 @@ class AiService {
     this.emit({ type: 'reset' });
     return dir;
   }
-  async newDeckFrom({ text, accountId, files, style }) {
+  async newDeckFrom({ text, accountId, files, style, skills: picked }) {
     if (style) skills.get(style);
+    for (const id of picked || []) this.library.active(id);
     if (this.run) throw new Error('Trợ lý đang làm việc ở bộ slide khác, chờ xong đã.');
     if (!String(text || '').trim() && !(files || []).length) throw new Error('Mô tả bài trình bày bạn muốn làm');
     const d = new Date(), p = n => String(n).padStart(2, '0');
     await this.createDeck(`Bo slide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`, style || undefined);
-    await this.send({ text: `${String(text || '').trim() || 'Làm bài trình bày từ file đính kèm.'}`, accountId, files }, style ? { style } : {});
+    await this.send({ text: `${String(text || '').trim() || 'Làm bài trình bày từ file đính kèm.'}`, accountId, files, skills: picked }, style ? { style } : {});
     return {};
   }
   dispose() { if (this.run) this.run.abort.abort(); this.accounts.killAll(); if (this._mcp) this._mcp.close(); }
@@ -237,6 +249,8 @@ function label(name, i = {}) {
     case 'check_deck': return 'Kiểm lỗi cả bộ';
     case 'read_attachment': return 'Đọc tài liệu đính kèm';
     case 'view_attachment': return 'Xem ảnh đính kèm';
+    case 'use_skill': return 'Đọc kỹ năng';
+    case 'read_skill_file': return 'Đọc tài liệu của kỹ năng';
     case 'use_image': return 'Đưa ảnh vào bộ slide';
     case 'WebSearch': return `Tìm trên web${i.query ? `: ${String(i.query).slice(0, 60)}` : ''}`;
     case 'WebFetch': return 'Đọc trang web';

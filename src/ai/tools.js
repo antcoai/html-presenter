@@ -55,6 +55,8 @@ const TOOLS = [
   { name: 'check_deck', description: 'Kiểm lỗi cả bộ: thiếu file, chữ mẫu chưa thay, thiếu ghi chú, và ĐO thẩm mỹ trên slide thật (chữ tràn, chồng, quá nhỏ, khó đọc, quá nhiều chữ).', inputSchema: obj({}) },
   { name: 'read_attachment', description: 'Đọc chữ trong tài liệu người dùng đính kèm. Dài thì đọc tiếp bằng from.', inputSchema: obj({ id: S('mã file đính kèm'), from: N('vị trí bắt đầu, mặc định 0') }, ['id']) },
   { name: 'view_attachment', description: 'Xem ảnh người dùng đính kèm.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
+  { name: 'use_skill', description: 'Đọc hướng dẫn của một kỹ năng chuyên sâu trong danh mục.', inputSchema: obj({ id: S('mã kỹ năng') }, ['id']) },
+  { name: 'read_skill_file', description: 'Đọc tài liệu kèm theo của một kỹ năng.', inputSchema: obj({ id: S('mã kỹ năng'), file: S('tên tài liệu') }, ['id', 'file']) },
   { name: 'use_image', description: 'Đưa ảnh đính kèm vào bộ slide, trả về đường dẫn để đặt vào <img src>.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
 ];
 
@@ -225,6 +227,8 @@ function makeTools(ctx) {
       const a = ctx.attach.get(id); if (a.kind !== 'image') throw new Error('Đây là tài liệu, dùng read_attachment.');
       return [{ type: 'image', data: fs.readFileSync(a.path).toString('base64'), mimeType: a.mime }];
     },
+    use_skill: ({ id }) => text(ctx.library.guide(id)),
+    read_skill_file: ({ id, file }) => text(ctx.library.file(id, file)),
     use_image({ id }) {
       const a = ctx.attach.get(id), d = deckNow(); if (a.kind !== 'image') throw new Error('File này không phải ảnh.');
       const src = tx(() => ctx.editor.upload(d.slides[0].file, a.name, fs.readFileSync(a.path)));

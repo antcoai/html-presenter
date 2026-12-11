@@ -29,12 +29,13 @@ const grow = () => { const t = $('aiText'); t.style.height = 'auto'; t.style.hei
   };
   $('aiNew').onsubmit = async e => {
     e.preventDefault(); err(''); $('aiGo').disabled = true; $('aiGo').classList.add('busy');
-    const r = await hp.ai('newDeck', { text: $('aiText').value, accountId: $('aiAcc').value, files, style });
+    const r = await hp.ai('newDeck', { text: $('aiText').value, accountId: $('aiAcc').value, files, style, skills: sk.ids() });
     $('aiGo').classList.remove('busy'); grow();
     if (!r.ok) return err(r.error);
-    $('aiText').value = ''; grow(); files = []; draw();
+    $('aiText').value = ''; grow(); files = []; draw(); sk.clear();
     hp.cmd('edit', 0);
   };
+  const sk = Skills.attach({ ta: $('aiText'), button: $('aiSkill'), toast: (m, e) => err(e ? m : '') });
   // chọn phong cách: '' = tự động
   const pop = on => { $('aiStyles').hidden = !on; $('aiStyleBtn').setAttribute('aria-expanded', String(on)); };
   $('aiStyleBtn').textContent = 'Phong cách: Tự động';
