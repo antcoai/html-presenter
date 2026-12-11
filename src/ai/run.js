@@ -3,7 +3,7 @@
 'use strict';
 const { spawn } = require('child_process');
 const { createInterface } = require('readline');
-const { findBin, PROVIDERS } = require('./accounts');
+const { findBin, launch, PROVIDERS } = require('./accounts');
 
 const CODEX_OFF = ['shell_tool', 'unified_exec', 'unified_exec_tty', 'apps', 'plugins', 'remote_plugin', 'computer_use', 'browser_use',
   'browser_use_external', 'browser_use_full_cdp_access', 'in_app_browser', 'in_app_local_automation', 'image_generation', 'multi_agent',
@@ -77,7 +77,9 @@ function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token
   const o = { account, mcpUrl, system, sessionId };
   const args = account.provider === 'claude' ? claudeArgs(o) : codexArgs(o);
   return new Promise(resolve => {
-    const child = spawn(bin, args, { cwd, env: { ...env, HP_MCP_TOKEN: token, MCP_TOOL_TIMEOUT: '180000' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    let cmd, argv, envv;
+    try { [cmd, argv, envv] = launch(bin, args, { ...env, HP_MCP_TOKEN: token, MCP_TOOL_TIMEOUT: '180000' }); } catch (e) { return resolve(e.message); }
+    const child = spawn(cmd, argv, { cwd, env: envv, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const kill = () => { child.kill('SIGTERM'); const t = setTimeout(() => child.kill('SIGKILL'), 4000); t.unref && t.unref(); };
     if (signal.aborted) kill(); else signal.addEventListener('abort', kill, { once: true });
     child.stdin.on('error', () => {});
