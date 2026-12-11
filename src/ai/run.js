@@ -1,9 +1,12 @@
-// Chạy một lượt của Claude CLI / Codex CLI (giống cách OpenCut làm): AI chỉ có bộ công cụ MCP của app,
-// không có shell, không đọc/ghi file máy. Sự kiện phát ra: session | text | tool-start | tool-end | error.
+// Chạy một lượt của trợ lý AI: tự định tuyến giữa Native REST API (Gemini, OpenAI-compatible/Ollama, Anthropic)
+// và CLI + MCP (Claude CLI, Codex CLI, Gemini CLI). Sự kiện phát ra: session | text | text-end | tool-start | tool-end | error.
 'use strict';
+const fs = require('fs');
+const path = require('path');
 const { spawn } = require('child_process');
 const { createInterface } = require('readline');
 const { findBin, launch, PROVIDERS } = require('./accounts');
+const { runApiAgent } = require('./api-runner');
 
 const CODEX_OFF = ['shell_tool', 'unified_exec', 'unified_exec_tty', 'apps', 'plugins', 'remote_plugin', 'computer_use', 'browser_use',
   'browser_use_external', 'browser_use_full_cdp_access', 'in_app_browser', 'in_app_local_automation', 'image_generation', 'multi_agent',
@@ -27,6 +30,12 @@ function codexArgs({ account, mcpUrl, system, sessionId }) {
     '-c', 'mcp_servers.slide.default_tools_approval_mode="approve"', '-c', 'mcp_servers.slide.tool_timeout_sec=180'];
   if (account.model) c.push('-m', account.model);
   return sessionId ? ['exec', 'resume', ...c, sessionId, '-'] : ['exec', ...c, '-'];
+}
+function geminiArgs({ account, sessionId }) {
+  const a = ['--output-format', 'stream-json', '--approval-mode', 'yolo', '--allowed-mcp-server-names', 'slide'];
+  if (account.model) a.push('--model', account.model);
+  if (sessionId) a.push('--resume', sessionId);
+  return a;
 }
 
 const textOf = content => (Array.isArray(content) ? content : [content]).map(p => (typeof p === 'string' ? p : p && p.type === 'text' ? p.text : p && p.type === 'image' ? '[ảnh]' : '')).join('\n').slice(0, 400);
@@ -69,13 +78,67 @@ function fromCodex() {
     return out;
   };
 }
+function fromGemini() {
+  let textOpen = false;
+  return m => {
+    const out = [];
+    if (m.type === 'init' && m.session_id) out.push({ type: 'session', id: m.session_id });
+    else if (m.type === 'message' && m.role === 'assistant') {
+      const t = typeof m.content === 'string' ? m.content : textOf(m.content);
+      if (t) { out.push({ type: 'text', text: t }); textOpen = true; }
+      if (!m.delta && textOpen) { out.push({ type: 'text-end' }); textOpen = false; }
+    } else if (m.type === 'tool_use') {
+      if (textOpen) { out.push({ type: 'text-end' }); textOpen = false; }
+      const name = String(m.tool_name || '').replace(/^slide__/, '').replace(/^mcp__slide__/, '');
+      out.push({ type: 'tool-start', id: m.tool_id, name, input: m.parameters || {} });
+    } else if (m.type === 'tool_result') {
+      const ok = m.status ? m.status === 'success' : !m.is_error;
+      out.push({ type: 'tool-end', id: m.tool_id, ok, note: SHORT_NOTE(m.output || (m.error && m.error.message) || '') });
+    } else if (m.type === 'error') {
+      if (textOpen) { out.push({ type: 'text-end' }); textOpen = false; }
+      out.push({ type: 'error', message: m.message || 'Gemini CLI gặp lỗi' });
+    } else if (m.type === 'result') {
+      if (textOpen) { out.push({ type: 'text-end' }); textOpen = false; }
+      out.push({ type: 'end' });
+      if (m.status === 'error') out.push({ type: 'error', message: (m.error && m.error.message) || 'Gemini CLI gặp lỗi' });
+    }
+    return out;
+  };
+}
+const SHORT_NOTE = v => String(v || '').slice(0, 400);
+
+function usesNativeApi(account) {
+  const P = PROVIDERS[account.provider];
+  if (!P) return false;
+  if (P.mode === 'api') return true;
+  return (account.provider === 'claude' || account.provider === 'codex') && !!account.apiKey && !findBin(P.bin);
+}
 
 /** → Promise<null | chuỗi lỗi> */
-function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token, signal, onEvent }) {
+function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token, tools, signal, onEvent }) {
+  if (usesNativeApi(account)) {
+    return runApiAgent({ account, message, system, tools, signal, onEvent });
+  }
+
   const P = PROVIDERS[account.provider], bin = findBin(P.bin);
-  if (!bin) return Promise.resolve(`Máy này chưa cài ${P.label} CLI. Mở ⚙ để xem cách cài.`);
+  if (!bin) return Promise.resolve(`Máy này chưa cài ${P.label}. Mở ⚙ Tài khoản AI để dùng API Key hoặc xem cách cài.`);
+
   const o = { account, mcpUrl, system, sessionId };
-  const args = account.provider === 'claude' ? claudeArgs(o) : codexArgs(o);
+  let args;
+  let stdinText = message;
+  if (account.provider === 'claude') args = claudeArgs(o);
+  else if (account.provider === 'codex') args = codexArgs(o);
+  else {
+    // Gemini CLI đọc cấu hình MCP từ .gemini/settings.json trong cwd sandbox (không đụng tới ~/.gemini của người dùng).
+    const gDir = path.join(cwd, '.gemini');
+    fs.mkdirSync(gDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(gDir, 'settings.json'), JSON.stringify({
+      mcpServers: { slide: { httpUrl: mcpUrl, headers: { Authorization: 'Bearer ' + token } } },
+    }, null, 2), { mode: 0o600 });
+    args = geminiArgs(o);
+    stdinText = sessionId ? message : `<system_instructions>\n${system}\n</system_instructions>\n\n${message}`;
+  }
+
   return new Promise(resolve => {
     let cmd, argv, envv;
     try { [cmd, argv, envv] = launch(bin, args, { ...env, HP_MCP_TOKEN: token, MCP_TOOL_TIMEOUT: '180000' }); } catch (e) { return resolve(e.message); }
@@ -83,10 +146,10 @@ function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token
     const kill = () => { child.kill('SIGTERM'); const t = setTimeout(() => child.kill('SIGKILL'), 4000); t.unref && t.unref(); };
     if (signal.aborted) kill(); else signal.addEventListener('abort', kill, { once: true });
     child.stdin.on('error', () => {});
-    child.stdin.end(message);
+    child.stdin.end(stdinText);
     let err = '', plain = '', failure = null, ended = false;
     child.stderr.on('data', d => { err = (err + d).slice(-4000); });
-    const tr = account.provider === 'claude' ? fromClaude(new Map()) : fromCodex();
+    const tr = account.provider === 'claude' ? fromClaude(new Map()) : account.provider === 'codex' ? fromCodex() : fromGemini();
     const rl = createInterface({ input: child.stdout });
     rl.on('line', line => {
       let m; try { m = JSON.parse(line); } catch { if (line.trim()) plain = line.trim(); return; }
@@ -102,6 +165,6 @@ function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token
 }
 
 const isLost = m => /no rollout found|resume failed|no conversation found|session .* not found/i.test(m);
-const isUnavailable = m => /hit your .*limit|usage limit|out of (usage )?credits|rate limit|quota|\b429\b|not logged in|chưa cài|please run .*login|authenticat|unauthorized|\b401\b|invalid api key|session limit|weekly limit/i.test(m);
+const isUnavailable = m => /hit your .*limit|usage limit|out of (usage )?credits|rate limit|quota|insufficient_quota|resource_exhausted|\b429\b|\b401\b|\b403\b|not logged in|chưa cài|chưa nhập .*api key|api key không hợp lệ|không kết nối được|please run .*login|authenticat|unauthorized|invalid api key|session limit|weekly limit/i.test(m);
 
-module.exports = { runAgent, isLost, isUnavailable, fromClaude, fromCodex };
+module.exports = { runAgent, usesNativeApi, isLost, isUnavailable, fromClaude, fromCodex, fromGemini };

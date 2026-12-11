@@ -266,3 +266,68 @@ details.more[open]>summary::after{transform:rotate(225deg)}
 .skDlg form label{display:block;font-size:12.5px;font-weight:500;color:var(--mut)}.skDlg form label>*{margin-top:6px}
 .skDlg textarea{resize:vertical;line-height:1.5}
 .skEnd{display:flex;justify-content:flex-end;gap:8px}.skEnd span{margin-right:auto}
+
+/* ── nút cài đặt AI trên Trang chủ & hộp thoại Thiết lập Đa AI ── */
+.aiGearBtn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:transparent;color:var(--mut)}
+.aiGearBtn:hover{background:var(--field);color:var(--txt)}
+.aiGearBtn svg{width:17px;height:17px}
+.aiGearBtn .dot{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;background:#c6c9cf;box-shadow:0 0 0 2px #fff}
+.aiGearBtn .dot.on{background:#1b8a3e}
+.aiSetupBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px 14px;border-radius:14px;background:#fdf6f2;border:1px solid #f4d6ca;font-size:13px;color:var(--txt)}
+.aiSetupBar span{line-height:1.45}
+.aiSetupBar .btn{flex:none;white-space:nowrap}
+
+.aiDlg{width:min(700px,calc(100vw - 32px));max-height:min(780px,calc(100vh - 40px));padding:0;border:0;border-radius:18px;background:#fff;color:var(--txt);box-shadow:0 30px 80px -20px rgba(16,20,30,.5);overflow:hidden}
+.aiDlg[open]{display:flex;flex-direction:column}
+.aiDlg::backdrop{background:rgba(16,20,30,.4)}
+.aisHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px}
+.aisHead h3{margin:0;font-size:18px;font-weight:600}
+.aisHead p{margin:3px 0 0;color:var(--mut);font-size:13px}
+.aisTabs{display:flex;gap:4px;margin:0 20px 12px;padding:4px;border-radius:11px;background:var(--field)}
+.aisTabs button{flex:1;height:34px;border:0;border-radius:8px;background:none;color:var(--mut);font-size:13px;font-weight:500}
+.aisTabs button.on{background:#fff;color:var(--txt);font-weight:600;box-shadow:0 1px 2px rgba(16,20,30,.12)}
+.aisMsg{margin:0 20px 10px;padding:9px 12px;border-radius:9px;font-size:13px}
+.aisMsg.ok{background:#e7f4ea;color:#1b6b33}
+.aisMsg.err{background:#fde7e9;color:#a4262c}
+.aisBody{flex:1;min-height:0;overflow-y:auto;padding:0 20px 20px;display:flex;flex-direction:column;gap:12px}
+.aiCard{padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:#fff;display:flex;flex-direction:column;gap:10px}
+.aiCard.heroCard{border-color:#e9c3b6;background:linear-gradient(180deg,#fff9f6 0%,#fff 100%)}
+.aiCard.ready{border-color:#bde0c6}
+.aiCard.compact{padding:12px 14px}
+.aiCardHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.aiCardHead b{font-size:14.5px;font-weight:600}
+.aiCardHead p{margin:3px 0 0;color:var(--mut);font-size:12.5px;line-height:1.45}
+.aiCardHead .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c6c9cf;margin-right:7px;vertical-align:middle}
+.aiCardHead .dot.on{background:#1b8a3e}
+.aisBadge{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:99px;background:var(--acc3);color:var(--acc);font-size:11px;font-weight:600;vertical-align:middle}
+.aisState{flex:none;font-size:12px;font-weight:500;color:var(--mut);padding:3px 9px;border-radius:99px;background:var(--field)}
+.aisState.on{background:#e7f4ea;color:#1b6b33;font-weight:600}
+.aisSteps{font-size:12.5px;color:var(--mut);background:var(--bg);padding:8px 10px;border-radius:8px}
+.aisSteps a,.aisLogin a{color:var(--acc);font-weight:600;text-decoration:none}
+.aisSteps a:hover,.aisLogin a:hover{text-decoration:underline}
+.aiKeyRow,.aiModelRow{display:flex;align-items:center;gap:6px}
+.aiKeyRow input,.aiModelRow input,.aisGrid input{flex:1;min-width:0;height:36px;padding:0 11px;border:0;border-radius:9px;background:var(--field);font:inherit;font-size:13px;color:var(--txt);outline:0}
+.aiKeyRow input:focus-visible,.aiModelRow input:focus-visible,.aisGrid input:focus-visible{background:#fff;box-shadow:0 0 0 2px var(--sel)}
+.aiDlg .btn{flex:none;height:34px;padding:0 12px;border:0;border-radius:9px;background:var(--field);font-size:12.5px;font-weight:500;color:var(--txt)}
+.aiDlg .btn:hover:not([disabled]){background:var(--field2)}
+.aiDlg .btn.acc{background:var(--acc);color:#fff;font-weight:600}.aiDlg .btn.acc:hover:not([disabled]){background:#ab3415}
+.aiDlg .btn.danger:hover{background:#fdecec;color:#b3261e}
+.aisChips{display:flex;flex-wrap:wrap;gap:6px}
+.aisChips .chip{border:0;background:var(--field);border-radius:99px;padding:4px 10px;font-size:12px;color:var(--mut);cursor:pointer}
+.aisChips .chip:hover{background:var(--field2);color:var(--txt)}
+.aiPresets{display:flex;flex-wrap:wrap;gap:6px}
+.aisGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.aisGrid label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--mut)}
+.aisEnd{display:flex;justify-content:flex-end}
+.aisListTitle{font-size:12px;font-weight:600;color:var(--mut);margin-top:4px}
+.aisBtns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.aisTip{margin:0;font-size:12.5px;color:var(--mut);line-height:1.45}
+.aisCmd{padding:9px 11px;border-radius:9px;background:var(--field);font-size:12.5px}
+.aisCmd>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}
+.aisCmd code{font:12px ui-monospace,Menlo,monospace;color:var(--txt);word-break:break-all}
+.aisLogin{padding:10px 12px;border-radius:10px;background:#f4f7fc;border:1px solid #d5e2f7;font-size:13px;line-height:1.6}
+.aisLogin .code{font:700 16px ui-monospace,Menlo,monospace;letter-spacing:.06em;padding:2px 8px;background:#fff;border-radius:6px;border:1px solid var(--line)}
+.aisMore{font-size:12px;color:var(--mut)}
+.aisMore summary{cursor:pointer;user-select:none}
+.aisAddCli{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:620px){.aisGrid{grid-template-columns:1fr}.aiSetupBar{flex-direction:column;align-items:flex-start}}

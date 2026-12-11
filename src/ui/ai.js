@@ -184,67 +184,24 @@
 
   // ───── tài khoản ─────
   const acc = $('aiAcc');
-  async function loadAccounts() {
-    if (!accounts.length) showAccounts((await call('accounts', true)).list);
-    showAccounts((await call('accounts')).list);
+  async function loadAccounts(preferId) {
+    if (!accounts.length) showAccounts((await call('accounts', true)).list, preferId);
+    showAccounts((await call('accounts')).list, preferId);
   }
-  function showAccounts(list) {
+  function showAccounts(list, preferId) {
     accounts = list;
-    acc.replaceChildren(...accounts.map(a => new Option(a.label + (a.status.loggedIn || a.status.pending ? '' : ' · chưa đăng nhập'), a.id)));
-    const want = localStorage.getItem('hp-ai-account');
+    acc.replaceChildren(...accounts.map(a => new Option(a.label + (a.status.loggedIn || a.status.pending ? '' : ' · chưa kết nối'), a.id)));
+    const want = preferId || localStorage.getItem('hp-ai-account');
     acc.value = (accounts.find(a => a.id === want) || accounts.find(a => a.status.loggedIn) || accounts[0]).id;
     dot();
   }
   function dot() { const a = accounts.find(x => x.id === acc.value); $('aiDot').classList.toggle('on', !!(a && a.status.loggedIn)); }
   acc.onchange = () => { localStorage.setItem('hp-ai-account', acc.value); dot(); };
-  const logins = {};
-  function drawSet() {
-    set.innerHTML = `<h3>Tài khoản AI<button type="button" class="ib" data-x title="Đóng">✕</button></h3>` + accounts.map(a => {
-      const s = a.status, L = logins[a.id];
-      return `<div class="acc" data-a="${esc(a.id)}"><div class="t"><span class="dot ${s.loggedIn ? 'on' : ''}"></span><b>${esc(a.label)}</b>
-        ${s.missing ? '' : s.loggedIn ? (a.hasKey || !a.removable ? '' : '<button class="btn" data-do="logout">Đăng xuất</button>') : L && L.running ? '<button class="btn" data-do="cancel">Huỷ</button>' : '<button class="btn" data-do="login">Đăng nhập</button>'}
-        ${a.removable ? '<button class="btn danger" data-do="remove">Xoá</button>' : ''}</div>
-        <div class="d">${esc(s.detail)}${s.install ? `<br>Mở Terminal và chạy: <code>${esc(s.install)}</code>` : ''}</div>
-        ${L ? `<div class="login">${L.error && !L.running ? esc(L.error) : L.url ? `1. <a href="${esc(L.url)}" target="_blank" rel="noopener">Mở trang đăng nhập</a>${L.code ? `<br>2. Nhập mã: <span class="code">${esc(L.code)}</span>` : ''}${a.provider === 'claude' ? '<br>2. Nếu trang đưa mã xác nhận, dán vào đây:<div class="row"><input data-code placeholder="Mã xác nhận"><button class="btn" data-do="code">Gửi</button></div>' : ''}` : 'Đang lấy link đăng nhập…'}</div>` : ''}
-        <details><summary>Khoá API, mô hình</summary>
-          <div class="row"><input type="password" data-key autocomplete="off" placeholder="${a.hasKey ? 'Đang dùng khoá API' : 'Khoá API (trả tiền theo lượt)'}"><button class="btn" data-do="key">Lưu</button>${a.hasKey ? '<button class="btn" data-do="nokey">Bỏ</button>' : ''}</div>
-          <div class="row"><input data-model placeholder="Mô hình (để trống = mặc định)" value="${esc(a.model)}"><button class="btn" data-do="model">Lưu</button></div></details></div>`;
-    }).join('') + `<div class="btns"><button class="btn" data-add="claude">+ Claude khác</button><button class="btn" data-add="codex">+ ChatGPT khác</button></div>`;
-  }
-  async function watchLogin(id) {
-    for (;;) {
-      await new Promise(r => setTimeout(r, 1200));
-      const L = (await call('loginState', id)).login;
-      if (!L) { delete logins[id]; break; }
-      const typing = set.contains(document.activeElement) && document.activeElement.matches('input');
-      const changed = JSON.stringify(L) !== JSON.stringify(logins[id]);
-      logins[id] = L;
-      if (L.running) { if (changed && !typing) drawSet(); continue; }
-      if (L.ok) { delete logins[id]; toast('Đã đăng nhập'); localStorage.setItem('hp-ai-account', id); }
-      break;
-    }
-    await loadAccounts(); drawSet();
-  }
-  $('aiGear').onclick = attempt(async () => { showChat(); drawSet(); set.hidden = false; await loadAccounts(); drawSet(); });
-  set.onclick = attempt(async e => {
-    if (e.target.closest('[data-x]')) { set.hidden = true; return; }
-    const add = e.target.closest('[data-add]');
-    if (add) { const p = add.dataset.add; const n = accounts.filter(a => a.provider === p).length + 1; await call('addAccount', p, (p === 'claude' ? 'Claude ' : 'ChatGPT ') + n); await loadAccounts(); return drawSet(); }
-    const b = e.target.closest('[data-do]'); if (!b) return;
-    const box = b.closest('.acc'), id = box.dataset.a; b.disabled = true;
-    try {
-      switch (b.dataset.do) {
-        case 'login': logins[id] = (await call('login', id)).login; drawSet(); watchLogin(id).catch(() => {}); return;
-        case 'cancel': await call('loginCancel', id); delete logins[id]; break;
-        case 'code': await call('loginCode', id, box.querySelector('[data-code]').value); toast('Đang kiểm tra mã…'); return;
-        case 'logout': await call('logout', id); break;
-        case 'remove': await call('removeAccount', id); break;
-        case 'key': { const v = box.querySelector('[data-key]').value.trim(); if (!v) return; await call('updateAccount', id, { apiKey: v }); break; }
-        case 'nokey': await call('updateAccount', id, { apiKey: '' }); break;
-        case 'model': await call('updateAccount', id, { model: box.querySelector('[data-model]').value }); toast('Đã lưu'); break;
-      }
-      await loadAccounts(); drawSet();
-    } finally { b.disabled = false; }
+  $('aiGear').onclick = attempt(async () => {
+    await AiSettings.open({
+      onChange: (list, pickedId) => showAccounts(list, pickedId),
+      toast,
+    });
   });
 
   tab(localStorage.getItem('hp-rtab') === 'ai' ? 'ai' : 'props');

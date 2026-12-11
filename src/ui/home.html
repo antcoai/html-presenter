@@ -46,11 +46,16 @@
           <button type="button" class="aiStyle" id="aiStyleBtn" aria-expanded="false" aria-controls="aiStyles"></button>
           <button type="button" class="aiStyle" id="aiSkill" title="Kỹ năng cho trợ lý (gõ / để chọn nhanh)">Kỹ năng</button>
           <select id="aiAcc" title="Tài khoản AI" aria-label="Tài khoản AI"></select>
+          <button type="button" class="aiGearBtn" id="aiGear" title="Cài đặt &amp; Đăng nhập AI" aria-label="Cài đặt &amp; Đăng nhập AI"><span class="dot" id="aiDot"></span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
           <button class="aiGo" id="aiGo" title="Tạo slide (Enter)" aria-label="Tạo slide"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
         <div class="styles" id="aiStyles" role="radiogroup" aria-label="Phong cách" hidden></div>
         <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
       </form>
+      <div class="aiSetupBar" id="aiSetupBar" hidden>
+        <span>Chưa kết nối AI — Chỉ mất 1 phút với <b>Gemini miễn phí</b>, hoặc dùng Claude / ChatGPT / Ollama.</span>
+        <button type="button" class="btn acc" id="aiOpenSetup">⚡ Thiết lập AI ngay</button>
+      </div>
       <p class="aiErr" id="aiErr" hidden></p>
       <div class="ideas" id="ideas">
         <button type="button" data-t="Làm 10 slide báo cáo kết quả công việc quý này cho ban lãnh đạo: kết quả nổi bật, số liệu, khó khăn, kế hoạch quý tới.">Báo cáo kết quả</button>
@@ -96,6 +101,7 @@
 <script src="slideview.js"></script>
 <script src="home.js"></script>
 <script src="kynang.js"></script>
+<script src="ai-settings.js"></script>
 <script src="ai-home.js"></script>
 </body>
 </html>

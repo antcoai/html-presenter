@@ -3,9 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { Accounts } = require('./accounts');
+const { Accounts, PROVIDERS, PRESETS } = require('./accounts');
 const { Attachments } = require('./attach');
-const { runAgent, isLost, isUnavailable } = require('./run');
+const { runAgent, usesNativeApi, isLost, isUnavailable } = require('./run');
 const { startMcp } = require('./mcp');
 const { makeTools, Turn } = require('./tools');
 const { hash } = require('../lib/htmledit');
@@ -83,7 +83,10 @@ class AiService {
       case 'skillRemove': this.library.remove(args[0]); return { list: this.library.list() };
       case 'skillImport': { const names = await this.library.import(args[0], Buffer.from(String(args[1] || ''), 'base64')); return { names, list: this.library.list() }; }
       case 'newDeck': return this.newDeckFrom(args[0] || {});
-      case 'addAccount': return { id: A.add(args[0], args[1]) };
+      case 'providers': return { providers: PROVIDERS, presets: PRESETS };
+      case 'testAccount': return this.accounts.testConnection(args[0]);
+      case 'listModels': return this.accounts.listModels(args[0]);
+      case 'addAccount': return { id: A.add(args[0], args[1], args[2]) };
       case 'updateAccount': A.update(args[0], args[1]); return {};
       case 'removeAccount': A.remove(args[0]); return {};
       case 'logout': await A.logout(args[0]); return {};
@@ -141,25 +144,28 @@ class AiService {
   }
   async turn(account, chat, prior, ask) {
     const { msg, abort } = this.run;
-    const srv = await this.mcp();
     const cwd = path.join(this.host.dataDir, 'sandbox');
     fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
     const transcript = from => chat.messages.slice(from, prior).map(m => (m.role === 'user' ? 'Người dùng: ' + m.text : 'Trợ lý: ' + m.parts.filter(p => p.t === 'text').map(p => p.text).join('\n'))).join('\n\n').slice(-12000);
     const withHistory = from => { const h = transcript(from); return h ? `Đoạn trò chuyện trước (bộ slide có thể đã đổi, gọi get_deck để xem hiện trạng):\n${h}\n\nYêu cầu mới:\n${ask}` : ask; };
     /** → lỗi (chuỗi) hoặc null; `moved` = đã làm được gì đó nên không thử lại bằng cách khác. */
     let moved = false;
-    const attempt = (acc, sessionId, message) => runAgent({
-      account: acc, env: this.accounts.env(acc), cwd, message, system: SYSTEM + this.library.prompt(), sessionId, mcpUrl: srv.url, token: srv.token, signal: abort.signal,
-      onEvent: ev => {
-        const parts = msg.parts, last = parts[parts.length - 1];
-        if (ev.type === 'session') { chat.sessions[acc.id] = { id: ev.id, seen: chat.messages.length }; return; }
-        if (ev.type === 'text-end') { if (last && last.t === 'text') last.end = true; return; }
-        if (ev.type === 'text') { if (last && last.t === 'text' && !last.end) last.text += ev.text; else parts.push({ t: 'text', text: ev.text }); }
-        if (ev.type === 'tool-start') { moved = true; parts.push({ t: 'tool', id: ev.id, name: ev.name, label: ev.name === 'use_skill' ? 'Dùng kỹ năng: ' + this.skillName(ev.input) : label(ev.name, ev.input) }); }
-        if (ev.type === 'tool-end') { const p = parts.find(x => x.id === ev.id); if (p) { p.ok = ev.ok; if (!ev.ok) p.note = ev.note; } }
-        this.push(msg);
-      },
-    });
+    const attempt = async (acc, sessionId, message) => {
+      const srv = usesNativeApi(acc) ? null : await this.mcp();
+      return runAgent({
+        account: acc, env: this.accounts.env(acc), cwd, message, system: SYSTEM + this.library.prompt(), sessionId,
+        mcpUrl: srv && srv.url, token: srv && srv.token, tools: this.tools, signal: abort.signal,
+        onEvent: ev => {
+          const parts = msg.parts, last = parts[parts.length - 1];
+          if (ev.type === 'session') { chat.sessions[acc.id] = { id: ev.id, seen: chat.messages.length }; return; }
+          if (ev.type === 'text-end') { if (last && last.t === 'text') last.end = true; return; }
+          if (ev.type === 'text') { if (last && last.t === 'text' && !last.end) last.text += ev.text; else parts.push({ t: 'text', text: ev.text }); }
+          if (ev.type === 'tool-start') { moved = true; parts.push({ t: 'tool', id: ev.id, name: ev.name, label: ev.name === 'use_skill' ? 'Dùng kỹ năng: ' + this.skillName(ev.input) : label(ev.name, ev.input) }); }
+          if (ev.type === 'tool-end') { const p = parts.find(x => x.id === ev.id); if (p) { p.ok = ev.ok; if (!ev.ok) p.note = ev.note; } }
+          this.push(msg);
+        },
+      });
+    };
     const go = async acc => {
       const s = chat.sessions[acc.id];
       let err = await attempt(acc, s && s.id, s ? withHistory(s.seen) : withHistory(0));
@@ -219,6 +225,14 @@ class AiService {
     for (const id of picked || []) this.library.active(id);
     if (this.run) throw new Error('Trợ lý đang làm việc ở bộ slide khác, chờ xong đã.');
     if (!String(text || '').trim() && !(files || []).length) throw new Error('Mô tả bài trình bày bạn muốn làm');
+    const chosen = this.accounts.get(accountId) || this.accounts.list()[0];
+    if (!(await this.accounts.status(chosen)).loggedIn) {
+      let anyReady = false;
+      for (const acc of this.accounts.list()) {
+        if ((await this.accounts.status(acc)).loggedIn) { anyReady = true; break; }
+      }
+      if (!anyReady) throw Object.assign(new Error('Chưa kết nối tài khoản AI nào. Hãy dán Gemini API Key (miễn phí) hoặc chọn Claude/ChatGPT/Ollama.'), { code: 'NO_AI_ACCOUNT' });
+    }
     const d = new Date(), p = n => String(n).padStart(2, '0');
     await this.createDeck(`Bo slide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`, style || undefined);
     await this.send({ text: `${String(text || '').trim() || 'Làm bài trình bày từ file đính kèm.'}`, accountId, files, skills: picked }, style ? { style } : {});

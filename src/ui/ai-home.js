@@ -1,7 +1,7 @@
 // Màn chính: gõ mô tả → tạo bộ slide mới và mở trình sửa với trợ lý đang làm.
 (async () => {
   const $ = id => document.getElementById(id);
-  let files = [], style = localStorage.getItem('hp-style') || '';
+  let files = [], style = localStorage.getItem('hp-style') || '', accList = [];
   const err = m => { $('aiErr').textContent = m || ''; $('aiErr').hidden = !m; };
   // trang chủ ↔ bài đang mở
   const bBack = $('bBackDeck'); let title = '';
@@ -15,7 +15,7 @@
   hp.on('deck', opened);
   hp.init().then(i => { opened(i.deck); if (location.hash === '#home') { history.replaceState(null, '', '/'); setTimeout(() => home(true)); } });
   $('ideas').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = $('aiText'); t.value = b.dataset.t; grow(); t.focus(); t.setSelectionRange(t.value.length, t.value.length); };
-const grow = () => { const t = $('aiText'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 260) + 'px'; $('aiGo').disabled = !t.value.trim(); };
+  const grow = () => { const t = $('aiText'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 260) + 'px'; $('aiGo').disabled = !t.value.trim(); };
   $('aiText').oninput = grow;
   $('aiText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$('aiGo').disabled) $('aiNew').requestSubmit(); } };
   grow();
@@ -27,11 +27,52 @@ const grow = () => { const t = $('aiText'); t.style.height = 'auto'; t.style.hei
     for (const f of $('aiPick').files) { const r = await hp.aiAttach(f.name, await f.arrayBuffer()); if (r.ok) files.push(r.file); else err(r.error); }
     draw();
   };
+
+  function paintAccounts(list, preferId) {
+    accList = list || [];
+    const sel = $('aiAcc');
+    sel.replaceChildren(...accList.map(a => new Option(a.label + (a.status && a.status.loggedIn ? '' : ' · chưa kết nối'), a.id)));
+    const want = preferId || localStorage.getItem('hp-ai-account');
+    const pick = accList.find(a => a.id === want) || accList.find(a => a.status && a.status.loggedIn) || accList[0];
+    if (pick) sel.value = pick.id;
+    const cur = accList.find(a => a.id === sel.value);
+    if ($('aiDot')) $('aiDot').classList.toggle('on', !!(cur && cur.status && cur.status.loggedIn));
+    const anyReady = accList.some(a => a.status && a.status.loggedIn);
+    $('aiSetupBar').hidden = anyReady;
+    if (anyReady) err('');
+  }
+  async function loadAccounts(preferId) {
+    const r = await hp.ai('accounts');
+    if (r.ok) paintAccounts(r.list, preferId);
+  }
+
+  const openSetup = (tab) => AiSettings.open({
+    tab,
+    onChange: (list, pickedId) => paintAccounts(list, pickedId),
+    toast: (m, isErr) => { if (isErr) err(m); },
+  });
+  $('aiGear').onclick = () => openSetup();
+  $('aiOpenSetup').onclick = () => openSetup('quick');
+  $('aiAcc').onchange = () => {
+    localStorage.setItem('hp-ai-account', $('aiAcc').value);
+    const cur = accList.find(a => a.id === $('aiAcc').value);
+    if ($('aiDot')) $('aiDot').classList.toggle('on', !!(cur && cur.status && cur.status.loggedIn));
+  };
+
   $('aiNew').onsubmit = async e => {
-    e.preventDefault(); err(''); $('aiGo').disabled = true; $('aiGo').classList.add('busy');
+    e.preventDefault(); err('');
+    if (!accList.some(a => a.status && a.status.loggedIn)) {
+      err('Bạn chưa kết nối AI nào — hãy dán Gemini API Key (miễn phí) hoặc chọn AI khác.');
+      return openSetup('quick');
+    }
+    $('aiGo').disabled = true; $('aiGo').classList.add('busy');
     const r = await hp.ai('newDeck', { text: $('aiText').value, accountId: $('aiAcc').value, files, style, skills: sk.ids() });
     $('aiGo').classList.remove('busy'); grow();
-    if (!r.ok) return err(r.error);
+    if (!r.ok) {
+      err(r.error);
+      if (r.code === 'NO_AI_ACCOUNT') openSetup('quick');
+      return;
+    }
     $('aiText').value = ''; grow(); files = []; draw(); sk.clear();
     hp.cmd('edit', 0);
   };
@@ -57,13 +98,5 @@ const grow = () => { const t = $('aiText'); t.style.height = 'auto'; t.style.hei
     box.replaceChildren(item('', 'Tự động', 'AI chọn phong cách hợp nội dung', ''), ...st.list.map(s => item(s.id, s.label, `${s.desc}. Hợp: ${s.use}`, `style-${s.id}.jpg`)));
     mark();
   }
-  const r = await hp.ai('accounts');
-  if (!r.ok) return;
-  const sel = $('aiAcc');
-  for (const a of r.list) { const o = new Option(a.label + (a.status.loggedIn ? '' : ' · chưa đăng nhập'), a.id); sel.add(o); }
-  const want = localStorage.getItem('hp-ai-account');
-  const pick = r.list.find(a => a.id === want) || r.list.find(a => a.status.loggedIn) || r.list[0];
-  sel.value = pick.id;
-  sel.onchange = () => localStorage.setItem('hp-ai-account', sel.value);
-  if (!r.list.some(a => a.status.loggedIn)) err('Chưa đăng nhập Claude hoặc ChatGPT. Mở một bộ slide → Chỉnh sửa → Trợ lý AI → ⚙ để đăng nhập.');
+  await loadAccounts();
 })();
