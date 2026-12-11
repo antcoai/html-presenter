@@ -4,7 +4,7 @@
   if (init.platform === 'darwin') document.body.classList.add('mac');
   let deck = init.deck, state = init.state, thumbs = init.thumbs.slice(), prefs = init.prefs, displays = init.displays;
   let remoteInfo = init.remote || { running: false }, tunnelInfo = init.tunnel || { running: false };
-  let remoteTab = 'audience', engageTab = 'qa';
+  let remoteTab = 'audience', engageTab = 'qa', seenQa = new Set((state.qaList || []).map(q => q.id));
   let cur, next, inkCanvas = null, inkCtx = null, laserDot = null, drawDown = false, lastPt = null;
   if (init.platform === 'web') { $('remoteMenu').style.display = 'none'; $('engageMenu').style.display = 'none'; }
   if (window.HP_I18N) HP_I18N.applyI18n(prefs.lang || 'vi');
@@ -102,9 +102,36 @@
     const th = $('strip').querySelector(`[data-i="${i}"]`);
     if (th) th.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     updateBadges();
+    const newQ = (state.qaList || []).find(q => !seenQa.has(q.id));
+    (state.qaList || []).forEach(q => seenQa.add(q.id));
+    if (newQ) showQaToast(newQ);
     if ($('remotePop').classList.contains('on')) renderRemote();
     if ($('engagePop').classList.contains('on')) renderEngage();
     tick();
+  }
+
+  function showQaToast(q) {
+    const en = (prefs.lang || 'vi') === 'en';
+    const el = $('pToast');
+    if (!el) return;
+    el.innerHTML = `<div style="flex:1;min-width:0"><b>💬 ${esc(q.author || (en ? 'Anonymous' : 'Ẩn danh'))}:</b> ${esc(q.text)}</div><button id="ptSpot">${en ? 'Spotlight' : 'Chiếu lên màn'}</button>`;
+    el.classList.add('on');
+    $('ptSpot').onclick = () => { hp.cmd('qaSpotlight', q.id); el.classList.remove('on'); };
+    clearTimeout(showQaToast.t);
+    showQaToast.t = setTimeout(() => el.classList.remove('on'), 6500);
+  }
+
+  function spawnPresenterReaction(r) {
+    if (!state || state.reactionsOn === false) return;
+    const layer = $('pReactLayer');
+    if (!layer) return;
+    if (layer.children.length > 16) layer.firstChild.remove();
+    const b = document.createElement('div');
+    b.className = 'pReactBubble';
+    b.textContent = r.emoji;
+    b.style.right = (20 + Math.round(Math.random() * 110)) + 'px';
+    layer.appendChild(b);
+    setTimeout(() => b.remove(), 2500);
   }
 
   // ───── đồng hồ ─────
@@ -186,7 +213,7 @@
         ? `<button class="tb" disabled style="width:100%;justify-content:center">${en ? 'Downloading cloudflared' : 'Đang tải cloudflared'} ${tunnelInfo.downloadPct || 0}%…</button>`
         : !tunnelInfo.installed
           ? `<button class="tb" id="rTunDl" style="width:100%;justify-content:center">${en ? 'Download Cloudflare Tunnel (~35 MB)' : 'Tải Cloudflare Tunnel (~35 MB, miễn phí)'}</button>`
-          : `<button class="tb ${tunnelInfo.running && tunnelInfo.mode === 'cloudflared' ? 'end' : ''}" id="rTunTog" style="width:100%;justify-content:center">${tunnelInfo.starting ? (en ? 'Connecting…' : 'Đang mở tunnel…') : (tunnelInfo.running && tunnelInfo.mode === 'cloudflared' ? (en ? 'Stop Internet Tunnel' : 'Tắt chia sẻ Internet') : (en ? 'Share via Internet (Cloudflare)' : 'Chia sẻ qua Internet (Cloudflare)'))}</button>`;
+          : `<button class="tb ${tunnelInfo.running && tunnelInfo.mode === 'cloudflared' ? 'end' : ''}" id="rTunTog" style="width:100%;justify-content:center">${tunnelInfo.starting ? (tunnelInfo.stage || (en ? 'Connecting…' : 'Đang mở tunnel…')) : (tunnelInfo.running && tunnelInfo.mode === 'cloudflared' ? (en ? 'Stop Internet Tunnel' : 'Tắt chia sẻ Internet') : (en ? 'Share via Internet (Cloudflare)' : 'Chia sẻ qua Internet (Cloudflare)'))}</button>`;
 
       body = `<div class="ptabs" id="rTabs">
           <button data-rt="audience" class="${isAud ? 'on' : ''}">${en ? 'Audience' : 'Khán giả'} (${remoteInfo.audienceCount || 0})</button>
@@ -457,6 +484,7 @@
   hp.on('grid', v => toggleGrid(v));
   hp.on('prefs', p => { prefs = p; notesSize(); if (window.HP_I18N) HP_I18N.applyI18n(prefs.lang || 'vi'); });
   hp.on('displays', (d, p) => { displays = d; prefs = p; renderDisplays(); });
+  hp.on('reaction', spawnPresenterReaction);
 
   notesSize();
   renderRemote();

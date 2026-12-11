@@ -103,10 +103,60 @@ test('RemoteServer tách quyền Diễn giả & Khán giả, lọc notes, chặn
       r.end();
     });
 
+    assert.strictEqual((await req('GET', '/health')).status, 200);
+    assert.strictEqual((await req('GET', '/health')).body, 'ok');
     assert.strictEqual((await req('GET', '/watch?k=bad')).status, 403);
     assert.strictEqual((await req('GET', `/watch?k=${info.audienceCode}`)).status, 200);
 
-    // Slide 0 được phép xem và đã lọc sạch aside.notes
+    // /watch/state trả JSON trạng thái ngay lập tức
+    const stRes = await req('GET', `/watch/state?k=${info.audienceCode}`);
+    assert.strictEqual(stRes.status, 200);
+    const stJson = JSON.parse(stRes.body);
+    assert.strictEqual(stJson.deck.id, 'd1');
+
+    // /watch/poll?v=0 trả về ngay; khi giữ kết nối poll theo rev hiện tại, broadcast() đánh thức tức thì
+    const p0 = JSON.parse((await req('GET', `/watch/poll?k=${info.audienceCode}&v=0&cid=c1`)).body);
+    assert.strictEqual(p0.changed, true);
+    assert.strictEqual(p0.state.index, 0);
+
+    const pendingAudPoll = req('GET', `/watch/poll?k=${info.audienceCode}&v=${p0.rev}&d=${p0.drawSeq}&cid=c1`);
+    setTimeout(() => {
+      st.index = 1;
+      st.maxReached = 1;
+      srv.broadcast();
+    }, 50);
+    const p1 = JSON.parse((await pendingAudPoll).body);
+    assert.strictEqual(p1.changed, true);
+    assert.strictEqual(p1.state.index, 1);
+    assert.ok(p1.rev > p0.rev);
+
+    // broadcastDraw() đánh thức long-poll ngay cả khi không đổi slide
+    const pendingDrawPoll = req('GET', `/watch/poll?k=${info.audienceCode}&v=${p1.rev}&d=${p1.drawSeq}&cid=c1`);
+    setTimeout(() => {
+      srv.broadcastDraw({ type: 'laser', x: 0.4, y: 0.6, on: true });
+    }, 50);
+    const pd = JSON.parse((await pendingDrawPoll).body);
+    assert.strictEqual(pd.draws.length, 1);
+    assert.strictEqual(pd.draws[0].type, 'laser');
+
+    // /poll của Diễn giả cũng nhận cập nhật qua long-poll
+    const pendingPresPoll = req('GET', `/poll?t=${info.token}&v=${pd.rev}&cid=p1`);
+    setTimeout(() => srv.broadcast(), 50);
+    const pp = JSON.parse((await pendingPresPoll).body);
+    assert.strictEqual(pp.changed, true);
+
+    // Khôi phục lại state ban đầu cho các assert slide khoá bên dưới
+    st.index = 0;
+    st.maxReached = 0;
+
+    // Đường dẫn nhúng audienceCode cho phép tài nguyên tương đối (deck.css, deck.js) tải không cần ?k=
+    const s1Path = await req('GET', `/watch/${info.audienceCode}/deck/d1/slides/01-bia.html`);
+    assert.strictEqual(s1Path.status, 200);
+    assert.ok(!s1Path.body.includes('Chào hỏi và giới thiệu chủ đề chính'));
+    assert.strictEqual((await req('GET', `/watch/${info.audienceCode}/deck/d1/assets/deck.css`)).status, 200);
+    assert.strictEqual((await req('GET', `/watch/${info.audienceCode}/deck/d1/assets/deck.js`)).status, 200);
+
+    // Slide 0 (query k) cũng hoạt động và lọc sạch aside.notes
     const s1 = await req('GET', `/watch/deck/d1/slides/01-bia.html?k=${info.audienceCode}`);
     assert.strictEqual(s1.status, 200);
     assert.ok(!s1.body.includes('Chào hỏi và giới thiệu chủ đề chính'));

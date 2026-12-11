@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const dns = require('dns');
 const { spawn, execFileSync } = require('child_process');
 
 const BIN_NAME = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';
@@ -28,9 +29,11 @@ class TunnelManager {
       mode: null, // 'cloudflared' | 'custom' | null
       url: '',
       customUrl: '',
+      stage: '',
       error: '',
       installed: false,
     };
+    this.pollTimer = null;
     this.refreshInstalled();
   }
 
@@ -159,37 +162,102 @@ class TunnelManager {
     this.state.mode = 'cloudflared';
     this.state.url = '';
     this.state.customUrl = '';
+    this.state.stage = 'Đang kết nối Cloudflare…';
     this.state.error = '';
     this.emit();
 
     return new Promise(resolve => {
       let settled = false;
+      let candidateUrl = '';
+      let registered = false;
+      let probing = false;
       const done = () => { if (!settled) { settled = true; resolve(this.status()); } };
 
-      const proc = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${localPort}`], {
+      const proc = spawn(bin, ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', `http://127.0.0.1:${localPort}`], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       });
       this.proc = proc;
 
       const timer = setTimeout(() => {
-        if (this.state.starting && !this.state.url) {
-          this.state.error = 'Quá thời gian chờ Cloudflare Quick Tunnel (25s).';
+        if (this.state.starting) {
+          const msg = candidateUrl
+            ? 'Cloudflare Tunnel đã cấp URL nhưng DNS/HTTPS chưa sẵn sàng sau 45s. Hãy thử lại.'
+            : 'Quá thời gian chờ Cloudflare Quick Tunnel (45s).';
           this.stop();
+          this.state.error = msg;
+          this.emit();
           done();
         }
-      }, 25000);
+      }, 45000);
+
+      const probeReady = url => {
+        if (probing) return;
+        probing = true;
+        this.state.stage = 'Đang chờ DNS Internet sẵn sàng (~15s)…';
+        this.emit();
+
+        const resolver = new dns.Resolver();
+        resolver.setServers(['1.1.1.1', '8.8.8.8']);
+        const host = new URL(url).hostname;
+        let dnsReady = false;
+
+        const scheduleNext = ms => {
+          if (!this.proc || proc !== this.proc || settled) return;
+          this.pollTimer = setTimeout(tick, ms);
+        };
+
+        const checkHealth = () => {
+          const req = https.get(`${url}/health`, { timeout: 3000 }, res => {
+            res.resume();
+            if (res.statusCode === 200) {
+              clearTimeout(timer);
+              this.pollTimer = null;
+              this.state.starting = false;
+              this.state.running = true;
+              this.state.stage = '';
+              this.state.url = url;
+              this.emit();
+              done();
+            } else {
+              scheduleNext(1500);
+            }
+          });
+          req.on('error', () => scheduleNext(1500));
+          req.on('timeout', () => { req.destroy(); });
+        };
+
+        const tick = () => {
+          if (!this.proc || proc !== this.proc || settled) return;
+          if (!dnsReady) {
+            resolver.resolve4(host, (err, addrs) => {
+              if (!this.proc || proc !== this.proc || settled) return;
+              if (!err && addrs && addrs.length) {
+                dnsReady = true;
+                this.state.stage = 'Đang kiểm tra kết nối HTTPS…';
+                this.emit();
+                scheduleNext(1500);
+              } else {
+                scheduleNext(1500);
+              }
+            });
+          } else {
+            checkHealth();
+          }
+        };
+
+        scheduleNext(1000);
+      };
 
       const onData = buf => {
         const txt = buf.toString('utf8');
-        const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i.exec(txt);
-        if (m && !this.state.url) {
-          clearTimeout(timer);
-          this.state.starting = false;
-          this.state.running = true;
-          this.state.url = m[0];
-          this.emit();
-          done();
+        if (!candidateUrl) {
+          const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i.exec(txt);
+          if (m) candidateUrl = m[0];
+        }
+        if (/Registered tunnel connection/i.test(txt)) registered = true;
+        if (candidateUrl && registered && !probing) {
+          probeReady(candidateUrl);
         }
       };
 
@@ -197,19 +265,23 @@ class TunnelManager {
       proc.stderr.on('data', onData);
       proc.on('error', e => {
         clearTimeout(timer);
+        if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
         this.proc = null;
         this.state.starting = false;
         this.state.running = false;
         this.state.mode = null;
+        this.state.stage = '';
         this.state.error = e.message;
         this.emit();
         done();
       });
       proc.on('close', () => {
         clearTimeout(timer);
+        if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
         const hadUrl = !!this.state.url;
         this.proc = null;
         this.state.starting = false;
+        this.state.stage = '';
         if (this.state.mode === 'cloudflared') {
           this.state.running = false;
           this.state.mode = null;
@@ -251,6 +323,10 @@ class TunnelManager {
   }
 
   stopProcessOnly() {
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
     if (this.proc) {
       try { this.proc.kill(); } catch {}
       this.proc = null;
@@ -264,6 +340,7 @@ class TunnelManager {
     this.state.mode = null;
     this.state.url = '';
     this.state.customUrl = '';
+    this.state.stage = '';
     this.state.error = '';
     this.emit();
     return this.status();

@@ -18,7 +18,18 @@ const ALLOWED_CMDS = new Set([
   'pollToggleShow', 'pollClose',
 ]);
 
-const REACTIONS = new Set(['👍', '👏', '❤️', '💡', '❓']);
+const REACTIONS = new Set(['👍', '👏', '❤️', '❤', '💡', '❓']);
+const dbg = (...a) => {
+  if (process.env.HP_DEBUG_REMOTE) console.log('[REMOTE]', ...a);
+  if (process.env.HP_DEBUG_LOG) {
+    try {
+      fs.appendFileSync(
+        process.env.HP_DEBUG_LOG,
+        `[${new Date().toISOString()}] [REMOTE] ${a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`
+      );
+    } catch {}
+  }
+};
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -219,7 +230,8 @@ function presenterHtml(token) {
   const token = ${JSON.stringify(token)};
   const $ = id => document.getElementById(id);
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let state = null, deck = null;
+  const cid = Math.random().toString(36).slice(2, 10);
+  let state = null, deck = null, curRev = 0, polling = false;
 
   const cmd = (type, arg) => fetch('/cmd?t=' + encodeURIComponent(token), {
     method: 'POST',
@@ -327,15 +339,69 @@ function presenterHtml(token) {
     if (Math.abs(dx) > 65) cmd(dx < 0 ? 'next' : 'prev');
   }, { passive: true });
 
-  const es = new EventSource('/events?t=' + encodeURIComponent(token));
-  es.addEventListener('update', e => {
-    const d = JSON.parse(e.data);
+  function applyPayload(d) {
+    if (!d || !d.state) return;
+    if (d.rev) curRev = Math.max(curRev, d.rev);
     state = d.state;
     if (d.deck) deck = d.deck;
     $('st').textContent = state && state.showing ? (state.lang === 'en' ? 'Live' : 'Đang trình chiếu') : (state.lang === 'en' ? 'Waiting' : 'Đang chờ trình chiếu');
     render();
-  });
-  es.onerror = () => { $('st').textContent = 'Mất kết nối, đang thử lại…'; };
+  }
+
+  function fetchState() {
+    return fetch('/state?t=' + encodeURIComponent(token) + '&cid=' + cid, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) applyPayload(d); })
+      .catch(() => {});
+  }
+
+  function startPolling() {
+    if (polling) return;
+    polling = true;
+    const pollOnce = () => {
+      fetch('/poll?t=' + encodeURIComponent(token) + '&v=' + curRev + '&cid=' + cid, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then(d => {
+          if (d && d.rev) curRev = Math.max(curRev, d.rev);
+          if (d && d.changed && d.state) applyPayload(d);
+          setTimeout(pollOnce, 60);
+        })
+        .catch(() => {
+          $('st').textContent = 'Đang đồng bộ lại…';
+          setTimeout(pollOnce, 1500);
+        });
+    };
+    pollOnce();
+  }
+
+  fetchState();
+
+  if (/\\.trycloudflare\\.com$/i.test(location.hostname)) {
+    startPolling();
+  } else {
+    const es = new EventSource('/events?t=' + encodeURIComponent(token));
+    let sseLive = false;
+    let lastSse = 0;
+    const fallback = () => {
+      if (polling) return;
+      try { es.close(); } catch {}
+      startPolling();
+    };
+    es.addEventListener('update', e => {
+      sseLive = true;
+      lastSse = Date.now();
+      applyPayload(JSON.parse(e.data));
+    });
+    es.addEventListener('ping', () => { sseLive = true; lastSse = Date.now(); });
+    es.onerror = () => {
+      if (!sseLive || (lastSse && Date.now() - lastSse > 10000)) fallback();
+      else $('st').textContent = 'Mất kết nối, đang thử lại…';
+    };
+    setTimeout(() => { if (!sseLive) fallback(); }, 1500);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchState(); });
+  window.addEventListener('online', fetchState);
 })();
 </script>
 </body>
@@ -363,8 +429,8 @@ function watchHtml(code) {
   button{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:10px;font:inherit;cursor:pointer;touch-action:manipulation}
   .nav button{height:30px;padding:0 10px;font-size:12.5px;font-weight:600}
   .nav button[disabled]{opacity:.35}
-  .stageHost{position:relative;flex:1;min-height:0;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center}
-  .stage{position:relative;transform-origin:center center;background:#000;overflow:hidden;flex:none}
+  .stageHost{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+  .stage{position:absolute;left:50%;top:50%;transform-origin:center center;background:#000;overflow:hidden}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
   .ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
   .laser{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:radial-gradient(circle,#fff 0%,#ff3b30 45%,rgba(255,59,48,0) 75%);box-shadow:0 0 18px 6px rgba(255,59,48,.85);pointer-events:none;z-index:6;display:none}
@@ -456,11 +522,15 @@ function watchHtml(code) {
   const k = ${JSON.stringify(code)};
   const $ = id => document.getElementById(id);
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let voterId = localStorage.getItem('hp_voter');
-  if (!voterId) { voterId = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('hp_voter', voterId); }
+  const storeGet = key => { try { return localStorage.getItem(key); } catch { return null; } };
+  const storeSet = (key, val) => { try { localStorage.setItem(key, val); } catch {} };
+  let voterId = storeGet('hp_voter');
+  if (!voterId) { voterId = Math.random().toString(36).slice(2) + Date.now().toString(36); storeSet('hp_voter', voterId); }
   const pickedKey = id => 'hp_vote_' + id;
 
-  let state = null, deck = null, reviewIdx = null, loadedFile = null, lastPt = null;
+  const cid = Math.random().toString(36).slice(2, 10);
+  let state = null, deck = null, reviewIdx = null, loadedKey = null, lastPt = null;
+  let curRev = 0, curDrawSeq = 0, polling = false;
 
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.classList.add('on');
@@ -474,15 +544,19 @@ function watchHtml(code) {
     st.style.width = W + 'px'; st.style.height = H + 'px';
     const ink = $('ink');
     if (ink.width !== W || ink.height !== H) { ink.width = W; ink.height = H; }
-    const s = Math.min(h.clientWidth / W, h.clientHeight / H);
-    st.style.transform = 'scale(' + s + ')';
+    const s = Math.min(h.clientWidth / W, h.clientHeight / H) || 0.1;
+    st.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
   }
   new ResizeObserver(fitStage).observe($('host'));
+  window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', () => setTimeout(fitStage, 120));
 
   function syncFrameStep() {
     const fw = $('frame').contentWindow;
     if (!fw || !state) return;
     try {
+      const fd = $('frame').contentDocument;
+      if (fd && fd.body && !fd.body.classList.contains('go')) fd.body.classList.add('go');
       fw.postMessage({ deck: 'play' }, '*');
       fw.postMessage({ deck: 'step', step: reviewIdx == null ? (state.step || 0) : 9999 }, '*');
     } catch {}
@@ -515,11 +589,12 @@ function watchHtml(code) {
     }
 
     const sl = deck.slides[showIdx];
-    if (sl && sl.file !== loadedFile) {
-      loadedFile = sl.file;
+    const nextKey = sl ? (deck.id + ':' + sl.file) : null;
+    if (sl && nextKey !== loadedKey) {
+      loadedKey = nextKey;
       $('ink').getContext('2d').clearRect(0, 0, $('ink').width, $('ink').height);
       $('laser').style.display = 'none';
-      $('frame').src = '/watch/deck/' + encodeURIComponent(deck.id) + '/' + encodeURI(sl.file) + '?k=' + encodeURIComponent(k);
+      $('frame').src = '/watch/' + encodeURIComponent(k) + '/deck/' + encodeURIComponent(deck.id) + '/' + encodeURI(sl.file);
     } else {
       syncFrameStep();
     }
@@ -545,7 +620,7 @@ function watchHtml(code) {
       $('pollHead').textContent = (en ? 'Live Poll' : 'Bình chọn trực tiếp') + (p.open ? '' : (en ? ' (Closed)' : ' (Đã đóng)'));
       $('pollQ').textContent = p.question;
       const totalV = p.options.reduce((s, o) => s + o.votes, 0) || 0;
-      const picked = localStorage.getItem(pickedKey(p.id));
+      const picked = storeGet(pickedKey(p.id));
       $('pollOpts').innerHTML = p.options.map((o, idx) => {
         const pct = totalV ? Math.round((o.votes / totalV) * 100) : 0;
         return '<button class="pollOpt' + (String(idx) === picked ? ' picked' : '') + '" data-vi="' + idx + '"' + (!p.open || picked != null ? ' disabled' : '') + '>'
@@ -611,7 +686,7 @@ function watchHtml(code) {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ option: idx, voterId }),
     }).then(x => x.json()).catch(() => ({}));
-    if (r.ok) { localStorage.setItem(pickedKey(pid), String(idx)); toast('✓'); }
+    if (r.ok) { storeSet(pickedKey(pid), String(idx)); toast('✓'); }
     else if (r.error) toast(r.error);
   };
 
@@ -636,14 +711,74 @@ function watchHtml(code) {
     }
   }
 
-  const es = new EventSource('/watch/events?k=' + encodeURIComponent(k));
-  es.addEventListener('update', e => {
-    const d = JSON.parse(e.data);
+  function applyPayload(d) {
+    if (!d || !d.state) return;
+    if (d.rev) curRev = Math.max(curRev, d.rev);
+    if (d.drawSeq != null) curDrawSeq = Math.max(curDrawSeq, d.drawSeq);
     state = d.state;
     if (d.deck) { deck = d.deck; fitStage(); }
     render();
-  });
-  es.addEventListener('draw', e => onDraw(JSON.parse(e.data)));
+  }
+
+  function fetchState() {
+    return fetch('/watch/state?k=' + encodeURIComponent(k) + '&cid=' + cid, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) applyPayload(d); })
+      .catch(() => {});
+  }
+
+  function startPolling() {
+    if (polling) return;
+    polling = true;
+    const pollOnce = () => {
+      fetch('/watch/poll?k=' + encodeURIComponent(k) + '&v=' + curRev + '&d=' + curDrawSeq + '&cid=' + cid, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then(d => {
+          if (d) {
+            if (d.rev) curRev = Math.max(curRev, d.rev);
+            if (d.drawSeq != null) curDrawSeq = Math.max(curDrawSeq, d.drawSeq);
+            if (d.changed && d.state) applyPayload(d);
+            if (Array.isArray(d.draws) && d.draws.length) d.draws.forEach(onDraw);
+          }
+          setTimeout(pollOnce, 60);
+        })
+        .catch(() => setTimeout(pollOnce, 1500));
+    };
+    pollOnce();
+  }
+
+  fetchState();
+
+  if (/\\.trycloudflare\\.com$/i.test(location.hostname)) {
+    startPolling();
+  } else {
+    const es = new EventSource('/watch/events?k=' + encodeURIComponent(k));
+    let sseLive = false;
+    let lastSse = 0;
+    const fallback = () => {
+      if (polling) return;
+      try { es.close(); } catch {}
+      startPolling();
+    };
+    es.addEventListener('update', e => {
+      sseLive = true;
+      lastSse = Date.now();
+      applyPayload(JSON.parse(e.data));
+    });
+    es.addEventListener('draw', e => {
+      sseLive = true;
+      lastSse = Date.now();
+      onDraw(JSON.parse(e.data));
+    });
+    es.addEventListener('ping', () => { sseLive = true; lastSse = Date.now(); });
+    es.onerror = () => {
+      if (!sseLive || (lastSse && Date.now() - lastSse > 10000)) fallback();
+    };
+    setTimeout(() => { if (!sseLive) fallback(); }, 1500);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchState(); });
+  window.addEventListener('online', fetchState);
 })();
 </script>
 </body>
@@ -663,6 +798,14 @@ class RemoteServer {
     this.server = null;
     this.presenterClients = new Set();
     this.audienceClients = new Set();
+    this.audienceWaiters = new Set();
+    this.presenterWaiters = new Set();
+    this.audiencePeers = new Map();
+    this.presenterPeers = new Map();
+    this._lastCounts = { clients: 0, audienceCount: 0 };
+    this.rev = 1;
+    this.drawSeq = 0;
+    this.drawLog = [];
     this.lastReact = new Map();
     this.lastQa = new Map();
 
@@ -684,6 +827,38 @@ class RemoteServer {
     };
   }
 
+  prunePeers(map) {
+    const cutoff = Date.now() - 35000;
+    for (const [cid, ts] of map) {
+      if (ts < cutoff) map.delete(cid);
+    }
+  }
+
+  countClients() {
+    this.prunePeers(this.presenterPeers);
+    return Math.max(this.presenterClients.size, this.presenterPeers.size);
+  }
+
+  countAudience() {
+    this.prunePeers(this.audiencePeers);
+    return Math.max(this.audienceClients.size, this.audiencePeers.size);
+  }
+
+  notifyClientCounts() {
+    const clients = this.countClients();
+    const audienceCount = this.countAudience();
+    if (clients !== this._lastCounts.clients || audienceCount !== this._lastCounts.audienceCount) {
+      this._lastCounts = { clients, audienceCount };
+      this.onClientsChange?.(this.status());
+    }
+  }
+
+  touchPeer(map, cid) {
+    if (!cid) return;
+    map.set(cid, Date.now());
+    this.notifyClientCounts();
+  }
+
   rebuildUrls() {
     if (!this.server) return;
     const base = this.publicBase || this.lanBase;
@@ -702,8 +877,8 @@ class RemoteServer {
       audienceCode: this.audienceCode,
       qrSvg: qrSvg(url),
       audienceQrSvg: qrSvg(audienceUrl),
-      clients: this.presenterClients.size,
-      audienceCount: this.audienceClients.size,
+      clients: this.countClients(),
+      audienceCount: this.countAudience(),
     };
   }
 
@@ -716,7 +891,9 @@ class RemoteServer {
   presenterPayload() {
     const d = this.getDeck();
     return {
-      state: { ...this.getState(), audienceCount: this.audienceClients.size },
+      rev: this.rev,
+      drawSeq: this.drawSeq,
+      state: { ...this.getState(), audienceCount: this.countAudience() },
       deck: d ? { title: d.title, slides: d.slides.map(s => ({ title: s.title, notes: s.notes })) } : null,
     };
   }
@@ -725,6 +902,8 @@ class RemoteServer {
     const d = this.getDeck();
     const s = this.getState();
     return {
+      rev: this.rev,
+      drawSeq: this.drawSeq,
       state: {
         index: s.index,
         maxReached: s.maxReached ?? s.index,
@@ -755,7 +934,41 @@ class RemoteServer {
     };
   }
 
+  flushAudienceWaiters(stateChanged) {
+    if (!this.audienceWaiters.size) return;
+    const payload = stateChanged ? this.audiencePayload() : null;
+    const items = Array.from(this.audienceWaiters);
+    this.audienceWaiters.clear();
+    for (const w of items) {
+      clearTimeout(w.timer);
+      const changed = stateChanged || this.rev > w.afterRev;
+      const draws = this.drawLog.filter(x => x.seq > w.afterDraw).map(x => x.ev);
+      const body = changed
+        ? { ...(payload || this.audiencePayload()), rev: this.rev, drawSeq: this.drawSeq, changed: true, draws }
+        : { rev: this.rev, drawSeq: this.drawSeq, changed: false, draws };
+      try {
+        if (!w.res.headersSent) w.res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        w.res.end(JSON.stringify(body));
+      } catch {}
+    }
+  }
+
+  flushPresenterWaiters() {
+    if (!this.presenterWaiters.size) return;
+    const body = JSON.stringify({ rev: this.rev, changed: true, ...this.presenterPayload() });
+    const items = Array.from(this.presenterWaiters);
+    this.presenterWaiters.clear();
+    for (const w of items) {
+      clearTimeout(w.timer);
+      try {
+        if (!w.res.headersSent) w.res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        w.res.end(body);
+      } catch {}
+    }
+  }
+
   broadcast() {
+    this.rev++;
     if (this.presenterClients.size) {
       const msg = `event: update\ndata: ${JSON.stringify(this.presenterPayload())}\n\n`;
       for (const res of this.presenterClients) { try { res.write(msg); } catch {} }
@@ -764,19 +977,28 @@ class RemoteServer {
       const msg = `event: update\ndata: ${JSON.stringify(this.audiencePayload())}\n\n`;
       for (const res of this.audienceClients) { try { res.write(msg); } catch {} }
     }
+    this.flushPresenterWaiters();
+    this.flushAudienceWaiters(true);
+    const s = this.getState();
+    dbg('BROADCAST rev=', this.rev, 'idx=', s && s.index, 'sse=', this.audienceClients.size, 'peers=', this.audiencePeers.size);
   }
 
   broadcastDraw(ev) {
-    if (!this.audienceClients.size) return;
-    const msg = `event: draw\ndata: ${JSON.stringify(ev)}\n\n`;
-    for (const res of this.audienceClients) { try { res.write(msg); } catch {} }
+    this.drawSeq++;
+    this.drawLog.push({ seq: this.drawSeq, ev });
+    if (this.drawLog.length > 120) this.drawLog.splice(0, this.drawLog.length - 120);
+    if (this.audienceClients.size) {
+      const msg = `event: draw\ndata: ${JSON.stringify(ev)}\n\n`;
+      for (const res of this.audienceClients) { try { res.write(msg); } catch {} }
+    }
+    this.flushAudienceWaiters(false);
   }
 
   status() {
     return {
       ...this.info,
-      clients: this.presenterClients.size,
-      audienceCount: this.audienceClients.size,
+      clients: this.countClients(),
+      audienceCount: this.countAudience(),
     };
   }
 
@@ -792,57 +1014,118 @@ class RemoteServer {
           const u = new URL(req.url, 'http://localhost');
           const p = u.pathname;
 
+          if (req.method === 'GET' && p === '/health') {
+            res.writeHead(200, { 'content-type': 'text/plain' });
+            return res.end('ok');
+          }
+
           // ───── Audience routes (/watch...) ─────
           if (p === '/watch' || p.startsWith('/watch/')) {
-            if (u.searchParams.get('k') !== this.audienceCode) {
+            const pathDeckMatch = /^\/watch\/([a-f0-9]+)\/deck\/([^/]+)\/(.+)$/i.exec(p);
+            const suppliedCode = pathDeckMatch ? pathDeckMatch[1] : u.searchParams.get('k');
+            if (suppliedCode !== this.audienceCode) {
+              dbg('403', p, 'badCode=', suppliedCode);
               res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
               return res.end('Mã truy cập khán giả không hợp lệ.');
             }
             if (req.method === 'GET' && p === '/watch') {
+              dbg('200 /watch from', clientIp(req));
               res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
               return res.end(watchHtml(this.audienceCode));
             }
-            if (req.method === 'GET' && p === '/watch/events') {
-              res.writeHead(200, {
-                'content-type': 'text/event-stream; charset=utf-8',
-                'cache-control': 'no-cache',
-                connection: 'keep-alive',
-              });
-              res.write(`event: update\ndata: ${JSON.stringify(this.audiencePayload())}\n\n`);
-              this.audienceClients.add(res);
-              this.onClientsChange?.(this.status());
+            if (req.method === 'GET' && p === '/watch/state') {
+              const cid = String(u.searchParams.get('cid') || '').slice(0, 64);
+              if (cid) this.touchPeer(this.audiencePeers, cid);
+              res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+              return res.end(JSON.stringify(this.audiencePayload()));
+            }
+            if (req.method === 'GET' && p === '/watch/poll') {
+              const afterRev = Number(u.searchParams.get('v') || 0);
+              const afterDraw = Number(u.searchParams.get('d') || 0);
+              const cid = String(u.searchParams.get('cid') || clientIp(req)).slice(0, 64);
+              this.touchPeer(this.audiencePeers, cid);
+              const draws = this.drawLog.filter(x => x.seq > afterDraw).map(x => x.ev);
+              if (this.rev > afterRev || draws.length > 0) {
+                const changed = this.rev > afterRev;
+                const body = changed
+                  ? { ...this.audiencePayload(), rev: this.rev, drawSeq: this.drawSeq, changed: true, draws }
+                  : { rev: this.rev, drawSeq: this.drawSeq, changed: false, draws };
+                res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+                return res.end(JSON.stringify(body));
+              }
+              const waiter = { res, afterRev, afterDraw, timer: null };
+              waiter.timer = setTimeout(() => {
+                this.audienceWaiters.delete(waiter);
+                try {
+                  if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+                  res.end(JSON.stringify({ rev: this.rev, drawSeq: this.drawSeq, changed: false, draws: [] }));
+                } catch {}
+              }, 18000);
+              this.audienceWaiters.add(waiter);
               req.on('close', () => {
-                this.audienceClients.delete(res);
-                this.onClientsChange?.(this.status());
+                clearTimeout(waiter.timer);
+                this.audienceWaiters.delete(waiter);
               });
               return;
             }
-            if (req.method === 'GET' && p.startsWith('/watch/deck/')) {
-              const parts = decodeURIComponent(p).split('/');
-              const deckId = parts[3];
-              const rel = parts.slice(4).join('/');
+            if (req.method === 'GET' && p === '/watch/events') {
+              req.socket?.setNoDelay?.(true);
+              res.writeHead(200, {
+                'content-type': 'text/event-stream; charset=utf-8',
+                'cache-control': 'no-cache, no-transform',
+                'x-accel-buffering': 'no',
+                connection: 'keep-alive',
+              });
+              res.flushHeaders?.();
+              res.write(`event: update\ndata: ${JSON.stringify(this.audiencePayload())}\n\n`);
+              this.audienceClients.add(res);
+              this.notifyClientCounts();
+              const hb = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch {} }, 8000);
+              res._hpHb = hb;
+              req.on('close', () => {
+                clearInterval(hb);
+                this.audienceClients.delete(res);
+                this.notifyClientCounts();
+              });
+              return;
+            }
+            if (req.method === 'GET' && (pathDeckMatch || p.startsWith('/watch/deck/'))) {
+              let deckId, rel;
+              if (pathDeckMatch) {
+                deckId = decodeURIComponent(pathDeckMatch[2]);
+                rel = decodeURIComponent(pathDeckMatch[3]);
+              } else {
+                const parts = decodeURIComponent(p).split('/');
+                deckId = parts[3];
+                rel = parts.slice(4).join('/');
+              }
               const d = this.getDeck();
               const s = this.getState();
               if (!d || (d.id && deckId !== d.id)) {
+                dbg('404 deck mismatch', deckId, d && d.id);
                 res.writeHead(404); return res.end('Deck not found');
               }
               const normRel = rel.replace(/^\/+/, '');
               const slideIdx = d.slides.findIndex(sl => sl.file === normRel);
               const maxR = Math.max(s.index || 0, s.maxReached || 0);
               if (slideIdx > maxR) {
+                dbg('403 future slide', normRel, slideIdx, '>', maxR);
                 res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
                 return res.end('Slide chưa được trình chiếu.');
               }
               const file = safeResolve(d.root, rel);
               if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+                dbg('404 file missing', rel);
                 res.writeHead(404); return res.end('Not found');
               }
               const ext = path.extname(file).toLowerCase();
               if (ext === '.html' || ext === '.htm') {
                 const html = stripNotes(fs.readFileSync(file, 'utf8'));
+                dbg('200 slide html', normRel);
                 res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
                 return res.end(html);
               }
+              dbg('200 asset', normRel);
               res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream' });
               return fs.createReadStream(file).pipe(res);
             }
@@ -859,6 +1142,7 @@ class RemoteServer {
                 return res.end(JSON.stringify({ ok: false, error: 'Cảm xúc không hợp lệ.' }));
               }
               this.lastReact.set(ip, now);
+              dbg('REACT', j.emoji, 'from', ip);
               this.onReaction?.({ emoji: j.emoji, at: now });
               res.writeHead(200, { 'content-type': 'application/json' });
               return res.end(JSON.stringify({ ok: true }));
@@ -883,6 +1167,7 @@ class RemoteServer {
                 return res.end(JSON.stringify({ ok: false, error: 'Nội dung câu hỏi trống.' }));
               }
               this.lastQa.set(ip, now);
+              dbg('QA', author || 'Anon', ':', text);
               this.onQaSubmit?.({ author, text });
               res.writeHead(200, { 'content-type': 'application/json' });
               return res.end(JSON.stringify({ ok: true }));
@@ -891,6 +1176,7 @@ class RemoteServer {
               const j = await safeJsonBody(req);
               const voterId = String(j.voterId || clientIp(req)).slice(0, 64);
               const ok = this.onPollVote ? this.onPollVote(Number(j.option), voterId) : false;
+              dbg('VOTE opt=', j.option, 'ok=', ok);
               res.writeHead(ok ? 200 : 400, { 'content-type': 'application/json' });
               return res.end(JSON.stringify({ ok: !!ok, error: ok ? undefined : 'Không thể bình chọn.' }));
             }
@@ -907,18 +1193,53 @@ class RemoteServer {
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
             return res.end(presenterHtml(this.token));
           }
+          if (req.method === 'GET' && p === '/state') {
+            const cid = String(u.searchParams.get('cid') || '').slice(0, 64);
+            if (cid) this.touchPeer(this.presenterPeers, cid);
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+            return res.end(JSON.stringify(this.presenterPayload()));
+          }
+          if (req.method === 'GET' && p === '/poll') {
+            const afterRev = Number(u.searchParams.get('v') || 0);
+            const cid = String(u.searchParams.get('cid') || clientIp(req)).slice(0, 64);
+            this.touchPeer(this.presenterPeers, cid);
+            if (this.rev > afterRev) {
+              res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+              return res.end(JSON.stringify({ rev: this.rev, changed: true, ...this.presenterPayload() }));
+            }
+            const waiter = { res, afterRev, timer: null };
+            waiter.timer = setTimeout(() => {
+              this.presenterWaiters.delete(waiter);
+              try {
+                if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+                res.end(JSON.stringify({ rev: this.rev, changed: false }));
+              } catch {}
+            }, 18000);
+            this.presenterWaiters.add(waiter);
+            req.on('close', () => {
+              clearTimeout(waiter.timer);
+              this.presenterWaiters.delete(waiter);
+            });
+            return;
+          }
           if (req.method === 'GET' && p === '/events') {
+            req.socket?.setNoDelay?.(true);
             res.writeHead(200, {
               'content-type': 'text/event-stream; charset=utf-8',
-              'cache-control': 'no-cache',
+              'cache-control': 'no-cache, no-transform',
+              'x-accel-buffering': 'no',
               connection: 'keep-alive',
             });
+            res.flushHeaders?.();
             res.write(`event: update\ndata: ${JSON.stringify(this.presenterPayload())}\n\n`);
             this.presenterClients.add(res);
-            this.onClientsChange?.(this.status());
+            this.notifyClientCounts();
+            const hb = setInterval(() => { try { res.write('event: ping\ndata: 1\n\n'); } catch {} }, 8000);
+            res._hpHb = hb;
             req.on('close', () => {
+              clearInterval(hb);
               this.presenterClients.delete(res);
-              this.onClientsChange?.(this.status());
+              this.notifyClientCounts();
             });
             return;
           }
@@ -952,10 +1273,29 @@ class RemoteServer {
   }
 
   stop() {
-    for (const res of this.presenterClients) { try { res.end(); } catch {} }
-    for (const res of this.audienceClients) { try { res.end(); } catch {} }
+    for (const w of this.audienceWaiters) {
+      clearTimeout(w.timer);
+      try {
+        if (!w.res.headersSent) w.res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        w.res.end(JSON.stringify({ rev: this.rev, drawSeq: this.drawSeq, changed: false, draws: [] }));
+      } catch {}
+    }
+    for (const w of this.presenterWaiters) {
+      clearTimeout(w.timer);
+      try {
+        if (!w.res.headersSent) w.res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        w.res.end(JSON.stringify({ rev: this.rev, changed: false }));
+      } catch {}
+    }
+    this.audienceWaiters.clear();
+    this.presenterWaiters.clear();
+    for (const res of this.presenterClients) { clearInterval(res._hpHb); try { res.end(); } catch {} }
+    for (const res of this.audienceClients) { clearInterval(res._hpHb); try { res.end(); } catch {} }
     this.presenterClients.clear();
     this.audienceClients.clear();
+    this.presenterPeers.clear();
+    this.audiencePeers.clear();
+    this._lastCounts = { clients: 0, audienceCount: 0 };
     const srv = this.server;
     this.server = null;
     this.token = null;

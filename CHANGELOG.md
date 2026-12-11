@@ -4,6 +4,26 @@ Mọi thay đổi đáng chú ý của **HTML Presenter** được ghi lại t�
 
 ---
 
+## [1.2.1] - 2026-12-11
+
+Phiên bản vá lỗi thực chiến cho **trải nghiệm khán giả `/watch`** và **Cloudflare Quick Tunnel**, đồng thời đồng bộ thêm **Trợ lý AI & giao diện gọn** từ bản gốc (`upstream/main`).
+
+### Sửa lỗi & Cải thiện (Fixed & Improved)
+
+- **Sửa lỗi màn hình đen trên thiết bị khán giả (`/watch`):**
+  - Nhúng mã truy cập ngay trong đường dẫn tài nguyên `/watch/<code>/deck/<deckId>/<rel>` để mọi tệp CSS/JS/ảnh/font tương đối bên trong slide (`deck.css`, `deck.js`, hình ảnh…) không còn bị HTTP `403`.
+  - Bổ sung truy cập trạng thái khởi tạo tức thì `GET /watch/state`, bọc `try/catch` quanh `localStorage` cho chế độ ẩn danh, sửa căn giữa `.stage` với `translate(-50%, -50%) scale(...)`, và hỗ trợ biến thể emoji `'❤'`.
+- **Đồng bộ chuyển slide & nét vẽ thời gian thực qua Internet (`HTTP Long-Polling` + `SSE`):**
+  - Cloudflare Quick Tunnel (`*.trycloudflare.com`) giữ bộ đệm các chunk SSE (`/watch/events`), khiến máy khán giả không tự chuyển slide theo diễn giả. Đã bổ sung bộ đếm phiên bản (`rev`), hàng đợi nét vẽ/laser (`drawSeq`), bộ đếm thiết bị đang xem và các endpoint `GET /watch/poll`, `GET /poll`, `GET /state`.
+  - Giao diện di động tự động dùng Long-Polling khi chạy qua `*.trycloudflare.com`, tự chuyển từ SSE sang Long-Polling ở mạng LAN nếu SSE không phản hồi sau `1.5s` hoặc im lặng quá `10s`, và đồng bộ lại ngay khi người dùng bật sáng lại màn hình (`visibilitychange` / `online`).
+- **Kiểm tra sẵn sàng Cloudflare Quick Tunnel (`src/lib/tunnel.js`):**
+  - Thêm `GET /health` trả về `200 ok`; `TunnelManager` chuyển sang `--protocol http2`, chờ `Registered tunnel connection`, kiểm tra DNS qua `1.1.1.1`/`8.8.8.8` và thăm dò HTTPS `/health` trả `200` trước khi bật mã QR công khai, kèm hiển thị trạng thái chờ chi tiết ngay trên nút bấm.
+- **Hiển thị tương tác khán giả trực tiếp trên Màn người trình bày (`src/ui/presenter.*`):**
+  - Bổ sung lớp cảm xúc bay (`#pReactLayer`) và thông báo câu hỏi Q&A mới (`#pToast`) kèm nút bấm 1-chạm **"Chiếu lên màn"**.
+- **Đồng bộ Trợ lý AI & giao diện header gọn từ bản gốc (`antcoai/html-presenter`):** giữ trọn vẹn Trợ lý AI tích hợp sẵn trong khi vẫn bảo toàn **Tạo mới**, **Xuất PDF**, nút chuyển ngôn ngữ **VI/EN** và **Smart Guides**.
+
+---
+
 ## [1.2.0] - 2026-12-11
 
 Phiên bản cộng đồng lớn biến **HTML Presenter** thành nền tảng trình chiếu tương tác đa phương thức (cả tại hội trường qua Wi-Fi LAN lẫn họp online qua Internet):
