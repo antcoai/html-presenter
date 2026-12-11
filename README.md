@@ -6,16 +6,16 @@ App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **m�
 - **Xuất PDF & `.hpdeck`:** xuất trực tiếp thành PDF 1920×1080 hoặc đóng gói `.zip` / `.hpdeck` (nhấp đúp mở ngay).
 
 ## Cài trên Windows
-1. Lấy file trong `dist/`:
-   - Bộ cài đặt: `HTML Presenter Setup 1.0.0.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
-   - Bản chạy ngay không cần cài: `HTML Presenter-1.0.0-portable.exe`.
+1. Lấy file trong `dist/` (hoặc từ trang **Releases** trên GitHub):
+   - Bộ cài đặt: `HTML Presenter Setup 1.1.0.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
+   - Bản chạy ngay không cần cài: `HTML Presenter-1.1.0-portable.exe`.
 2. Nếu Windows SmartScreen hiện cảnh báo vì app chưa ký số: bấm **More info → Run anyway**.
 3. Khi cắm máy chiếu, bấm `Win + P` chọn **Extend (Mở rộng)**.
 
 ## Cài trên Mac
 1. Lấy file trong `dist/`:
-   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.0.0-arm64-mac.zip`
-   - Mac chip Intel: `HTML Presenter-1.0.0-mac.zip`
+   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.1.0-arm64-mac.zip`
+   - Mac chip Intel: `HTML Presenter-1.1.0-mac.zip`
 2. Giải nén, kéo **HTML Presenter.app** vào **Applications**.
 3. App chưa ký số Apple, nên lần đầu mở: **chuột phải → Open → Open**.
    Nếu macOS báo *"bị hỏng, không thể mở"*, chạy trong Terminal:
@@ -114,12 +114,17 @@ Một **thư mục** (hoặc **.zip** của thư mục đó) có `deck.json` ở
 - Có thể viết ghi chú ngay trong slide: `<aside class="notes">…</aside>`. Phần này không hiện trên màn chiếu.
 - Mọi file (ảnh, font, video) phải nằm trong thư mục gói và dùng đường dẫn tương đối. App chạy được khi không có mạng.
 - **Tương thích:** gói không có `deck.json` nhưng có `assets/config.js` khai báo `window.SLIDES` (kiểu `cho-so-mong-cai`) vẫn mở được.
+- **Mở từng ý (`data-step`):** gắn `data-step="1"`, `data-step="2"`… lên các phần tử cần xuất hiện theo từng lần bấm Next; trong Editor hỗ trợ chỉnh trực tiếp trường **Bước hiện (`data-step`)**, **Smart Guides** căn gióng và thứ tự lớp **Z-index**.
+- Xem lịch sử thay đổi chi tiết tại [CHANGELOG.md](./CHANGELOG.md).
 
 **Hiệu ứng vào slide (tuỳ chọn).** App tải ngầm slide kế tiếp rồi chuyển mờ dần, nên không bị nháy trắng. Muốn hiệu ứng chạy đúng lúc slide hiện ra:
 ```js
 // trong slide
-parent.postMessage({ deck: 'ready' }, '*');            // khi đã tải xong (sau document.fonts.ready)
-addEventListener('message', e => { if (e.data?.deck === 'play') chayHieuUng(); });
+parent.postMessage({ deck: 'ready', steps: 0 }, '*'); // khi đã tải xong (sau document.fonts.ready)
+addEventListener('message', e => {
+  if (e.data?.deck === 'play') chayHieuUng();
+  if (e.data?.deck === 'step') hienBuoc(e.data.step);
+});
 parent.postMessage({ deck: 'nav', delta: 1 }, '*');    // (tuỳ chọn) slide tự yêu cầu sang trang
 ```
 Slide không làm theo giao thức này vẫn chiếu bình thường.
