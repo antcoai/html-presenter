@@ -46,14 +46,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run ${{ matrix.script }}
+      - run: npm run ${{ matrix.script }} -- --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.os }}
           path: |
-            html-presenter/dist/*.exe
-            html-presenter/dist/*.zip
-            html-presenter/dist/*.AppImage
             dist/*.exe
             dist/*.zip
             dist/*.AppImage
