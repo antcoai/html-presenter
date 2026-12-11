@@ -1,7 +1,7 @@
 // Màn chính: gõ mô tả → tạo bộ slide mới và mở trình sửa với trợ lý đang làm.
 (async () => {
   const $ = id => document.getElementById(id);
-  let files = [], style = localStorage.getItem('hp-style') || '', accList = [];
+  let files = [], style = localStorage.getItem('hp-style') || '', accList = [], stylesList = [];
   const err = m => { $('aiErr').textContent = m || ''; $('aiErr').hidden = !m; };
   // trang chủ ↔ bài đang mở
   const bBack = $('bBackDeck'); let title = '';
@@ -53,6 +53,26 @@
   });
   $('aiGear').onclick = () => openSetup();
   $('aiOpenSetup').onclick = () => openSetup('quick');
+  const openWebAi = () => WebAiDialog.open({
+    text: $('aiText').value,
+    style,
+    skills: sk.ids(),
+    files,
+    stylesList,
+    onCreated: () => { $('aiText').value = ''; grow(); files = []; draw(); sk.clear(); hp.cmd('edit', 0); },
+    toast: (m, isErr) => { if (isErr) err(m); },
+  });
+  $('aiOpenWebFromBar').onclick = openWebAi;
+  $('aiWebFree').onclick = openWebAi;
+  $('aiOfflineTpl').onclick = async () => {
+    err('');
+    const b = $('aiOfflineTpl'); b.disabled = true;
+    try {
+      const r = await hp.ai('createStyledTemplate', { title: $('aiText').value.trim().slice(0, 60), style });
+      if (!r.ok) return err(r.error);
+      hp.cmd('edit', 0);
+    } finally { b.disabled = false; }
+  };
   $('aiAcc').onchange = () => {
     localStorage.setItem('hp-ai-account', $('aiAcc').value);
     const cur = accList.find(a => a.id === $('aiAcc').value);
@@ -85,6 +105,7 @@
   addEventListener('keydown', e => { if (e.key === 'Escape') pop(false); });
   const st = await hp.ai('styles');
   if (st.ok) {
+    stylesList = st.list || [];
     if (!st.list.some(s => s.id === style)) style = '';
     const box = $('aiStyles');
     const item = (id, label, desc, img) => {

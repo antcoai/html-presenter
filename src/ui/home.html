@@ -53,8 +53,15 @@
         <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
       </form>
       <div class="aiSetupBar" id="aiSetupBar" hidden>
-        <span>Chưa kết nối AI — Chỉ mất 1 phút với <b>Gemini miễn phí</b>, hoặc dùng Claude / ChatGPT / Ollama.</span>
-        <button type="button" class="btn acc" id="aiOpenSetup">⚡ Thiết lập AI ngay</button>
+        <span>Chưa kết nối AI — Chỉ mất 1 phút với <b>Gemini miễn phí</b>, hoặc dùng Web AI không cần key.</span>
+        <div class="aiSetupActs">
+          <button type="button" class="btn" id="aiOpenWebFromBar">✨ Dùng Web AI miễn phí</button>
+          <button type="button" class="btn acc" id="aiOpenSetup">⚡ Thiết lập AI ngay</button>
+        </div>
+      </div>
+      <div class="aiZeroRow">
+        <button type="button" id="aiWebFree" title="Copy prompt sang ChatGPT / Gemini / Claude Web miễn phí">✨ Dùng Web AI miễn phí</button>
+        <button type="button" id="aiOfflineTpl" title="Tạo ngay 5 slide mẫu theo phong cách đang chọn mà không cần AI">🎨 Tạo mẫu offline theo phong cách</button>
       </div>
       <p class="aiErr" id="aiErr" hidden></p>
       <div class="ideas" id="ideas">
@@ -102,6 +109,7 @@
 <script src="home.js"></script>
 <script src="kynang.js"></script>
 <script src="ai-settings.js"></script>
+<script src="web-ai.js"></script>
 <script src="ai-home.js"></script>
 </body>
 </html>

@@ -12,6 +12,8 @@ const { hash } = require('../lib/htmledit');
 const skills = require('./skills');
 const { Library } = require('./library');
 const { SYSTEM, newDeckDir } = require('./prompt');
+const { renderDeckToDir, LAYOUTS } = require('./render16');
+const { buildWebPrompt, parseWebResponse } = require('./webprompt');
 
 const rid = () => crypto.randomBytes(6).toString('hex');
 const keyOf = d => (d ? d.zip || d.root : '');
@@ -83,6 +85,11 @@ class AiService {
       case 'skillRemove': this.library.remove(args[0]); return { list: this.library.list() };
       case 'skillImport': { const names = await this.library.import(args[0], Buffer.from(String(args[1] || ''), 'base64')); return { names, list: this.library.list() }; }
       case 'newDeck': return this.newDeckFrom(args[0] || {});
+      case 'createStyledTemplate': return this.createStyledTemplate(args[0] || {});
+      case 'buildWebPrompt': return this.buildWebPrompt(args[0] || {});
+      case 'previewWebDeck': return this.previewWebDeck(args[0] || {});
+      case 'importWebDeck': return this.importWebDeck(args[0] || {});
+      case 'layouts': return { list: LAYOUTS };
       case 'providers': return { providers: PROVIDERS, presets: PRESETS };
       case 'testAccount': return this.accounts.testConnection(args[0]);
       case 'listModels': return this.accounts.listModels(args[0]);
@@ -237,6 +244,39 @@ class AiService {
     await this.createDeck(`Bo slide ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`, style || undefined);
     await this.send({ text: `${String(text || '').trim() || 'Làm bài trình bày từ file đính kèm.'}`, accountId, files, skills: picked }, style ? { style } : {});
     return {};
+  }
+  async createStyledTemplate({ title, style }) {
+    const chosen = style && skills.list().some(s => s.id === style) ? style : skills.DEFAULT;
+    const label = skills.get(chosen).label;
+    const deckTitle = String(title || '').trim() || `Mẫu ${label}`;
+    const dir = newDeckDir(this.host.decksDir, deckTitle, chosen);
+    const cfg = path.join(dir, 'assets', 'config.js');
+    if (fs.existsSync(cfg)) {
+      fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(title:\s*)"[^"]*"/, `$1${JSON.stringify(deckTitle)}`), 'utf8');
+    }
+    await this.host.open(dir);
+    return { dir, title: deckTitle, style: chosen };
+  }
+  buildWebPrompt({ text, style, skills: picked, files }) {
+    const skillGuides = [...new Set(Array.isArray(picked) ? picked : [])].slice(0, 6).map(id => {
+      const s = this.library.active(id);
+      return { id: s.id, name: s.name, guide: this.library.guide(id) };
+    });
+    const attachments = (files || []).map(f => {
+      const a = this.attach.get(f.id);
+      return a.kind === 'image' ? { name: a.name, text: '(Ảnh đính kèm)' } : { name: a.name, text: a.text() };
+    });
+    return { prompt: buildWebPrompt({ text, style, skillGuides, attachments }) };
+  }
+  previewWebDeck({ raw }) {
+    const { spec, format, slideCount, layoutsUsed } = parseWebResponse(raw);
+    return { title: spec.title || 'Bài trình bày mới', slideCount, format, style: spec.style || '', layoutsUsed };
+  }
+  async importWebDeck({ raw, style }) {
+    const { spec, format } = parseWebResponse(raw);
+    const res = renderDeckToDir({ spec, parentDir: this.host.decksDir, style });
+    await this.host.open(res.dir);
+    return { ...res, format };
   }
   dispose() { if (this.run) this.run.abort.abort(); this.accounts.killAll(); if (this._mcp) this._mcp.close(); }
 }
