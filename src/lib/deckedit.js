@@ -51,7 +51,9 @@ class DeckEditor {
     fs.copyFileSync(abs, dst);
     this.backedUp.add(abs);
   }
-  write(abs, text) { this.backup(abs); fs.writeFileSync(abs, text); }
+  /** onTouch: trợ lý AI gắn vào trong lúc ghi, để biết file nào đổi (hoàn tác cả lượt). */
+  touch(abs) { if (this.onTouch) this.onTouch(abs); }
+  write(abs, text) { this.touch(abs); this.backup(abs); fs.writeFileSync(abs, text); }
 
   /** HTML slide cho trình sửa (có data-hp). */
   annotated(rel) { return annotate(fs.readFileSync(this.abs(rel), 'utf8'), EDIT_HEAD); }
@@ -105,6 +107,7 @@ class DeckEditor {
       .replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'anh';
     let f = base + ext, n = 1;
     while (fs.existsSync(path.join(dir, f))) f = `${base}-${++n}${ext}`;
+    this.touch(path.join(dir, f));
     fs.writeFileSync(path.join(dir, f), buf);
     const slideDir = path.dirname(this.slideAbs(rel));
     return path.relative(slideDir, path.join(dir, f)).split(path.sep).join('/');
@@ -135,7 +138,7 @@ class DeckEditor {
       .map(([k, v]) => `${key(k)}: ${lit(v)}`).join(', ') + ' }').join(',\n');
     const re = /window\.SLIDES\s*=\s*\[[\s\S]*?\n\s*\];?/;
     if (!re.test(L.code)) throw new Error('Không tìm thấy khối window.SLIDES = [...] trong assets/config.js');
-    this.write(L.file, L.code.replace(re, `window.SLIDES = [\n${body}\n];`));
+    this.write(L.file, L.code.replace(re, () => `window.SLIDES = [\n${body}\n];`));
   }
   /** action: meta {i, title, notes, transition} | move {from, to} | delete {i} | duplicate {i} | add {after} */
   slides(action, a) {
@@ -158,6 +161,7 @@ class DeckEditor {
         const abs = this.abs(full(it));
         const trash = path.join(this.deck.root, '.hp-backup', this.session, 'da-xoa', path.basename(abs));
         fs.mkdirSync(path.dirname(trash), { recursive: true });
+        this.touch(abs);
         if (fs.existsSync(abs)) fs.renameSync(abs, trash);
         select = Math.min(a.i, items.length - 1); break;
       }
@@ -173,6 +177,7 @@ class DeckEditor {
         while (fs.existsSync(path.join(dir, f))) f = `${n}-${stem}-${++k}.html`;
         let html = fs.readFileSync(srcAbs, 'utf8');
         if (action === 'add') html = blankFrom(html);
+        this.touch(path.join(dir, f));
         fs.writeFileSync(path.join(dir, f), html);
         const rel = path.relative(this.deck.root, path.join(dir, f)).split(path.sep).join('/');
         const it = { file: L.prefix ? rel.slice(L.prefix.length) : rel, title: action === 'add' ? 'Slide mới' : (src.title || '') + ' (bản sao)' };
@@ -184,6 +189,18 @@ class DeckEditor {
     this.writeList(L);
     this.o.reload();
     return { select };
+  }
+
+  /** Thêm nhiều slide một lần tại vị trí pos: [{rel, html, title, notes, transition}] */
+  addSlides(pos, list) {
+    const L = this.readList();
+    for (const s of list) this.write(this.abs(s.rel), s.html);
+    L.items.splice(pos, 0, ...list.map(s => ({
+      file: L.prefix && s.rel.startsWith(L.prefix) ? s.rel.slice(L.prefix.length) : s.rel, title: s.title,
+      ...(s.notes ? { notes: s.notes } : {}), ...(s.transition && s.transition !== 'fade' ? { transition: s.transition } : {}),
+    })));
+    this.writeList(L);
+    this.o.reload();
   }
 
   /** Nén toàn bộ thư mục bộ slide (trừ bản sao lưu) thành .zip */

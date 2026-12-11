@@ -182,6 +182,8 @@
       if (isPresenter && !r.state.showing) location.href = '/';
       return r;
     },
+    ai: (name, ...args) => fetch('/api/ai/' + name, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hp': '1' }, body: JSON.stringify({ args }) }).then(r => r.json()),
+    aiAttach: (name, buf) => fetch('/api/ai/attach?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'x-hp': '1' }, body: buf }).then(r => r.json()),
     openDialog,
     openPath: async p => { const r = await post('/api/open', { path: p }); if (r.error) toast(r.error); return r.deck || null; },
     forgetRecent: p => post('/api/forget', { path: p }),

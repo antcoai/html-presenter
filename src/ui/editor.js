@@ -780,7 +780,7 @@
     if (+it.dataset.i !== idx) loadSlide(+it.dataset.i);
   });
   let dragI = null;
-  $('slideList').addEventListener('dragstart', e => { const it = e.target.closest('.si'); if (!it) return; dragI = +it.dataset.i; it.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+  $('slideList').addEventListener('dragstart', e => { const it = e.target.closest('.si'); if (!it) return; dragI = +it.dataset.i; it.classList.add('dragging'); e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/x-hp-slide', it.dataset.i); });
   $('slideList').addEventListener('dragover', e => { const it = e.target.closest('.si'); if (dragI === null || !it) return; e.preventDefault(); $('slideList').querySelectorAll('.dragover').forEach(x => x.classList.remove('dragover')); it.classList.add('dragover'); });
   $('slideList').addEventListener('dragend', () => { dragI = null; $('slideList').querySelectorAll('.dragover,.dragging').forEach(x => x.classList.remove('dragover', 'dragging')); });
   $('slideList').addEventListener('drop', async e => {
@@ -795,11 +795,11 @@
 
   // ───────────── thư viện component ─────────────
   function switchTab(t) {
-    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    document.querySelectorAll('.tab[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     $('paneSlides').classList.toggle('on', t === 'slides'); $('paneComps').classList.toggle('on', t === 'comps');
     if (t === 'comps' && !comps.length) loadComps();
   }
-  document.querySelectorAll('.tab').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+  document.querySelectorAll('.tab[data-tab]').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
   async function loadComps() {
     const r = await hp.edit.components(); if (!r.ok) return toast(r.error, true);
     comps = r.list;
@@ -831,7 +831,6 @@
     if (!r.ok) return toast(r.error, true);
     saved(); loadSlide(idx, r.selectId); updateHistory();
   }
-  $('bComp').onclick = () => switchTab('comps');
   $('bText').onclick = async () => { if (!comps.length) await loadComps(); insertComp('para', 140, 420); };
 
   // ───────────── ảnh ─────────────
@@ -875,11 +874,15 @@
   hp.on('deck', d => {
     if (!d) return;
     const prev = deck.slides.map(s => s.file).join('|');
+    const other = d.base !== deck.base;   // trợ lý (hoặc màn chính) mở bộ slide khác
+    const gone = !other && !d.slides.some(s => s.file === file);
     deck = d;
+    if (!other && !gone) idx = d.slides.findIndex(s => s.file === file);
     if (d.slides.map(s => s.file).join('|') !== prev) thumbs = d.slides.map(() => null);
     renderList(); markList();
     if (!sel) renderInspector();
     $('docTitle').textContent = d.title;
+    if (other || gone) { if (pend) { clearTimeout(pend.t); pend = null; } editing = null; sel = null; loadSlide(other ? 0 : idx); }
     if (deckUpdatedResolve) deckUpdatedResolve();
   });
   hp.on('thumb', (i, url) => {
@@ -893,6 +896,9 @@
     if (fr && fr.src) fr.src = fr.dataset.src + '?t=' + Date.now();
   });
 
+  // Trợ lý AI vừa sửa slide: tải lại slide đang xem (trừ khi người dùng đang gõ dở trong slide).
+  hp.on('ai-changed', ({ files }) => { if (files.includes(file) && !editing) loadSlide(idx, idOf(sel)); });
+
   // ───────────── khởi động ─────────────
   $('docTitle').textContent = deck.title;
   document.title = 'Chỉnh sửa — ' + deck.title;
@@ -900,5 +906,5 @@
   renderList();
   fit();
   loadSlide(idx);
-  window.__editor = { srcExpect: el => (srcOf(el) || [])[0], get sel() { return sel; }, get doc() { return doc; }, get file() { return file; }, select, op, loadSlide, preview, insertComp, startEdit, commitEdit, liveStyle, flushStyle, get queue() { return queue; }, chain, pick };
+  window.__editor = { srcExpect: el => (srcOf(el) || [])[0], get sel() { return sel; }, get doc() { return doc; }, get file() { return file; }, get idx() { return idx; }, get slides() { return deck.slides; }, get selName() { return sel ? friendly(sel) : ''; }, clearSel() { select(null); }, get selHtml() { if (!sel) return ''; const c = sel.cloneNode(true); [c, ...c.querySelectorAll('[data-hp]')].forEach(x => x.removeAttribute('data-hp')); return c.outerHTML; }, async settle() { commitEdit(); flushStyle(); await queue; }, toast, select, op, loadSlide, preview, insertComp, startEdit, commitEdit, liveStyle, flushStyle, get queue() { return queue; }, chain, pick };
 })();

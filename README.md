@@ -84,6 +84,18 @@ Mở gói → bấm **Chỉnh sửa** (hoặc ⌘E). Mọi thay đổi ghi thẳ
 
 Gói mở từ `.zip` được sửa trên bản giải nén tạm: bấm **Lưu .zip** để giữ lại. Bản localhost cũng có trình sửa (nút **Chỉnh sửa** ở trang chính); **Lưu .zip** ở đó ghi `<tên>.zip` cạnh thư mục gói.
 
+## Trợ lý AI (Claude, ChatGPT)
+
+Trong trình sửa, khung **Trợ lý AI** nằm ở cột phải (tab cạnh **Thuộc tính**), kèm thanh chat dưới slide: gõ yêu cầu ở đó, trang đang mở tự đính kèm. Ở màn chính có ô **Tạo bài trình bày bằng AI**. Trợ lý tạo slide theo chuẩn trong `src/ai/chuan/`, tự chụp ảnh xem lại, và sửa thẳng vào bộ slide.
+
+- **Kết nối:** cần cài Claude CLI (`npm install -g @anthropic-ai/claude-code`) hoặc Codex CLI cho ChatGPT (`npm install -g @openai/codex`). Bấm ⚙ để đăng nhập bằng gói Claude/ChatGPT, thêm nhiều tài khoản, hoặc nhập khoá API. Tài khoản hết lượt thì tự chuyển sang tài khoản khác đang đăng nhập.
+- **Đính kèm:** ảnh, PDF, Word, PowerPoint, Excel, văn bản (tối đa 40 MB). PDF dạng ảnh quét không đọc được chữ.
+- **Hoàn tác lượt này:** trả mọi slide về trước lượt đó (dùng được tới khi tắt app). Ctrl/⌘Z vẫn hoàn tác từng slide.
+- **An toàn:** trợ lý chỉ có bộ công cụ làm slide và tìm web, không chạy lệnh, không đọc file máy; không thêm được script, iframe hay tài nguyên Internet vào slide; không đè lên chỗ người dùng vừa sửa tay. Nội dung slide và file đính kèm mà trợ lý đọc được gửi tới Anthropic/OpenAI.
+- Bộ mới nằm ở `Documents/HTML Presenter/` (app) hoặc `<thư mục gốc>/bo-slide-ai/` (bản web). Trò chuyện và khoá API lưu trên máy, quyền chỉ chủ máy đọc.
+
+Mã nguồn: `src/ai/` (`service.js` điều phối, `tools.js` bộ công cụ, `run.js` chạy CLI, `guard.js` kiểm nội dung), giao diện `src/ui/ai.js`.
+
 ## Bản chạy trên trình duyệt (localhost)
 Không cần cài app, chạy được trên Linux, Mac và Windows (cần Node.js):
 ```

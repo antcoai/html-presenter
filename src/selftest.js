@@ -16,6 +16,7 @@ module.exports = async function selftest(h) {
   };
   const key = (w, key) => h.onInput({ preventDefault() {} }, { type: 'keyDown', key });
   if (process.env.HP_PERF) { try { await perfTest(h); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
+  if (process.env.HP_AITEST) { try { await aiTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_EDITTEST2) { try { await editTest2(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_EDITTEST) { try { await editTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   try {
@@ -217,4 +218,20 @@ async function editTest2(h, shot) {
   const s4 = h.deck().slides[4];
   log('slide transition', s4.transition, s4.transitionDuration);
   await shot(h.win.editor, 'f04-slide');
+}
+
+// HP_AITEST=<mã tài khoản>: chạy thật một lượt trợ lý AI trên một BẢN SAO của gói.
+async function aiTest(h, shot) {
+  await wait(2500);
+  h.openEditor(0);
+  await wait(4000);
+  const w = h.win.editor;
+  const ev = x => w.webContents.executeJavaScript(x);
+  console.log('SEND', JSON.stringify(await ev(`hp.ai('send', ${JSON.stringify({ accountId: process.env.HP_AITEST, text: 'Đổi tiêu đề slide 3 thành "Thử trong app", xem lại ảnh slide 3 và cho biết có thấy đủ chữ không.' })})`)));
+  for (let i = 0; i < 80; i++) { await wait(1500); if (!(await ev(`hp.ai('state')`)).running) break; }
+  const s = await ev(`hp.ai('state')`);
+  console.log('MSG', JSON.stringify(s.messages[s.messages.length - 1]));
+  console.log('NEW', JSON.stringify(await ev(`hp.ai('newDeck', { text: '' })`)));
+  await wait(800);
+  await shot(w, 'ai-editor');
 }

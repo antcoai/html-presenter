@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Số liệu nổi bật</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .nums{position:absolute;left:140px;top:360px;width:900px;display:grid;grid-template-columns:1fr 1fr;gap:70px 60px}
+  .bars{position:absolute;right:140px;top:360px;width:620px;padding:44px 46px;border-radius:28px;background:var(--navy);color:#fff}
+  .bars .row{justify-content:space-between;margin-top:30px;font-size:21px}
+  .bars .row:first-of-type{margin-top:26px}
+  .bars .bar-track{margin-top:12px;background:rgba(255,255,255,.12)}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">II. Phần thứ hai</div>
+  <div class="head">
+    <h2 class="h2" data-a="up">Kết quả sau <em>30 ngày</em></h2>
+  </div>
+  <div class="nums">
+    <div data-a="up" style="--d:2"><div class="big-num"><span data-count="436" data-delay="2"></span></div><div class="lbl">chỉ số thứ nhất</div></div>
+    <div data-a="up" style="--d:3"><div class="big-num"><span data-count="2369" data-delay="3"></span></div><div class="lbl">chỉ số thứ hai</div></div>
+    <div data-a="up" style="--d:4"><div class="big-num"><span data-count="98.5" data-dec="1" data-delay="4"></span><small>%</small></div><div class="lbl">tỉ lệ hoàn thành</div></div>
+    <div data-a="up" style="--d:5"><div class="big-num"><span data-count="12" data-delay="5"></span><small>đơn vị</small></div><div class="lbl">tham gia</div></div>
+  </div>
+  <div class="bars" data-a="right" style="--d:3">
+    <div class="up" style="color:var(--mint-2)">Tiến độ theo hạng mục</div>
+    <div class="row"><span>Hạng mục A</span><b>95%</b></div><div class="bar-track"><div class="bar-fill" style="--w:95%;--d:4"></div></div>
+    <div class="row"><span>Hạng mục B</span><b>87%</b></div><div class="bar-track"><div class="bar-fill" style="--w:87%;--d:5"></div></div>
+    <div class="row"><span>Hạng mục C</span><b>79%</b></div><div class="bar-track"><div class="bar-fill" style="--w:79%;--d:6"></div></div>
+  </div>
+  <p class="note">Nguồn: [ghi nguồn số liệu, ngày cập nhật].</p>
+</section></div>
+</body>
+</html>
