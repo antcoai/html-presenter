@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Màn người trình bày</title>
+<link rel="stylesheet" href="presenter.css">
+</head>
+<body>
+<header class="bar">
+  <div class="drag"></div>
+  <div class="timer">
+    <span id="elapsed" class="mono">0:00:00</span>
+    <button id="tPause" class="ib" title="Tạm dừng / tiếp tục đồng hồ"><svg viewBox="0 0 24 24"><path id="tIcon" d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
+    <button id="tReset" class="ib" title="Đặt lại đồng hồ"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+  </div>
+  <div class="title" id="deckTitle"></div>
+  <div class="right">
+    <span id="clock" class="mono clock"></span>
+    <div class="menu">
+      <button id="bDisplay" class="tb" title="Thiết lập màn hình"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4" /></svg><span>Màn hình</span><svg class="caret" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div class="pop" id="displayPop"></div>
+    </div>
+    <button id="bEnd" class="tb end">Kết thúc trình chiếu</button>
+  </div>
+</header>
+
+<main>
+  <section class="left">
+    <div class="curwrap">
+      <div id="cur" class="slidebox"></div>
+      <div id="curCover" class="covermsg"></div>
+      <div id="jump" class="jump"></div>
+    </div>
+    <div class="tools">
+      <div class="grp">
+        <button class="tool" id="bGrid" title="Xem tất cả slide (G)"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></button>
+        <button class="tool" id="bBlack" title="Màn đen (B)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="1.5" class="fill"/><path d="M8 21h8"/></svg></button>
+        <button class="tool" id="bWhite" title="Màn trắng (W)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="1.5"/><path d="M8 21h8"/></svg></button>
+        <button class="tool" id="bReplay" title="Chạy lại hiệu ứng (R)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+        <button class="tool" id="bSwap" title="Đổi màn chiếu ↔ người trình bày"><svg viewBox="0 0 24 24"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg></button>
+      </div>
+      <div class="nav">
+        <button class="navb" id="bPrev" title="Slide trước (←)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="pos">Slide <b id="pos">1</b> / <span id="total">1</span></span>
+        <button class="navb" id="bNext" title="Slide sau (→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="right">
+    <div class="label">Tiếp theo</div>
+    <div class="nextwrap">
+      <div id="next" class="slidebox"></div>
+      <div id="nextEnd" class="covermsg">Kết thúc trình chiếu</div>
+    </div>
+    <div class="nexttitle" id="nextTitle"></div>
+    <div class="notesHead">
+      <div class="label">Ghi chú</div>
+      <div class="zoom">
+        <button class="ib" id="nMinus" title="Thu nhỏ chữ ghi chú">A−</button>
+        <button class="ib" id="nPlus" title="Phóng to chữ ghi chú">A+</button>
+      </div>
+    </div>
+    <div id="notes" class="notes"></div>
+  </aside>
+</main>
+
+<footer id="strip" class="strip"></footer>
+
+<div id="grid" class="grid">
+  <div class="gridHead">
+    <h2>Tất cả slide</h2>
+    <button class="tb" id="gridClose">Đóng (Esc)</button>
+  </div>
+  <div id="gridList" class="gridList"></div>
+</div>
+
+<script src="slideview.js"></script>
+<script src="presenter.js"></script>
+</body>
+</html>

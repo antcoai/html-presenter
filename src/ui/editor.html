@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chỉnh sửa slide</title>
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<header class="top">
+  <div class="drag"></div>
+  <div class="brand">
+    <button class="tb ghost" id="bBack" title="Về màn chính"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <b>Chỉnh sửa</b><span id="docTitle" class="doc"></span>
+  </div>
+  <div class="acts">
+    <button class="tb" id="bUndo" title="Hoàn tác (Ctrl/⌘Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="tb" id="bRedo" title="Làm lại (Ctrl/⌘⇧Z)" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb" id="bText" title="Thêm khối chữ"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Chữ</button>
+    <button class="tb" id="bImage" title="Thêm ảnh từ máy"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>Ảnh</button>
+    <button class="tb" id="bComp" title="Thư viện component"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>Thành phần</button>
+    <span class="sep"></span>
+    <button class="tb" id="bPreview" title="Xem hiệu ứng của slide (P)"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Xem hiệu ứng</button>
+    <button class="tb" id="bZip" title="Lưu toàn bộ bộ slide thành file .zip"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Lưu .zip</button>
+    <button class="tb primary" id="bPlay" title="Trình chiếu từ slide này"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button>
+  </div>
+</header>
+
+<div id="zipNote" class="banner" hidden>Bộ slide mở từ file .zip: thay đổi đang lưu ở bản giải nén tạm. Bấm <b>Lưu .zip</b> để giữ lại.</div>
+
+<main>
+  <aside class="left">
+    <div class="tabs">
+      <button class="tab on" data-tab="slides">Slide</button>
+      <button class="tab" data-tab="comps">Thành phần</button>
+    </div>
+    <div class="pane on" id="paneSlides">
+      <div id="slideList" class="slideList"></div>
+      <button class="addSlide" id="bAddSlide"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Slide mới</button>
+    </div>
+    <div class="pane" id="paneComps">
+      <p class="hint">Bấm để chèn vào slide. Chọn một khối trên slide rồi bấm <b>Lưu thành component</b> để thêm vào mục “Của tôi”.</p>
+      <div id="compList"></div>
+    </div>
+  </aside>
+
+  <section class="canvas" id="canvas">
+    <div class="stageWrap" id="stageWrap">
+      <iframe id="frame" title="slide"></iframe>
+      <div class="overlay" id="overlay">
+        <div class="hover" id="hoverBox"></div>
+        <div class="sel" id="selBox">
+          <span class="tag" id="selTag"></span>
+          <i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>
+          <i class="h e" data-h="e"></i><i class="h s" data-h="s"></i>
+        </div>
+      </div>
+    </div>
+    <div class="loading" id="loading">Đang tải slide…</div>
+  </section>
+
+  <aside class="right" id="inspector"></aside>
+</main>
+
+<footer class="status">
+  <span id="stLeft">Nhấp để chọn · Nhấp tiếp để chọn khối bên trong · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá</span>
+  <span id="stRight"></span>
+</footer>
+
+<input type="file" id="filePick" accept="image/*" hidden>
+<div id="toast" class="toast"></div>
+
+<script src="slideview.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

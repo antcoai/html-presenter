@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>HTML Presenter</title>
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<!-- ───── Thanh trên (ribbon gọn) ───── -->
+<header class="top">
+  <div class="drag"></div>
+  <div class="brand"><span class="logo">▶</span><b>HTML Presenter</b><span id="docTitle" class="doc"></span></div>
+  <div class="acts">
+    <button class="btn" id="bOpen"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Mở gói…</button>
+    <div class="menu">
+      <button class="btn" id="bScreen" disabled><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span id="screenLbl">Màn chiếu: Tự động</span></button>
+      <div class="pop" id="screenPop"></div>
+    </div>
+    <button class="btn" id="bEdit" disabled title="Chỉnh sửa slide (E)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Chỉnh sửa</button>
+    <div class="split">
+      <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (⌘⇧↵ / F5)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu từ đầu</button>
+      <button class="btn primary2" id="bFromCur" disabled title="Trình chiếu từ slide đang chọn (⌘↵)">Từ slide này</button>
+    </div>
+  </div>
+</header>
+
+<!-- ───── Màn bắt đầu (chưa mở gói) ───── -->
+<section id="start" class="start">
+  <div class="startIn">
+    <h1>Trình chiếu slide HTML</h1>
+    <p class="sub">Mở một gói slide, cắm máy chiếu, bấm <b>Trình chiếu</b>. Slide lên màn chiếu, còn màn này hiện ghi chú, đồng hồ và slide kế tiếp.</p>
+    <div id="drop" class="drop">
+      <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a></span></div>
+    </div>
+    <div id="recentBox" class="recentBox">
+      <h3>Gần đây</h3>
+      <div id="recent" class="recent"></div>
+    </div>
+    <details class="spec">
+      <summary>Chuẩn gói slide</summary>
+      <p>Một thư mục (hoặc file .zip) có <code>deck.json</code> ở gốc. Mỗi slide là một file HTML 1920×1080:</p>
+<pre>{
+  "title": "Tên bài trình bày",
+  "size": [1920, 1080],
+  "slides": [
+    { "file": "slides/01-bia.html", "title": "Trang bìa",
+      "notes": "Ghi chú người nói…" },
+    "slides/02-noi-dung.html"
+  ]
+}</pre>
+      <p>Có thể viết ghi chú ngay trong slide bằng <code>&lt;aside class="notes"&gt;…&lt;/aside&gt;</code>. Phần này không hiện trên màn chiếu. Gói kiểu <code>assets/config.js</code> (<code>window.SLIDES</code>) cũng mở được.</p>
+      <p>Để hiệu ứng chạy đúng lúc slide xuất hiện, slide có thể gửi <code>parent.postMessage({deck:'ready'},'*')</code> khi đã tải xong và lắng nghe <code>{deck:'play'}</code> để bắt đầu hiệu ứng.</p>
+    </details>
+  </div>
+</section>
+
+<!-- ───── Màn soạn/xem trước (đã mở gói) ───── -->
+<section id="work" class="work">
+  <nav id="list" class="list"></nav>
+  <div class="stagecol">
+    <div class="stagewrap"><div id="preview" class="slidebox"></div></div>
+    <div class="notesbox">
+      <div class="nh">Ghi chú</div>
+      <div id="notes" class="notes"></div>
+    </div>
+  </div>
+</section>
+
+<footer class="status">
+  <span id="stLeft">Chưa mở gói slide</span>
+  <span id="stRight"></span>
+</footer>
+
+<script src="slideview.js"></script>
+<script src="home.js"></script>
+</body>
+</html>

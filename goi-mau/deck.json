@@ -1,0 +1,10 @@
+{
+  "title": "Gói slide mẫu",
+  "size": [1920, 1080],
+  "slides": [
+    { "file": "slides/01-bia.html", "title": "Trang bìa",
+      "notes": "Ghi chú viết trong deck.json.\nChỉ hiện trên màn người trình bày." },
+    { "file": "slides/02-noi-dung.html" },
+    "slides/03-cam-on.html"
+  ]
+}

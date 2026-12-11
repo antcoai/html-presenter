@@ -1,0 +1,460 @@
+'use strict';
+const { app, BrowserWindow, protocol, net, screen, ipcMain, dialog, Menu, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { pathToFileURL } = require('url');
+const { loadDeck, safeResolve } = require('./lib/deck');
+const { DeckEditor } = require('./lib/deckedit');
+const { pickDisplays } = require('./lib/displays');
+const { keyAction } = require('./lib/keys');
+
+const isMac = process.platform === 'darwin';
+const OFF = !!process.env.HP_SHOT; // chế độ tự kiểm tra: vẽ ngoài màn hình, chụp ảnh
+const UI = f => path.join(__dirname, 'ui', f);
+const PAGE = f => `hp://app/${f}`;
+const PRELOAD = path.join(__dirname, 'preload.js');
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'hp',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
+}]);
+
+// ───────────────────────── Trạng thái ─────────────────────────
+let deck = null;          // {root,title,size,slides,source,id,zip}
+const thumbMap = new Map(); // file slide → dataURL ảnh thu nhỏ
+const thumbsArr = () => (deck ? deck.slides.map(s => thumbMap.get(s.file) || null) : []);
+const editor = new DeckEditor({
+  deck: () => deck,
+  reload: () => reloadDeck(),
+  componentsFile: path.join(app.getPath(OFF ? 'temp' : 'userData'), OFF ? 'hp-selftest-components.json' : 'components.json'),
+});
+const st = {
+  index: 0, screen: null, showing: false, single: false, view: 'audience', // view: màn đang hiện khi chỉ có 1 màn
+  timer: { running: false, startedAt: 0, acc: 0 },
+};
+let digits = '', digitsTimer = null, gridOpen = false;
+let win = { home: null, editor: null, audience: null, presenter: null };
+
+// ───────────────────────── Tuỳ chọn ─────────────────────────
+const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
+let prefs = { recent: [], audienceDisplayId: null, swapped: false, notesSize: 22 };
+function loadPrefs() { try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {} }
+function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 2)); } catch {} }
+
+// ───────────────────────── Gửi trạng thái ─────────────────────────
+function allWins() { return Object.values(win).filter(w => w && !w.isDestroyed()); }
+function send(ch, ...a) { allWins().forEach(w => w.webContents.send(ch, ...a)); }
+function snapshot() { return { ...st, timer: { ...st.timer }, total: deck ? deck.slides.length : 0, digits }; }
+function broadcast() { send('state', snapshot()); }
+function deckInfo() {
+  if (!deck) return null;
+  const { root, title, size, slides, source, id, zip } = deck;
+  return { root, title, size, slides, source, zip: zip || null, base: `/deck/${id}/` };
+}
+function displaysInfo() {
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id, primary: d.id === primary, label: d.label || (d.id === primary ? 'Màn hình chính' : `Màn hình ${i + 1}`),
+    size: `${d.size.width}×${d.size.height}`,
+  }));
+}
+
+// ───────────────────────── Mở gói ─────────────────────────
+async function openPackage(p) {
+  let dir = p;
+  if (/\.zip$/i.test(p) && fs.statSync(p).isFile()) {
+    const extract = require('extract-zip');
+    const h = crypto.createHash('sha1').update(p + fs.statSync(p).mtimeMs).digest('hex').slice(0, 12);
+    dir = path.join(app.getPath('temp'), 'html-presenter', h);
+    if (!fs.existsSync(dir)) await extract(p, { dir });
+  }
+  const d = loadDeck(dir);
+  d.id = crypto.randomBytes(4).toString('hex');
+  if (dir !== p) d.zip = p;
+  deck = d;
+  thumbMap.clear();
+  st.index = 0; st.screen = null;
+  prefs.recent = [{ path: p, title: d.title, count: d.slides.length },
+    ...prefs.recent.filter(r => r.path !== p)].slice(0, 8);
+  savePrefs();
+  buildMenu();
+  send('deck', deckInfo());
+  broadcast();
+  makeThumbs(d);
+  return deckInfo();
+}
+
+function reloadDeck() {
+  if (!deck) return;
+  const d = loadDeck(deck.root);
+  d.id = deck.id; d.zip = deck.zip;
+  deck = d;
+  st.index = Math.min(st.index, d.slides.length - 1);
+  send('deck', deckInfo());
+  broadcast();
+  makeThumbs(d, d.slides.map(s => s.file).filter(f => !thumbMap.has(f)));
+}
+
+// hp://app/<trang giao diện>  và  hp://app/deck/<id>/<file của bộ slide>  (cùng origin → trình sửa đọc được DOM slide)
+const HIDE_NOTES = '<style data-hp>aside.notes{display:none!important}</style>';
+const HTML_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' };
+async function serveApp(req) {
+  const u = new URL(req.url);
+  const p = decodeURIComponent(u.pathname);
+  if (!p.startsWith('/deck/')) {
+    const page = p === '/' ? 'home.html' : p.slice(1);
+    if (!/^[\w.-]+$/.test(page) || !fs.existsSync(UI(page))) return new Response('Không có', { status: 404 });
+    return net.fetch(pathToFileURL(UI(page)).toString());
+  }
+  const [, , id, ...rest] = p.split('/');
+  if (!deck || id !== deck.id) return new Response('Gói đã đóng', { status: 404 });
+  const rel = rest.join('/');
+  const file = safeResolve(deck.root, rel);
+  if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return new Response('Không có', { status: 404 });
+  if (/\.html?$/i.test(file)) {
+    if (u.searchParams.has('hpedit')) {
+      try { return new Response(editor.annotated(rel), { headers: HTML_HEADERS }); }
+      catch (e) { return new Response(String(e.message), { status: 500 }); }
+    }
+    let html = fs.readFileSync(file, 'utf8');
+    html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, HIDE_NOTES + '</head>') : HIDE_NOTES + html;
+    return new Response(html, { headers: HTML_HEADERS });
+  }
+  return net.fetch(pathToFileURL(file).toString(), { headers: req.headers, method: req.method });
+}
+
+// Ảnh thu nhỏ: chụp từng slide trong cửa sổ ẩn (offscreen), sau khi hiệu ứng chạy xong.
+let thumbQueue = Promise.resolve();
+function makeThumbs(d, files) {
+  files = files || d.slides.map(s => s.file);
+  if (!files.length) return thumbQueue;
+  thumbQueue = thumbQueue.then(() => makeThumbsNow(d, files)).catch(() => {});
+  return thumbQueue;
+}
+async function makeThumbsNow(d, files) {
+  const [W, H] = d.size;
+  const w = new BrowserWindow({
+    show: false, width: W, height: H, useContentSize: true, frame: false,
+    webPreferences: { offscreen: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+  });
+  w.webContents.setAudioMuted(true);
+  w.webContents.setFrameRate(30);
+  try {
+    for (const file of files) {
+      // Không chụp khi đang trình chiếu: nhường máy cho màn chiếu (tránh giật khi chuyển slide).
+      while (st.showing && !OFF) await new Promise(r => setTimeout(r, 1000));
+      if (!deck || deck.id !== d.id || w.isDestroyed()) break;
+      await w.loadURL(`hp://app/deck/${d.id}/${encodeURI(file)}`).catch(() => {});
+      await new Promise(r => setTimeout(r, 2200));
+      if (!deck || deck.id !== d.id || w.isDestroyed()) break;
+      const img = await w.webContents.capturePage();
+      if (img.isEmpty()) continue;
+      const url = 'data:image/jpeg;base64,' + img.resize({ width: 480, quality: 'good' }).toJPEG(82).toString('base64');
+      thumbMap.set(file, url);
+      const i = deck.slides.findIndex(s => s.file === file);
+      if (i >= 0) send('thumb', i, url);
+    }
+  } finally { if (!w.isDestroyed()) w.destroy(); }
+}
+
+// ───────────────────────── Lệnh ─────────────────────────
+function go(n) {
+  if (!deck) return;
+  const total = deck.slides.length;
+  st.index = Math.max(0, Math.min(total - 1, n));
+  st.screen = null;
+  if (st.showing && !st.timer.running && st.timer.acc === 0) timerStart();
+  broadcast();
+}
+function timerStart() { st.timer.running = true; st.timer.startedAt = Date.now(); }
+function timerPause() { if (st.timer.running) { st.timer.acc += Date.now() - st.timer.startedAt; st.timer.running = false; } }
+
+function run(type, arg) {
+  if (!deck && type !== 'open') return;
+  switch (type) {
+    case 'next':
+      if (st.screen === 'end') endShow();
+      else if (st.screen) { st.screen = null; broadcast(); }
+      else if (st.showing && st.index === deck.slides.length - 1) { st.screen = 'end'; broadcast(); }
+      else go(st.index + 1);
+      break;
+    case 'prev': if (st.screen) { st.screen = null; broadcast(); } else go(st.index - 1); break;
+    case 'goto': go(Number(arg)); break;
+    case 'first': go(0); break;
+    case 'last': go(deck.slides.length - 1); break;
+    case 'black': case 'white': st.screen = st.screen === type ? null : type; broadcast(); break;
+    case 'replay': send('replay'); break;
+    case 'grid': if (st.showing) send('grid'); break;
+    case 'gridState': gridOpen = !!arg; break;
+    case 'toggleView': toggleView(); break;
+    case 'swap': swapDisplays(); break;
+    case 'setAudienceDisplay': prefs.audienceDisplayId = arg; prefs.swapped = false; savePrefs(); if (st.showing) layout(); send('displays', displaysInfo(), prefs); break;
+    case 'start': startShow(arg == null ? 0 : Number(arg)); break;
+    case 'edit': openEditor(arg); break;
+    case 'end': endShow(); break;
+    case 'timerToggle': st.timer.running ? timerPause() : timerStart(); broadcast(); break;
+    case 'timerReset': st.timer = { running: st.timer.running, startedAt: Date.now(), acc: 0 }; broadcast(); break;
+    case 'notesSize': prefs.notesSize = Math.max(14, Math.min(48, Number(arg))); savePrefs(); send('prefs', prefs); break;
+  }
+}
+
+function onInput(e, input) {
+  const a = keyAction(input);
+  if (!a || !st.showing) return;
+  e.preventDefault();
+  if (a.type === 'digit') {
+    digits = (digits + a.value).slice(-3);
+    clearTimeout(digitsTimer);
+    digitsTimer = setTimeout(() => { digits = ''; broadcast(); }, 2500);
+    broadcast();
+    return;
+  }
+  if ((a.type === 'next' && input.key === 'Enter') && digits) {
+    const n = Number(digits) - 1; digits = ''; clearTimeout(digitsTimer); go(n); return;
+  }
+  if (digits) { digits = ''; clearTimeout(digitsTimer); }
+  if (a.type === 'end' && gridOpen) { send('grid', false); return; }
+  if (a.type !== 'noop') run(a.type);
+}
+
+// ───────────────────────── Cửa sổ ─────────────────────────
+function webPrefs(extra = {}) {
+  if (OFF) extra = { offscreen: true, ...extra };
+  return {
+    preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false,
+    autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false, ...extra,
+  };
+}
+
+function createHome() {
+  win.home = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 900, minHeight: 600, show: false,
+    title: 'HTML Presenter', backgroundColor: '#f3f2f1',
+    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    webPreferences: webPrefs(),
+  });
+  win.home.loadURL(PAGE('home.html'));
+  win.home.once('ready-to-show', () => { if (!OFF) win.home.show(); });
+  win.home.on('closed', () => { win.home = null; if (!isMac) app.quit(); });
+  blockNav(win.home);
+}
+
+function blockNav(w) {
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+}
+
+function setFull(w, display, on = true) {
+  if (!w || w.isDestroyed()) return;
+  if (OFF) { w.setContentSize(1600, 900); return; }
+  if (isMac) w.setSimpleFullScreen(false); else w.setFullScreen(false);
+  w.setBounds(display.bounds);
+  if (on) { if (isMac) w.setSimpleFullScreen(true); else w.setFullScreen(true); }
+}
+
+function openEditor(i) {
+  if (!deck) return;
+  if (i != null) { st.index = Math.max(0, Math.min(deck.slides.length - 1, Number(i))); broadcast(); }
+  if (win.editor && !win.editor.isDestroyed()) { if (!OFF) { win.editor.show(); win.editor.focus(); } return; }
+  win.editor = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 680, show: false,
+    title: 'Chỉnh sửa — ' + deck.title, backgroundColor: '#f3f2f1',
+    titleBarStyle: isMac ? 'hiddenInset' : 'default', webPreferences: webPrefs(),
+  });
+  win.editor.loadURL(PAGE('editor.html'));
+  win.editor.once('ready-to-show', () => { if (!OFF) { win.editor.maximize(); win.editor.show(); } });
+  blockNav(win.editor);
+  win.editor.on('closed', () => {
+    win.editor = null;
+    if (st.showing) return;
+    if (!win.home) createHome(); else if (!OFF) { win.home.show(); win.home.focus(); }
+  });
+  if (win.home && !OFF) win.home.hide();
+}
+
+function startShow(from = 0) {
+  if (!deck) return;
+  if (st.showing) { go(from); return; }
+  st.showing = true; st.view = 'audience';
+  st.timer = { running: false, startedAt: 0, acc: 0 };
+  st.index = Math.max(0, Math.min(deck.slides.length - 1, from)); st.screen = null;
+
+  win.audience = new BrowserWindow({
+    show: false, frame: false, backgroundColor: '#000000', title: deck.title,
+    enableLargerThanScreen: true, hasShadow: false, webPreferences: webPrefs(),
+  });
+  win.presenter = new BrowserWindow({
+    show: false, width: 1400, height: 860, backgroundColor: '#1b1b1b', title: 'Màn người trình bày — ' + deck.title,
+    titleBarStyle: isMac ? 'hiddenInset' : 'default', webPreferences: webPrefs(),
+  });
+  win.presenter.webContents.setAudioMuted(true); // âm thanh chỉ phát ở màn chiếu
+  for (const w of [win.audience, win.presenter]) {
+    w.webContents.on('before-input-event', onInput);
+    blockNav(w);
+    w.on('closed', () => { if (st.showing) endShow(); });
+  }
+  win.audience.loadURL(PAGE('audience.html'));
+  win.presenter.loadURL(PAGE('presenter.html'));
+  let ready = 0;
+  const both = () => { if (++ready === 2) { layout(); timerStart(); broadcast(); } };
+  win.audience.once('ready-to-show', both);
+  win.presenter.once('ready-to-show', both);
+  if (win.home) win.home.hide();
+  if (win.editor) win.editor.hide();
+  broadcast();
+}
+
+function layout() {
+  if (!st.showing) return;
+  const ds = screen.getAllDisplays();
+  const pick = pickDisplays(ds, screen.getPrimaryDisplay().id, prefs.audienceDisplayId, prefs.swapped);
+  st.single = pick.single;
+  const { audience: A, presenter: P } = win;
+  setFull(A, pick.audience);
+  if (!OFF) A.show();
+  if (pick.single) {
+    P.setBounds(pick.presenter.workArea);
+    if (st.view === 'presenter') { P.show(); P.focus(); } else { P.hide(); A.focus(); }
+  } else {
+    P.setBounds(pick.presenter.workArea);
+    if (OFF) P.setContentSize(1440, 900); else { P.show(); P.maximize(); P.focus(); }
+    A.setAlwaysOnTop(false);
+  }
+  send('displays', displaysInfo(), prefs);
+  broadcast();
+}
+
+function toggleView() {
+  if (!st.showing) return;
+  if (!st.single) { swapDisplays(); return; }
+  st.view = st.view === 'audience' ? 'presenter' : 'audience';
+  layout();
+}
+
+function swapDisplays() {
+  if (!st.showing || st.single) return;
+  prefs.swapped = !prefs.swapped; savePrefs();
+  layout();
+}
+
+function endShow() {
+  if (!st.showing) return;
+  st.showing = false; gridOpen = false; timerPause();
+  for (const k of ['audience', 'presenter']) {
+    const w = win[k]; win[k] = null;
+    if (w && !w.isDestroyed()) { if (isMac) w.setSimpleFullScreen(false); w.destroy(); }
+  }
+  const back = win.editor || win.home;
+  if (!back) createHome(); else if (!OFF) { back.show(); back.focus(); }
+  broadcast();
+}
+
+// ───────────────────────── Menu ─────────────────────────
+async function openDialog() {
+  const r = await dialog.showOpenDialog(win.home || undefined, {
+    title: 'Mở gói slide', buttonLabel: 'Mở',
+    properties: ['openDirectory', 'openFile'],
+    filters: [{ name: 'Gói slide', extensions: ['zip', 'json'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  let p = r.filePaths[0];
+  if (/deck\.json$/i.test(p)) p = path.dirname(p);
+  return tryOpen(p);
+}
+async function tryOpen(p) {
+  try { return await openPackage(p); }
+  catch (e) {
+    dialog.showMessageBox(win.home || undefined, { type: 'warning', message: 'Không mở được gói slide', detail: e.message });
+    return null;
+  }
+}
+
+function buildMenu() {
+  const recent = prefs.recent.map(r => ({ label: `${r.title}  (${r.count} slide)`, click: () => tryOpen(r.path) }));
+  const tpl = [
+    ...(isMac ? [{ label: 'HTML Presenter', submenu: [
+      { role: 'about', label: 'Giới thiệu HTML Presenter' }, { type: 'separator' },
+      { role: 'hide', label: 'Ẩn' }, { role: 'hideOthers', label: 'Ẩn ứng dụng khác' }, { type: 'separator' },
+      { role: 'quit', label: 'Thoát' }] }] : []),
+    { label: 'Tệp', submenu: [
+      { label: 'Mở gói slide…', accelerator: 'CmdOrCtrl+O', click: () => openDialog() },
+      { label: 'Mở gần đây', submenu: recent.length ? recent : [{ label: '(trống)', enabled: false }] },
+      { type: 'separator' },
+      { label: 'Mở thư mục gói', enabled: !!deck, click: () => deck && shell.openPath(deck.root) },
+      { label: 'Tải lại gói', accelerator: 'CmdOrCtrl+R', enabled: !!deck && !st.showing, click: () => deck && tryOpen(prefs.recent[0].path) },
+      ...(isMac ? [] : [{ type: 'separator' }, { role: 'quit', label: 'Thoát' }]) ] },
+    // Không gắn undo/redo ở đây: Ctrl/⌘Z do trình sửa slide tự xử lý.
+    { label: 'Sửa', submenu: [
+      { role: 'cut', label: 'Cắt' }, { role: 'copy', label: 'Sao chép' }, { role: 'paste', label: 'Dán' },
+      { role: 'selectAll', label: 'Chọn tất cả' }, { type: 'separator' },
+      { label: 'Chỉnh sửa slide…', accelerator: 'CmdOrCtrl+E', enabled: !!deck && !st.showing, click: () => run('edit', st.index) } ] },
+    { label: 'Trình chiếu', submenu: [
+      { label: 'Từ đầu', accelerator: 'CmdOrCtrl+Shift+Enter', enabled: !!deck, click: () => run('start', 0) },
+      { label: 'Từ slide đang chọn', accelerator: 'CmdOrCtrl+Enter', enabled: !!deck, click: () => run('start', st.index) },
+      { label: 'Từ đầu (F5)', accelerator: 'F5', visible: false, enabled: !!deck, click: () => run('start', 0) },
+      { type: 'separator' },
+      { label: 'Đổi màn chiếu ↔ người trình bày', accelerator: 'CmdOrCtrl+Shift+S', click: () => run('swap') },
+      { label: 'Kết thúc trình chiếu', click: () => run('end') } ] },
+    { label: 'Hiển thị', submenu: [
+      { role: 'toggleDevTools', label: 'Công cụ phát triển' },
+      { role: 'togglefullscreen', label: 'Toàn màn hình' } ] },
+    { role: 'windowMenu', label: 'Cửa sổ' },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
+}
+
+// ───────────────────────── IPC ─────────────────────────
+ipcMain.handle('init', () => ({ deck: deckInfo(), state: snapshot(), thumbs: thumbsArr(), displays: displaysInfo(), prefs, platform: process.platform }));
+ipcMain.handle('open-dialog', () => openDialog());
+ipcMain.handle('open-path', (_e, p) => tryOpen(p));
+ipcMain.handle('forget-recent', (_e, p) => { prefs.recent = prefs.recent.filter(r => r.path !== p); savePrefs(); buildMenu(); return prefs; });
+ipcMain.on('cmd', (_e, type, arg) => run(type, arg));
+ipcMain.on('select', (_e, i) => { if (deck && !st.showing) { st.index = Math.max(0, Math.min(deck.slides.length - 1, i)); broadcast(); } });
+
+// ───────────────────────── Chỉnh sửa ─────────────────────────
+const thumbTimers = new Map();
+function retouch(file) {
+  clearTimeout(thumbTimers.get(file));
+  thumbTimers.set(file, setTimeout(() => { thumbMap.delete(file); if (deck) makeThumbs(deck, [file]); }, 1200));
+}
+const ed = fn => async (_e, ...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: e.message, code: e.code }; } };
+const touched = (file, r) => { if (r.changed) { retouch(file); send('edited', file); } return r; };
+ipcMain.handle('edit:ops', ed((file, ops, v) => touched(file, editor.ops(file, ops, v))));
+ipcMain.handle('edit:undo', ed(file => touched(file, editor.undo(file))));
+ipcMain.handle('edit:redo', ed(file => touched(file, editor.redo(file))));
+ipcMain.handle('edit:history', ed(file => editor.canUndo(file)));
+ipcMain.handle('edit:slides', ed((action, args) => editor.slides(action, args)));
+ipcMain.handle('edit:upload', ed((file, name, buf) => ({ path: editor.upload(file, name, Buffer.from(buf)) })));
+ipcMain.handle('edit:components', ed(() => ({ list: editor.components() })));
+ipcMain.handle('edit:saveComponent', ed(p => ({ item: editor.saveComponent(p) })));
+ipcMain.handle('edit:deleteComponent', ed(id => { editor.deleteComponent(id); return {}; }));
+ipcMain.handle('edit:insertComponent', ed((file, stageId, cid, x, y, v) => touched(file, editor.insertComponent(file, stageId, cid, x, y, v))));
+ipcMain.handle('edit:exportZip', ed(async () => {
+  const def = deck.zip ? deck.zip.replace(/\.zip$/i, '-da-sua.zip') : path.join(path.dirname(deck.root), path.basename(deck.root) + '.zip');
+  const r = await dialog.showSaveDialog(win.editor || undefined, { title: 'Lưu gói slide', defaultPath: def, filters: [{ name: 'Gói slide', extensions: ['zip'] }] });
+  if (r.canceled || !r.filePath) return { canceled: true };
+  editor.exportZip(r.filePath);
+  return { path: r.filePath };
+}));
+
+// ───────────────────────── Khởi động ─────────────────────────
+let pendingOpen = null;
+app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) tryOpen(p); else pendingOpen = p; });
+
+app.whenReady().then(() => {
+  loadPrefs();
+  protocol.handle('hp', serveApp);
+  buildMenu();
+  createHome();
+  const reflow = () => { if (st.showing) setTimeout(layout, 400); send('displays', displaysInfo(), prefs); };
+  screen.on('display-added', reflow);
+  screen.on('display-removed', reflow);
+  screen.on('display-metrics-changed', () => send('displays', displaysInfo(), prefs));
+  const argPath = process.argv.slice(1).find(a => !a.startsWith('-') && a !== '.' && fs.existsSync(a) && !a.endsWith('.js'));
+  if (pendingOpen || argPath) tryOpen(path.resolve(pendingOpen || argPath));
+});
+app.on('activate', () => { if (!win.home && !st.showing) createHome(); else if (win.home && !st.showing) win.home.show(); });
+app.on('window-all-closed', () => { if (!isMac) app.quit(); });
+
+if (OFF) app.whenReady().then(() => require('./selftest')({ win, st, run, onInput, tryOpen, editor, openEditor, deck: () => deck, get thumbs() { return thumbsArr(); } }));
