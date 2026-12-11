@@ -11,6 +11,7 @@ const MAP = {
   Tab: 'toggleView',
   Escape: 'end',
   g: 'grid', G: 'grid', '-': 'grid',
+  q: 'audienceQrCycle', Q: 'audienceQrCycle',
   l: 'laser', L: 'laser',
   d: 'pen', D: 'pen',
   c: 'clearInk', C: 'clearInk',

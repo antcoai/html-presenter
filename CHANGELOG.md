@@ -4,6 +4,33 @@ Mọi thay đổi đáng chú ý của **HTML Presenter** được ghi lại t�
 
 ---
 
+## [1.2.0] - 2026-12-11
+
+Phiên bản cộng đồng lớn biến **HTML Presenter** thành nền tảng trình chiếu tương tác đa phương thức (cả tại hội trường qua Wi-Fi LAN lẫn họp online qua Internet):
+
+### Tính năng mới (Added)
+
+- **Hai luồng QR tách biệt: Khán giả xem trực tiếp (`/watch`) & Diễn giả điều khiển (`/?t=`)**
+  - Khán giả quét mã QR trên màn chiếu để xem trực tiếp slide đang chiếu, đồng bộ từng bước `data-step` và nét vẽ/laser của diễn giả.
+  - Máy chủ tự động **lọc sạch ghi chú người nói** (`notes` và `<aside class="notes">`) ở cấp server, không bao giờ lộ ra màn hình khán giả.
+  - Khán giả có thể **lướt xem lại các slide đã chiếu qua** (không xem trước slide sắp tới) kèm nút **"↺ Về trực tiếp"**.
+- **Nút QR nổi (Floating QR Widget) trên Màn chiếu**
+  - Có 3 trạng thái: **Ẩn hoàn toàn** ↔ **Nút mờ lịch sự** (`opacity ~0.28`, kéo thả tự do tới bất kỳ vị trí nào trên màn chiếu và tự nhớ vị trí) ↔ **Thẻ mã QR mở rộng**.
+  - Điều khiển đồng bộ từ **Màn chiếu** (nhấp nút hoặc phím `Q`), **Màn người trình bày**, và **Điện thoại điều khiển của diễn giả**.
+- **Tương tác khán giả thời gian thực: Q&A, Cảm xúc bay & Bình chọn trực tiếp (Live Poll)**
+  - **Q&A:** Khán giả gửi câu hỏi kèm tên hoặc ẩn danh (có chống spam); diễn giả **bật/tắt quyền đặt câu hỏi theo từng thời điểm**, đánh dấu *Đã trả lời*, bấm **Chiếu câu hỏi lên màn chiếu**, và **Xuất danh sách Q&A ra file Markdown (`.md`)**.
+  - **Cảm xúc bay (`👍 👏 ❤️ 💡 ❓`):** Bay nhẹ ở góc màn chiếu kèm công tắc bật/tắt tức thì.
+  - **Bình chọn nhanh (Live Poll):** Diễn giả tạo nhanh poll 2–4 lựa chọn, khán giả bỏ phiếu (1 phiếu/thiết bị), biểu đồ phần trăm cập nhật trực tiếp lên Màn chiếu và Màn người trình bày.
+- **Chia sẻ qua Internet cho họp Online / Hybrid (`src/lib/tunnel.js`)**
+  - Tích hợp **Cloudflare Quick Tunnel (`cloudflared`)** không cần tài khoản: tự phát hiện trên máy hoặc bấm 1 nút để tải tự động về thư mục dữ liệu app (~35 MB), tự động đổi cả 2 mã QR sang link `https://*.trycloudflare.com`.
+  - Hỗ trợ nhập **URL công khai tùy chỉnh** (`ngrok` / `Tailscale` / VPS).
+- **Tạo bộ slide mới 1-nhấp (`src/lib/starter.js`)**
+  - Nút **Tạo mới** ngay trên màn hình chính sinh sẵn bộ slide mẫu chuẩn `1920×1080` đầy đủ `deck.json`, `deck.css`, `deck.js` (`DECK_RUNTIME = 2`, `data-a`, `data-step`, nhảy số) và mở thẳng vào Editor.
+- **Đa ngôn ngữ Việt / Anh (`VI / EN`) (`src/ui/i18n.js`)**
+  - Nút chuyển đổi ngôn ngữ tức thì ngay trên màn hình chính, áp dụng cho toàn bộ giao diện desktop, menu hệ thống và giao diện di động.
+
+---
+
 ## [1.1.1] - 2026-12-11
 
 ### Sửa lỗi (Fixed)

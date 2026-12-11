@@ -3,9 +3,11 @@
   const init = await hp.init();
   if (init.platform === 'darwin') document.body.classList.add('mac');
   let deck = init.deck, state = init.state, thumbs = init.thumbs.slice(), prefs = init.prefs, displays = init.displays;
-  let remoteInfo = init.remote || { running: false };
+  let remoteInfo = init.remote || { running: false }, tunnelInfo = init.tunnel || { running: false };
+  let remoteTab = 'audience', engageTab = 'qa';
   let cur, next, inkCanvas = null, inkCtx = null, laserDot = null, drawDown = false, lastPt = null;
-  if (init.platform === 'web') $('remoteMenu').style.display = 'none';
+  if (init.platform === 'web') { $('remoteMenu').style.display = 'none'; $('engageMenu').style.display = 'none'; }
+  if (window.HP_I18N) HP_I18N.applyI18n(prefs.lang || 'vi');
 
   // ───── dựng ─────
   function build(d) {
@@ -99,6 +101,9 @@
       box.querySelectorAll('[data-i]').forEach(t => t.classList.toggle('cur', +t.dataset.i === i));
     const th = $('strip').querySelector(`[data-i="${i}"]`);
     if (th) th.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    updateBadges();
+    if ($('remotePop').classList.contains('on')) renderRemote();
+    if ($('engagePop').classList.contains('on')) renderEngage();
     tick();
   }
 
@@ -144,29 +149,82 @@
     $('timerPop').classList.remove('on');
   };
 
-  // ───── điều khiển từ điện thoại (LAN) ─────
-  function renderRemote() {
-    const badge = $('remoteBadge');
-    badge.hidden = !remoteInfo.running;
-    if (remoteInfo.running) badge.textContent = String(remoteInfo.clients || 0);
-    const pop = $('remotePop');
-    if (!remoteInfo.running) {
-      pop.innerHTML = `<div class="h">Điều khiển bằng điện thoại</div>
-        <div class="tip">Quét mã QR để chuyển slide, xem ghi chú và đồng hồ từ điện thoại cùng mạng Wi-Fi/LAN.</div>
-        <div style="padding:6px 4px 2px"><button class="tb end" id="rToggle" style="width:100%;justify-content:center">Bật điều khiển LAN</button></div>`;
-    } else {
-      pop.innerHTML = `<div class="h">Đang bật (${remoteInfo.clients || 0} thiết bị)</div>
-        <div class="qrBox">${remoteInfo.qrSvg}</div>
-        <div class="remoteUrl">${esc(remoteInfo.url)}</div>
-        <div class="tip" style="text-align:center">Mở camera điện thoại quét mã QR (cùng mạng Wi-Fi).</div>
-        <div style="padding:4px 4px 0"><button class="tb" id="rToggle" style="width:100%;justify-content:center">Tắt điều khiển LAN</button></div>`;
+  // ───── điều khiển & khán giả (LAN / Internet QR) ─────
+  function updateBadges() {
+    const qaUnans = (state.qaList || []).filter(q => !q.answered).length;
+    const qb = $('qaBadge');
+    if (qb) { qb.hidden = qaUnans === 0; qb.textContent = String(qaUnans); }
+    const rb = $('remoteBadge');
+    if (rb) {
+      rb.hidden = !remoteInfo.running;
+      if (remoteInfo.running) rb.textContent = String((remoteInfo.audienceCount || 0) + (remoteInfo.clients || 0));
     }
+  }
+
+  function renderRemote() {
+    updateBadges();
+    const en = (prefs.lang || 'vi') === 'en';
+    const pop = $('remotePop');
+    const qrMode = state.audienceQr || 'hidden';
+    const qrSeg = `<div class="h">${en ? 'Audience QR on Projector (Key Q)' : 'QR khán giả trên màn chiếu (Phím Q)'}</div>
+      <div class="seg3" id="rQrSeg">
+        <button data-qm="hidden" class="${qrMode === 'hidden' ? 'on' : ''}">${en ? 'Hidden' : 'Ẩn'}</button>
+        <button data-qm="pill" class="${qrMode === 'pill' ? 'on' : ''}">${en ? 'Mini Pill' : 'Nút mờ'}</button>
+        <button data-qm="card" class="${qrMode === 'card' ? 'on' : ''}">${en ? 'Show QR' : 'Mở QR'}</button>
+      </div>`;
+
+    let body = '';
+    if (!remoteInfo.running) {
+      body = `${qrSeg}
+        <div class="tip">${en ? 'Start the local/LAN server to display separate QR codes for Audience (read-only + Q&A) and Presenter Remote.' : 'Bật máy chủ để tạo 2 mã QR riêng: Khán giả xem trực tiếp (không lộ ghi chú) và Điện thoại điều khiển cho diễn giả.'}</div>
+        <div style="padding-top:4px"><button class="tb end" id="rToggle" style="width:100%;justify-content:center">${en ? 'Start QR Server' : 'Bật máy chủ QR'}</button></div>`;
+    } else {
+      const isAud = remoteTab === 'audience';
+      const svg = isAud ? remoteInfo.audienceQrSvg : remoteInfo.qrSvg;
+      const url = isAud ? remoteInfo.audienceUrl : remoteInfo.url;
+      const tunBtn = tunnelInfo.downloading
+        ? `<button class="tb" disabled style="width:100%;justify-content:center">${en ? 'Downloading cloudflared' : 'Đang tải cloudflared'} ${tunnelInfo.downloadPct || 0}%…</button>`
+        : !tunnelInfo.installed
+          ? `<button class="tb" id="rTunDl" style="width:100%;justify-content:center">${en ? 'Download Cloudflare Tunnel (~35 MB)' : 'Tải Cloudflare Tunnel (~35 MB, miễn phí)'}</button>`
+          : `<button class="tb ${tunnelInfo.running && tunnelInfo.mode === 'cloudflared' ? 'end' : ''}" id="rTunTog" style="width:100%;justify-content:center">${tunnelInfo.starting ? (en ? 'Connecting…' : 'Đang mở tunnel…') : (tunnelInfo.running && tunnelInfo.mode === 'cloudflared' ? (en ? 'Stop Internet Tunnel' : 'Tắt chia sẻ Internet') : (en ? 'Share via Internet (Cloudflare)' : 'Chia sẻ qua Internet (Cloudflare)'))}</button>`;
+
+      body = `<div class="ptabs" id="rTabs">
+          <button data-rt="audience" class="${isAud ? 'on' : ''}">${en ? 'Audience' : 'Khán giả'} (${remoteInfo.audienceCount || 0})</button>
+          <button data-rt="presenter" class="${!isAud ? 'on' : ''}">${en ? 'Presenter' : 'Diễn giả'} (${remoteInfo.clients || 0})</button>
+        </div>
+        ${isAud ? qrSeg : ''}
+        <div class="qrBox">${svg}</div>
+        <div class="remoteUrl">${esc(url)}</div>
+        <div class="tunBox">
+          <div class="h" style="padding:0">${en ? 'Online / Hybrid Sharing' : 'Phát ra Internet (Họp Online)'}</div>
+          ${tunBtn}
+          <div class="tunRow">
+            <input id="rCustomUrl" type="text" placeholder="${en ? 'Or custom URL (ngrok / Tailscale / VPS)…' : 'Hoặc URL tùy chỉnh (ngrok / Tailscale)…'}" value="${esc(tunnelInfo.customUrl || '')}">
+            <button class="tb" id="rCustomOk">${en ? 'Apply' : 'Đặt'}</button>
+          </div>
+          ${tunnelInfo.error ? `<div class="tunErr">${esc(tunnelInfo.error)}</div>` : ''}
+        </div>
+        <div style="padding-top:8px"><button class="tb" id="rToggle" style="width:100%;justify-content:center">${en ? 'Stop QR Server' : 'Tắt máy chủ QR'}</button></div>`;
+    }
+    pop.innerHTML = body;
+
+    const seg = $('rQrSeg');
+    if (seg) seg.onclick = e => { const b = e.target.closest('[data-qm]'); if (b) hp.cmd('audienceQrMode', b.dataset.qm); };
+    const tabs = $('rTabs');
+    if (tabs) tabs.onclick = e => { const b = e.target.closest('[data-rt]'); if (b) { remoteTab = b.dataset.rt; renderRemote(); } };
     const bt = $('rToggle');
     if (bt) bt.onclick = async e => { e.stopPropagation(); remoteInfo = await hp.remoteToggle(); renderRemote(); };
+    const bdl = $('rTunDl');
+    if (bdl) bdl.onclick = async e => { e.stopPropagation(); tunnelInfo = await hp.tunnelDownload(); renderRemote(); };
+    const btog = $('rTunTog');
+    if (btog) btog.onclick = async e => { e.stopPropagation(); tunnelInfo = await hp.tunnelToggle(); renderRemote(); };
+    const bcus = $('rCustomOk');
+    if (bcus) bcus.onclick = async e => { e.stopPropagation(); tunnelInfo = await hp.tunnelCustom($('rCustomUrl').value); renderRemote(); };
   }
+
   $('bRemote').onclick = async e => {
     e.stopPropagation();
-    $('displayPop').classList.remove('on'); $('timerPop').classList.remove('on');
+    $('displayPop').classList.remove('on'); $('timerPop').classList.remove('on'); $('engagePop').classList.remove('on');
     if (!remoteInfo.running && !$('remotePop').classList.contains('on')) {
       remoteInfo = await hp.remoteToggle();
     }
@@ -175,6 +233,95 @@
   };
   $('remotePop').onclick = e => e.stopPropagation();
   hp.on('remote', info => { remoteInfo = info; renderRemote(); });
+  hp.on('tunnel', info => { tunnelInfo = info; if ($('remotePop').classList.contains('on')) renderRemote(); });
+
+  // ───── tương tác khán giả (Q&A / Cảm xúc / Bình chọn) ─────
+  function renderEngage() {
+    updateBadges();
+    const en = (prefs.lang || 'vi') === 'en';
+    const pop = $('engagePop');
+    const qa = state.qaList || [];
+    const pending = qa.filter(q => !q.answered).length;
+    let html = `<div class="ptabs" id="eTabs">
+      <button data-et="qa" class="${engageTab === 'qa' ? 'on' : ''}">Q&amp;A (${pending})</button>
+      <button data-et="poll" class="${engageTab === 'poll' ? 'on' : ''}">${en ? 'Live Poll' : 'Bình chọn'}</button>
+    </div>`;
+
+    if (engageTab === 'qa') {
+      html += `<div class="seg2">
+          <button id="eQaTog" class="${state.qaOpen !== false ? 'on' : ''}">${state.qaOpen !== false ? '✓ ' : ''}${en ? 'Allow Q&A' : 'Nhận câu hỏi'}</button>
+          <button id="eReactTog" class="${state.reactionsOn !== false ? 'on' : ''}">${state.reactionsOn !== false ? '✓ ' : ''}${en ? 'Reactions' : 'Cảm xúc bay'}</button>
+        </div>
+        <button class="tb" id="eQaExp" style="width:100%;justify-content:center">${en ? 'Export Q&A (.md)' : 'Xuất danh sách Q&A (.md)'}</button>
+        <div class="qaCards" id="eQaList">${qa.length ? qa.map(q => `
+          <div class="qac ${q.answered ? 'ans' : ''} ${q.spotlight ? 'spot' : ''}" data-qid="${esc(q.id)}">
+            <div class="qm"><span>${esc(q.author || (en ? 'Anonymous' : 'Ẩn danh'))}</span><span>${new Date(q.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+            <div class="qt">${esc(q.text)}</div>
+            <div class="qb">
+              <button data-qa="spot" class="${q.spotlight ? 'on' : ''}">${q.spotlight ? (en ? 'Hide' : 'Bỏ chiếu') : (en ? 'Spotlight' : 'Chiếu lên màn')}</button>
+              <button data-qa="ans" class="${q.answered ? 'on' : ''}">${en ? 'Done' : 'Đã trả lời'}</button>
+              <button data-qa="del">✕</button>
+            </div>
+          </div>`).join('') : `<div class="tip" style="text-align:center">${en ? 'No questions yet.' : 'Chưa có câu hỏi nào.'}</div>`}
+        </div>`;
+    } else {
+      const p = state.poll;
+      if (!p) {
+        html += `<div class="pollForm">
+          <input id="pQ" placeholder="${en ? 'Poll question…' : 'Câu hỏi bình chọn…'}">
+          <input class="pOpt" placeholder="${en ? 'Option 1' : 'Lựa chọn 1'}">
+          <input class="pOpt" placeholder="${en ? 'Option 2' : 'Lựa chọn 2'}">
+          <input class="pOpt" placeholder="${en ? 'Option 3 (optional)' : 'Lựa chọn 3 (tuỳ chọn)'}">
+          <input class="pOpt" placeholder="${en ? 'Option 4 (optional)' : 'Lựa chọn 4 (tuỳ chọn)'}">
+          <button class="tb end" id="pCreate" style="width:100%;justify-content:center">${en ? 'Launch Poll' : 'Mở bình chọn'}</button>
+        </div>`;
+      } else {
+        const tot = p.options.reduce((s, o) => s + o.votes, 0) || 0;
+        html += `<div style="font-size:13.5px;font-weight:700;margin-bottom:6px">${esc(p.question)} <small style="color:var(--mut)">(${tot})</small></div>
+          <div class="pRes">${p.options.map(o => {
+            const pct = tot ? Math.round((o.votes / tot) * 100) : 0;
+            return `<div><div class="row"><span>${esc(o.text)}</span><b>${pct}% (${o.votes})</b></div><div class="tr"><div class="fl" style="width:${pct}%"></div></div></div>`;
+          }).join('')}</div>
+          <div class="seg2" style="margin-top:10px">
+            <button id="pShow" class="${p.showOnAudience ? 'on' : ''}">${p.showOnAudience ? (en ? 'On Screen' : 'Đang hiện màn chiếu') : (en ? 'Show on Screen' : 'Hiện màn chiếu')}</button>
+            <button id="pClose" ${!p.open ? 'disabled' : ''}>${p.open ? (en ? 'Close Poll' : 'Đóng bình chọn') : (en ? 'Closed' : 'Đã đóng')}</button>
+          </div>
+          <button class="tb" id="pClear" style="width:100%;justify-content:center">${en ? 'New Poll' : 'Tạo bình chọn mới'}</button>`;
+      }
+    }
+    pop.innerHTML = html;
+
+    $('eTabs').onclick = e => { const b = e.target.closest('[data-et]'); if (b) { engageTab = b.dataset.et; renderEngage(); } };
+    if (engageTab === 'qa') {
+      $('eQaTog').onclick = () => hp.cmd('qaToggle');
+      $('eReactTog').onclick = () => hp.cmd('reactionsToggle');
+      $('eQaExp').onclick = () => hp.exportQa();
+      $('eQaList').onclick = e => {
+        const b = e.target.closest('[data-qa]'); if (!b) return;
+        const id = b.closest('.qac').dataset.qid;
+        if (b.dataset.qa === 'spot') hp.cmd('qaSpotlight', id);
+        else if (b.dataset.qa === 'ans') hp.cmd('qaAnswer', id);
+        else if (b.dataset.qa === 'del') hp.cmd('qaDelete', id);
+      };
+    } else if (!state.poll) {
+      $('pCreate').onclick = () => {
+        const question = $('pQ').value.trim();
+        const options = [...pop.querySelectorAll('.pOpt')].map(i => i.value.trim()).filter(Boolean);
+        if (question && options.length >= 2) hp.cmd('pollCreate', { question, options });
+      };
+    } else {
+      $('pShow').onclick = () => hp.cmd('pollToggleShow');
+      $('pClose').onclick = () => hp.cmd('pollClose');
+      $('pClear').onclick = () => hp.cmd('pollClear');
+    }
+  }
+  $('bEngage').onclick = e => {
+    e.stopPropagation();
+    $('displayPop').classList.remove('on'); $('timerPop').classList.remove('on'); $('remotePop').classList.remove('on');
+    renderEngage();
+    $('engagePop').classList.toggle('on');
+  };
+  $('engagePop').onclick = e => e.stopPropagation();
 
   // ───── màn hình ─────
   function renderDisplays() {
@@ -192,14 +339,14 @@
       : 'Chỉ thấy 1 màn hình. Nếu đã cắm máy chiếu, hãy tắt chế độ “Mirror”/“Phản chiếu” trong Cài đặt hệ thống → Màn hình. Bấm Tab để chuyển giữa màn chiếu và màn này.'}</div>`;
     pop.innerHTML = h;
   }
-  $('bDisplay').onclick = e => { e.stopPropagation(); $('timerPop').classList.remove('on'); $('remotePop').classList.remove('on'); renderDisplays(); $('displayPop').classList.toggle('on'); };
+  $('bDisplay').onclick = e => { e.stopPropagation(); $('timerPop').classList.remove('on'); $('remotePop').classList.remove('on'); $('engagePop').classList.remove('on'); renderDisplays(); $('displayPop').classList.toggle('on'); };
   $('displayPop').onclick = e => {
     const b = e.target.closest('.it'); if (!b) return;
     if (b.dataset.act === 'swap') hp.cmd('swap');
     else hp.cmd('setAudienceDisplay', b.dataset.d === 'auto' ? null : Number(b.dataset.d));
     $('displayPop').classList.remove('on');
   };
-  addEventListener('click', () => { $('displayPop').classList.remove('on'); $('timerPop').classList.remove('on'); $('remotePop').classList.remove('on'); });
+  addEventListener('click', () => { $('displayPop').classList.remove('on'); $('timerPop').classList.remove('on'); $('remotePop').classList.remove('on'); $('engagePop').classList.remove('on'); });
 
   // ───── nút ─────
   const notesSize = () => { $('notes').style.fontSize = (prefs.notesSize || 22) + 'px'; };
@@ -308,7 +455,7 @@
   });
   hp.on('replay', () => cur && cur.play());
   hp.on('grid', v => toggleGrid(v));
-  hp.on('prefs', p => { prefs = p; notesSize(); });
+  hp.on('prefs', p => { prefs = p; notesSize(); if (window.HP_I18N) HP_I18N.applyI18n(prefs.lang || 'vi'); });
   hp.on('displays', (d, p) => { displays = d; prefs = p; renderDisplays(); });
 
   notesSize();

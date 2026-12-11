@@ -20,15 +20,19 @@
   <div class="title" id="deckTitle"></div>
   <div class="right">
     <span id="clock" class="mono clock"></span>
+    <div class="menu" id="engageMenu">
+      <button id="bEngage" class="tb" title="Tương tác khán giả (Q&A / Cảm xúc / Bình chọn)"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="engageBtn">Tương tác</span><span id="qaBadge" class="rbadge" hidden>0</span></button>
+      <div class="pop engagePop" id="engagePop"></div>
+    </div>
     <div class="menu" id="remoteMenu">
-      <button id="bRemote" class="tb" title="Điều khiển từ điện thoại (LAN)"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>Điện thoại</span><span id="remoteBadge" class="rbadge" hidden></span></button>
+      <button id="bRemote" class="tb" title="Điều khiển &amp; QR khán giả (LAN / Internet)"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span data-i18n="phoneBtn">Điện thoại / QR</span><span id="remoteBadge" class="rbadge" hidden></span></button>
       <div class="pop remotePop" id="remotePop"></div>
     </div>
     <div class="menu">
-      <button id="bDisplay" class="tb" title="Thiết lập màn hình"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4" /></svg><span>Màn hình</span><svg class="caret" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+      <button id="bDisplay" class="tb" title="Thiết lập màn hình"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4" /></svg><span data-i18n="displayBtn">Màn hình</span><svg class="caret" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
       <div class="pop" id="displayPop"></div>
     </div>
-    <button id="bEnd" class="tb end">Kết thúc trình chiếu</button>
+    <button id="bEnd" class="tb end" data-i18n="endShow">Kết thúc trình chiếu</button>
   </div>
 </header>
 
@@ -65,14 +69,14 @@
   </section>
 
   <aside class="right">
-    <div class="label">Tiếp theo</div>
+    <div class="label" data-i18n="nextLabel">Tiếp theo</div>
     <div class="nextwrap">
       <div id="next" class="slidebox"></div>
-      <div id="nextEnd" class="covermsg">Kết thúc trình chiếu</div>
+      <div id="nextEnd" class="covermsg" data-i18n="endLabel">Kết thúc trình chiếu</div>
     </div>
     <div class="nexttitle" id="nextTitle"></div>
     <div class="notesHead">
-      <div class="label">Ghi chú</div>
+      <div class="label" data-i18n="notesTitle">Ghi chú</div>
       <div class="zoom">
         <button class="ib" id="nMinus" title="Thu nhỏ chữ ghi chú">A−</button>
         <button class="ib" id="nPlus" title="Phóng to chữ ghi chú">A+</button>
@@ -86,12 +90,13 @@
 
 <div id="grid" class="grid">
   <div class="gridHead">
-    <h2>Tất cả slide</h2>
-    <button class="tb" id="gridClose">Đóng (Esc)</button>
+    <h2 data-i18n="allSlidesTitle">Tất cả slide</h2>
+    <button class="tb" id="gridClose" data-i18n="closeEsc">Đóng (Esc)</button>
   </div>
   <div id="gridList" class="gridList"></div>
 </div>
 
+<script src="i18n.js"></script>
 <script src="slideview.js"></script>
 <script src="presenter.js"></script>
 </body>

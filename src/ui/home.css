@@ -25,6 +25,10 @@ body.mac .top{padding-left:84px}
 .btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;font-size:13px;font-weight:500;white-space:nowrap}
 .btn:hover:not([disabled]){background:rgba(255,255,255,.2)}
 .btn[disabled]{opacity:.45;cursor:default}
+.langBtn{padding:0 10px;font-weight:700;font-size:12px;letter-spacing:.04em}
+.startActs{margin-top:14px;display:flex;justify-content:center}
+.newBtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 18px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--acc);font-weight:600;font-size:13.5px}
+.newBtn:hover{border-color:var(--acc);background:var(--acc3)}
 .split{display:flex}
 .btn.primary{background:#fff;color:var(--acc);border-color:#fff;font-weight:600;border-radius:6px 0 0 6px}
 .btn.primary:hover:not([disabled]){background:#fff3ef}

@@ -1,21 +1,21 @@
 # HTML Presenter
 
 App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **màn người trình bày** giống PowerPoint:
-- **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ, hỗ trợ bút laser và vẽ chú thích trực tiếp.
-- **Màn laptop**: slide hiện tại, slide tiếp theo, ghi chú, đồng hồ đếm xuôi/đếm ngược, giờ hiện tại, dải ảnh nhỏ của mọi slide, và điều khiển từ điện thoại qua mạng LAN (mã QR).
-- **Xuất PDF & `.hpdeck`:** xuất trực tiếp thành PDF 1920×1080 hoặc đóng gói `.zip` / `.hpdeck` (nhấp đúp mở ngay).
+- **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ, hỗ trợ bút laser, vẽ chú thích trực tiếp, **nút QR nổi kéo thả** và hiển thị câu hỏi Q&A / biểu đồ bình chọn / cảm xúc bay.
+- **Màn laptop**: slide hiện tại, slide kế tiếp, ghi chú, đồng hồ đếm xuôi/đếm ngược, giờ hiện tại, dải ảnh nhỏ của mọi slide, điều khiển từ điện thoại (LAN / Internet qua Cloudflare Tunnel) và quản lý Q&A / Live Poll.
+- **Thân thiện cộng đồng:** **Tạo bộ slide mới 1-nhấp** từ mẫu chuẩn, **Xuất PDF**, **Xuất Q&A (.md)**, gói `.hpdeck` (nhấp đúp mở ngay), và chuyển đổi ngôn ngữ **VI / EN**.
 
 ## Cài trên Windows
 1. Lấy file trong `dist/` (hoặc từ trang **Releases** trên GitHub):
-   - Bộ cài đặt: `HTML Presenter Setup 1.1.1.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
-   - Bản chạy ngay không cần cài: `HTML Presenter-1.1.1-portable.exe`.
+   - Bộ cài đặt: `HTML Presenter Setup 1.2.0.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
+   - Bản chạy ngay không cần cài: `HTML Presenter-1.2.0-portable.exe`.
 2. Nếu Windows SmartScreen hiện cảnh báo vì app chưa ký số: bấm **More info → Run anyway**.
 3. Khi cắm máy chiếu, bấm `Win + P` chọn **Extend (Mở rộng)**.
 
 ## Cài trên Mac
 1. Lấy file trong `dist/`:
-   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.1.1-arm64-mac.zip`
-   - Mac chip Intel: `HTML Presenter-1.1.1-mac.zip`
+   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.2.0-arm64-mac.zip`
+   - Mac chip Intel: `HTML Presenter-1.2.0-mac.zip`
 2. Giải nén, kéo **HTML Presenter.app** vào **Applications**.
 3. App chưa ký số Apple, nên lần đầu mở: **chuột phải → Open → Open**.
    Nếu macOS báo *"bị hỏng, không thể mở"*, chạy trong Terminal:
@@ -43,6 +43,7 @@ App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **m�
 | W hoặc `,` | Màn trắng |
 | R | Chạy lại hiệu ứng slide |
 | G | Xem tất cả slide |
+| Q | Đổi trạng thái nút QR khán giả trên màn chiếu (Ẩn / Nút mờ / Mở QR) |
 | L | Bật/tắt bút laser trên màn chiếu |
 | D | Bật/tắt bút vẽ chú thích trên màn chiếu |
 | C | Xoá toàn bộ nét vẽ |

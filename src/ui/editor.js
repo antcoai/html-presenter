@@ -4,6 +4,8 @@
   const init = await hp.init();
   const WEB = init.platform === 'web';
   if (init.platform === 'darwin') document.body.classList.add('mac');
+  if (window.HP_I18N && init.prefs) HP_I18N.applyI18n(init.prefs.lang || 'vi');
+  hp.on('prefs', p => { if (window.HP_I18N && p) HP_I18N.applyI18n(p.lang || 'vi'); });
   let deck = init.deck;
   if (!deck) { if (WEB) location.href = '/'; else window.close(); return; }
   let thumbs = init.thumbs.slice();

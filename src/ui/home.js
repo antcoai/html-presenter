@@ -25,14 +25,26 @@
   };
   const open = e => { if (e) e.preventDefault(); hp.openDialog(); };
   $('bOpen').onclick = open; $('aOpen').onclick = open;
-  if (init.platform === 'web') $('bPdf').style.display = 'none';
-  if (init.platform !== 'darwin' && init.platform !== 'web') {
-    $('aOpen').textContent = 'chọn thư mục…';
-    $('aOpenZipWrap').hidden = false;
-    $('aOpenZip').onclick = e => { e.preventDefault(); hp.openDialog('file'); };
-    $('bFromStart').title = 'Trình chiếu từ đầu (Ctrl+Shift+Enter / F5)';
-    $('bFromCur').title = 'Trình chiếu từ slide đang chọn (Ctrl+Enter)';
+  const newDeck = () => hp.newDeck();
+  $('bNew').onclick = newDeck; $('bNewStart').onclick = newDeck;
+  $('bLang').onclick = async () => { prefs = await hp.setLang(prefs.lang === 'en' ? 'vi' : 'en'); syncLang(); };
+
+  function syncLang() {
+    const L = prefs.lang || 'vi';
+    HP_I18N.applyI18n(L);
+    if (init.platform !== 'darwin' && init.platform !== 'web') {
+      $('aOpen').textContent = HP_I18N.t(L, 'chooseFolder');
+      $('aOpenZipWrap').hidden = false;
+      $('aOpenZip').onclick = e => { e.preventDefault(); hp.openDialog('file'); };
+      $('bFromStart').title = L === 'en' ? 'Present from Start (Ctrl+Shift+Enter / F5)' : 'Trình chiếu từ đầu (Ctrl+Shift+Enter / F5)';
+      $('bFromCur').title = L === 'en' ? 'Present from Current (Ctrl+Enter)' : 'Trình chiếu từ slide đang chọn (Ctrl+Enter)';
+    } else {
+      $('aOpen').textContent = HP_I18N.t(L, 'chooseFromPc');
+    }
+    renderScreens();
   }
+
+  if (init.platform === 'web') { $('bPdf').style.display = 'none'; $('bNew').style.display = 'none'; $('bNewStart').style.display = 'none'; $('bLang').style.display = 'none'; }
 
   // Kéo thả
   let dragN = 0;
@@ -111,9 +123,10 @@
 
   // ───── chọn màn chiếu ─────
   function renderScreens() {
+    const L = prefs.lang || 'vi';
     const auto = !prefs.audienceDisplayId || !displays.some(d => d.id === prefs.audienceDisplayId);
     const sel = displays.find(d => d.id === prefs.audienceDisplayId);
-    $('screenLbl').textContent = 'Màn chiếu: ' + (auto ? (displays.length > 1 ? 'Tự động' : 'Chỉ 1 màn') : sel.label);
+    $('screenLbl').textContent = HP_I18N.t(L, 'screenLabel') + ': ' + (auto ? (displays.length > 1 ? (L === 'en' ? 'Auto' : 'Tự động') : (L === 'en' ? '1 display' : 'Chỉ 1 màn')) : sel.label);
     let h = `<div class="h">Chiếu slide lên</div>`;
     h += `<button class="it" data-d="auto"><span class="chk">${auto ? '✓' : ''}</span>Tự động (màn ngoài, nếu có)</button>`;
     h += displays.map(d => `<button class="it" data-d="${d.id}"><span class="chk">${!auto && d.id === prefs.audienceDisplayId ? '✓' : ''}</span>${esc(d.label)}${d.primary ? ' (chính)' : ''}<small>${d.size}</small></button>`).join('');
@@ -141,9 +154,9 @@
     if (el) el.innerHTML = `<img src="${url}" alt="">`;
   });
   hp.on('displays', (d, p) => { displays = d; prefs = p; renderScreens(); });
-  hp.on('prefs', p => { prefs = p; });
+  hp.on('prefs', p => { prefs = p; syncLang(); });
 
-  renderRecent(); renderScreens();
+  renderRecent(); syncLang();
   if (init.deck) { build(init.deck); apply(state); }
   // cập nhật "Gần đây" khi mở gói mới
   hp.on('deck', async () => { const i2 = await hp.init(); prefs = i2.prefs; renderRecent(); });
