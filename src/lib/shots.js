@@ -41,7 +41,7 @@ async function shots(bin, jobs, o) {
           if (r.result && r.result.value) break;
         }
         await sleep(o.settle || 2400);
-        const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80, clip: { x: 0, y: 0, width: o.W, height: o.H, scale: (o.width || 480) / o.W } }, s);
+        const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80, clip: { x: 0, y: 0, width: o.W, height: o.H, scale: (o.width || 640) / o.W } }, s);
         if (r.data) o.onShot(j, Buffer.from(r.data, 'base64'));
       }
     };

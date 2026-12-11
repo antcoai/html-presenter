@@ -155,7 +155,9 @@
     void document.body.offsetWidth;
     root.classList.remove('reset');
     void document.body.offsetWidth;
+    root.classList.add('moving'); clearTimeout(play.t);
     requestAnimationFrame(() => { document.body.classList.add('go'); countUp(); });
+    play.t = setTimeout(() => root.classList.remove('moving'), 4000);
   }
   window.replay = play;
 
@@ -184,8 +186,10 @@
   addEventListener('message', e => { if (e.data && e.data.deck === 'play') play(); });
 
   document.addEventListener('DOMContentLoaded', () => {
-    build();
-    const ready = document.fonts ? document.fonts.ready : Promise.resolve();
+    build(); split();
+    // Báo "sẵn sàng" khi phông đã có và ảnh đã giải mã: lúc hiện ra không bị khựng (chờ ảnh tối đa 1,5 giây)
+    const imgs = Promise.all([...document.images].map(i => i.decode ? i.decode().catch(() => {}) : 0));
+    const ready = Promise.all([document.fonts ? document.fonts.ready : 0, Promise.race([imgs, new Promise(r => setTimeout(r, 1500))])]);
     // Trong khung trình chiếu: chờ index.html ra lệnh "play" khi slide hiện ra.
     ready.then(() => { if (!inFrame) setTimeout(play, 80); else parent.postMessage({ deck: 'ready', file: here }, '*'); });
   });

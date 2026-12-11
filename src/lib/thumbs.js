@@ -11,7 +11,7 @@ function shared(root) {
   try { for (const f of fs.readdirSync(dir).sort()) if (/\.(css|js|json)$/i.test(f)) out.push(f + stamp(path.join(dir, f))); } catch {}
   return out.join('|');
 }
-const key = (root, file, sh = shared(root)) => crypto.createHash('sha1').update([root, file, stamp(path.join(root, file)), sh].join('\n')).digest('hex');
+const key = (root, file, sh = shared(root)) => crypto.createHash('sha1').update(['v2', root, file, stamp(path.join(root, file)), sh].join('\n')).digest('hex');
 const file = k => path.join(DIR, k + '.jpg');
 const has = k => fs.existsSync(file(k));
 function save(k, buf) {

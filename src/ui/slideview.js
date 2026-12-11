@@ -102,6 +102,7 @@
     /** Hiện slide. transition: ''|'fade'|'slide'|'zoom'|'none'; dur: giây (tuỳ chọn). */
     show(file, transition, dur) {
       if (file === (this.pending ?? this.file)) return;
+      if (this.done) this.done();
       this.pending = file; this.trans = transition || ''; this.dur = +dur || 0; this.t0 = performance.now();
       clearTimeout(this.timer);
       if (this.back._file === file && !this.busy) {
@@ -118,6 +119,8 @@
       if (!file || this.busy || this.pending !== null) return;
       if (this.back._file !== file || this.back._frozen) this.load(this.back, file);
     }
+    /** Gỡ hẳn (trước khi dựng khung khác): không để khung cũ chạy ngầm. */
+    destroy() { clearTimeout(this.timer); this.ro.disconnect(); views.delete(this); this.stage.remove(); }
     clear() {
       this.pending = null; this.file = null; this.want = null;
       for (const f of [this.a, this.b]) { f.removeAttribute('src'); f._file = null; f._ready = false; f.classList.remove('on'); }
@@ -147,20 +150,31 @@
         const K = MOVES[t];
         old.style.zIndex = 0; nu.style.zIndex = 1;
         nu.animate(K[0], E);
-        old.animate(K[1], E).onfinish = () => old.classList.remove('on');
+        old.animate(K[1], { ...E, fill: 'forwards' });
       } else if (t === 'none') {
         nu.style.transition = old.style.transition = 'none';
         nu.classList.add('on'); old.classList.remove('on');
       } else {
-        if (ms) nu.style.transition = old.style.transition = `opacity ${ms}ms ease`;
-        nu.classList.add('on'); old.classList.remove('on');
+        // slide mới mờ dần hiện lên TRÊN slide cũ (cũ giữ nguyên tới khi bị che hết) — không bị tối đi giữa chừng
+        if (ms) nu.style.transition = `opacity ${ms}ms ease`;
+        old.style.zIndex = 0; nu.style.zIndex = 1;
+        nu.classList.add('on');
       }
+      // kết thúc chuyển cảnh: gọi khi hết giờ, hoặc ngay khi người dùng bấm tiếp giữa chừng
+      const timer = setTimeout(() => this.done && this.done(), Math.max(ms, t === 'none' ? 0 : 500) + 40);
+      this.done = () => {
+        this.done = null; clearTimeout(timer);
+        nu.style.transition = old.style.transition = 'none';
+        for (const f of [nu, old]) if (f.getAnimations) f.getAnimations().forEach(a => a.cancel());
+        nu.classList.add('on'); old.classList.remove('on');
+        void nu.offsetWidth;
+        nu.style.transition = old.style.transition = ''; nu.style.zIndex = old.style.zIndex = '';
+      };
       [this.front, this.back] = [this.back, this.front];
       this.play();
       if (this.o.freeze) { const f = nu; setTimeout(() => { if (this.front === f) freezeFrame(f); }, 3500); }
       const wait = Math.max(ms, 450) + 250;
       setTimeout(() => {
-        nu.style.transition = old.style.transition = ''; nu.style.zIndex = old.style.zIndex = '';
         if (this.back !== old || this.pending !== null) return;
         this.busy = false;
         if (this.want && this.want !== this.file) this.prefetch(this.want);

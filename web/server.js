@@ -46,10 +46,31 @@ function reloadDeck() {
   st.index = Math.min(st.index, d.slides.length - 1);
   send('deck', deckInfo()); broadcast(); refreshThumbs();
 }
-const clients = new Set();
+const clients = new Set(), sockets = new Set();
+// WebSocket một chiều (máy chủ → trang). Dùng thay luồng /api/events vì trình duyệt chỉ cho 6 kết nối HTTP
+// mỗi máy chủ: mỗi thẻ app giữ một luồng thì mở nhiều thẻ sẽ treo. WebSocket không tính vào giới hạn đó.
+function wsText(str) {
+  const b = Buffer.from(str), n = b.length;
+  const h = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : Buffer.alloc(10);
+  if (n >= 65536) { h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2); }
+  return Buffer.concat([h, b]);
+}
+function wsOpen(req, sock) {
+  const key = req.headers['sec-websocket-key'], o = req.headers.origin;
+  // chỉ nhận trang của chính app (web lạ không được nghe trộm)
+  if (req.url !== '/api/ws' || !key || o !== 'http://' + req.headers.host) return sock.destroy();
+  const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  sock.setNoDelay(true); sockets.add(sock);
+  const ka = setInterval(() => sock.write(Buffer.from([0x89, 0])), 20000);
+  const bye = () => { clearInterval(ka); sockets.delete(sock); sock.destroy(); };
+  sock.on('data', d => { if ((d[0] & 15) === 8) bye(); });   // 8 = trang xin đóng
+  sock.on('close', bye); sock.on('error', bye);
+}
 function send(ch, ...args) {
   const msg = `data: ${JSON.stringify({ ch, args })}\n\n`;
   for (const res of clients) res.write(msg);
+  if (sockets.size) { const f = wsText(JSON.stringify({ ch, args })); for (const k of sockets) k.write(f); }
 }
 const snapshot = () => ({ ...st, timer: { ...st.timer }, total: deck ? deck.slides.length : 0, digits });
 const broadcast = () => send('state', snapshot());
@@ -398,6 +419,7 @@ fetch(location.href,{method:'POST',headers:{'content-type':'application/json'},b
   }
 });
 
+server.on('upgrade', wsOpen);
 server.listen(PORT, HOST, async () => {
   console.log(`OpenDeck (web) chạy tại http://localhost:${PORT}`);
   console.log(`Tìm gói slide trong: ${ROOT}`);

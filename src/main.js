@@ -174,7 +174,7 @@ async function makeThumbsNow(d, files) {
       if (!deck || deck.id !== d.id || w.isDestroyed()) break;
       const img = await w.webContents.capturePage();
       if (img.isEmpty()) continue;
-      const jpg = img.resize({ width: 480, quality: 'good' }).toJPEG(82);
+      const jpg = img.resize({ width: 640, quality: 'good' }).toJPEG(82);
       if (!OFF && Thumbs.key(d.root, file) === key) Thumbs.save(key, jpg);
       got(file, 'data:image/jpeg;base64,' + jpg.toString('base64'));
     }

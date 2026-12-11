@@ -35,7 +35,7 @@
 
   function build(d) {
     deck = d;
-    document.getElementById('view').innerHTML = '';
+    if (view) view.destroy();
     view = new SlideView(document.getElementById('view'), {
       W: d.size[0], H: d.size[1], base: d.base,
       onNav: delta => hp.cmd(delta > 0 ? 'next' : 'prev'),

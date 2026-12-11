@@ -10,9 +10,14 @@
   let state = null, prefs = null, gridOpen = false, sd = null;
 
   // ───── sự kiện từ server ─────
-  const es = new EventSource('/api/events');
-  es.onmessage = e => {
-    const { ch, args } = JSON.parse(e.data);
+  // WebSocket (không bị giới hạn 6 kết nối/máy chủ); mất kết nối thì tự nối lại.
+  (function connect() {
+    const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/ws');
+    ws.onmessage = e => onEvent(e.data);
+    ws.onclose = () => setTimeout(connect, 1000);
+  })();
+  function onEvent(data) {
+    const { ch, args } = JSON.parse(data);
     if (ch === 'state') state = args[0];
     if (ch === 'prefs') prefs = args[0];
     if (ch === 'ended') {
@@ -21,7 +26,7 @@
       return;
     }
     emit(ch, ...args);
-  };
+  }
 
   // ───── nhiều màn hình (Window Management API của Chrome) ─────
   async function loadScreens(ask) {

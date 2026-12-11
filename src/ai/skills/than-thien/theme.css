@@ -40,7 +40,7 @@
 }
 .stage::before{content:"";position:absolute;right:-130px;top:-150px;width:380px;height:380px;border-radius:46% 54% 60% 40%/50% 45% 55% 50%;background:#ffd45e;animation:tt 14s ease-in-out infinite alternate}
 .stage::after{content:"";position:absolute;right:210px;top:-60px;width:130px;height:130px;border-radius:50%;background:#ff8f7c;animation:bob 6s ease-in-out infinite}
-@keyframes tt{to{transform:rotate(60deg) scale(1.1);border-radius:60% 40% 45% 55%/45% 60% 40% 55%}}
+@keyframes tt{to{transform:rotate(60deg) scale(1.1)}}
 .l-bia::before,.l-camon::before,.l-phan::before{width:820px;height:820px;right:-190px;top:200px}.l-bia::after,.l-camon::after,.l-phan::after{width:230px;height:230px;right:480px;top:80px}
 .l-bia .h1,.l-camon .h1,.l-phan .h1{max-width:1180px}.l-bia .lead,.l-phan .lead,.l-camon .lead{max-width:920px}
 .l-bia .meta,.l-camon .meta{border:0;right:auto}

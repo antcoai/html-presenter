@@ -97,7 +97,9 @@
     if (previewEnd) previewEnd();
     commitEdit(); flushStyle();
     idx = Math.max(0, Math.min(deck.slides.length - 1, i));
+    const same = file === deck.slides[idx].file;
     file = deck.slides[idx].file;
+    if (!same && thumbs[idx]) { wrap.style.background = `#fff url("${thumbs[idx]}") 0 0/100% 100%`; frame.style.opacity = 0; }
     pendingSelect = selectId;
     sel = null; hov = null; drawSel(); drawHover();
     const lo = $('loading'); clearTimeout(loadSlide.t); loadSlide.t = setTimeout(() => lo.classList.add('on'), 300);
@@ -109,6 +111,7 @@
   frame.addEventListener('load', () => {
     clearTimeout(loadSlide.t); $('loading').classList.remove('on');
     doc = frame.contentDocument; win = frame.contentWindow;
+    requestAnimationFrame(() => requestAnimationFrame(() => { frame.style.opacity = ''; wrap.style.background = ''; }));
     if (!doc) return;
     try { srcMap = JSON.parse(doc.getElementById('hp-src').textContent); } catch { srcMap = null; }
     caps = detectCaps();
@@ -781,7 +784,8 @@
   $('filePick').onchange = async () => {
     const f = $('filePick').files[0]; if (!f) return;
     commitEdit(); flushStyle(); await queue;
-    const up = await hp.edit.upload(file, f.name, await f.arrayBuffer());
+    const im = await shrinkImage(f);
+    const up = await hp.edit.upload(file, im.name, im.buf);
     if (!up.ok) return toast(up.error, true);
     const src = up.path;
     if (pickMode === 'replace' && sel) {

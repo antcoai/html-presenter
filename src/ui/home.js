@@ -40,7 +40,13 @@
 
   // ───── gói đã mở ─────
   function build(d) {
+    const old = deck;
     deck = d;
+    // chỉ đổi thông tin (tiêu đề, ghi chú…): không dựng lại, khỏi nháy
+    if (view && old && old.base === d.base && old.slides.map(s => s.file).join() === d.slides.map(s => s.file).join()) {
+      document.body.classList.add('has'); $('docTitle').textContent = d.title; document.title = d.title + ' — OpenDeck';
+      return;
+    }
     thumbs = thumbs.length === d.slides.length ? thumbs : new Array(d.slides.length).fill(null);
     document.body.classList.add('has');
     $('docTitle').textContent = d.title;
@@ -55,7 +61,7 @@
       const i = +el.dataset.i;
       if (!thumbs[i]) SlideView.mini(el.querySelector('.th'), d.base + encodeURI(d.slides[i].file), d.size[0], d.size[1]);
     });
-    $('preview').innerHTML = '';
+    if (view) view.destroy();
     view = new SlideView($('preview'), { W: d.size[0], H: d.size[1], base: d.base });
     const withNotes = d.slides.filter(s => s.notes).length;
     $('stLeft').textContent = `${d.slides.length} slide · ${withNotes} slide có ghi chú · đọc từ ${d.source}`;

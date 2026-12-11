@@ -21,9 +21,13 @@
 
 /* Chữ động theo từng từ: data-a="words" (deck.js tách chữ khi chiếu; trong trình sửa thì hiện cả khối) */
 .w{display:inline-block;padding:.3em .05em .25em;margin:-.3em -.05em -.25em;clip-path:inset(0)}
-.wi{display:inline-block;transform:translateY(115%);transition:transform var(--wt,1s) var(--wease,var(--spring-soft)),opacity .6s ease,filter .8s ease;transition-delay:calc(var(--t0,calc(var(--d,0)*90ms + 120ms)) + var(--i,0)*var(--wstep,55ms))}
-.go .wi{transform:none;opacity:1;filter:none}
+.wi{display:inline-block;transform:translateY(115%);transition:transform var(--wt,1s) var(--wease,var(--spring-soft)),opacity .6s ease;transition-delay:calc(var(--t0,calc(var(--d,0)*90ms + 120ms)) + var(--i,0)*var(--wstep,55ms))}
+.go .wi{transform:none;opacity:1}
 [data-a=words].split{opacity:1!important;transition:none}
+
+/* Mượt: giao phần di chuyển cho card màn hình trong lúc chạy hiệu ứng; slide chưa hiện thì đứng yên */
+html.moving [data-a]:not(.split),html.moving .wi{will-change:transform,opacity}
+body:not(.go) *,body:not(.go) *::before,body:not(.go) *::after{animation-play-state:paused}
 
 /* vẽ nét, lớp nền động */
 [data-a=draw]{opacity:1}
@@ -34,4 +38,4 @@
 /* ảnh chụp, in, giảm chuyển động: hiện ngay trạng thái cuối */
 html.final *,html.final *::before,html.final *::after{transition:none!important;animation:none!important}
 @media (prefers-reduced-motion:reduce){.wi,.fill,.arc{transition-duration:.01s!important;transition-delay:0s!important}.stage::before,.stage::after,.pic img{animation:none!important}}
-@media print{.wi{transform:none!important;opacity:1!important;filter:none!important}.fill{transform:none!important}.donut .arc{stroke-dasharray:var(--v) 100!important}}
+@media print{.wi{transform:none!important;opacity:1!important}.fill{transform:none!important}.donut .arc{stroke-dasharray:var(--v) 100!important}}

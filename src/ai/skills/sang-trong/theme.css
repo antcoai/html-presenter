@@ -52,6 +52,6 @@
 .vs .a{background:none;border:1px solid var(--line)}
 .ms::before{border-width:1px;background:var(--mint-2);box-shadow:inset 0 0 0 9px var(--paper)}.l-lotrinh .line{height:1px;top:508px}
 .tbl th{background:none;color:var(--em);border-bottom:1px solid var(--em);border-radius:0!important}
-.wi{--wt:1.5s;--wstep:110ms;transform:translateY(24px);opacity:0;filter:blur(10px)}.w{clip-path:none}
+.wi{--wt:1.5s;--wstep:110ms;transform:translateY(24px);opacity:0}.w{clip-path:none}
 [data-a]{transition-duration:1.4s,1.6s,1.4s,1.7s}
 .lgd i{border-radius:50%;width:18px;height:18px}
