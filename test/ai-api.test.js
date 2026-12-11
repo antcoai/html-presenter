@@ -6,7 +6,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 
-const { encryptSecret, decryptSecret } = require('../src/ai/secret');
+const { encryptSecret, decryptSecret, encryptSecretAsync, decryptSecretAsync } = require('../src/ai/secret');
 const { Accounts, PRESETS } = require('../src/ai/accounts');
 const { runApiAgent, sanitizeGeminiSchema } = require('../src/ai/api-runner');
 const { fromGemini, usesNativeApi, isUnavailable } = require('../src/ai/run');
@@ -28,10 +28,23 @@ function startMock(handler) {
   });
 }
 
-test('secret.js: giữ nguyên chuỗi khi chạy ngoài Electron và bỏ qua khoảng trắng', () => {
+test('secret.js: giữ nguyên chuỗi khi chạy ngoài Electron và bỏ qua khoảng trắng', async () => {
   assert.equal(encryptSecret('  sk-test-123  '), 'sk-test-123');
   assert.equal(decryptSecret('sk-test-123'), 'sk-test-123');
   assert.equal(decryptSecret(''), '');
+  assert.equal(await encryptSecretAsync('  sk-async-456  '), 'sk-async-456');
+  assert.equal(await decryptSecretAsync('sk-async-456'), 'sk-async-456');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-sec-'));
+  const acc = new Accounts(dir);
+  const id = await acc.addAsync('gemini-api', 'Gem Async', { apiKey: 'AIza-async' });
+  await acc.updateAsync(id, { model: 'gemini-2.5-pro' });
+  await acc.ensureReady();
+  assert.equal(acc.get(id).apiKey, 'AIza-async');
+  assert.equal(acc.get(id).model, 'gemini-2.5-pro');
+  await acc.removeAsync(id);
+  assert.equal(acc.get(id), undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('Accounts: hỗ trợ Gemini, OpenAI-compat/Ollama, Anthropic, không lộ key và cho phép dùng key không cần CLI', async () => {

@@ -70,6 +70,7 @@ class AiService {
   // ───── lệnh từ giao diện: api(tên, ...tham số) ─────
   async api(name, args = []) {
     const A = this.accounts;
+    await A.ensureReady();
     switch (name) {
       case 'state': { const c = this.load(); return { key: c.key, messages: c.messages.map(m => clean(this.view(m))), running: !!this.run }; }
       case 'accounts': return { list: await A.describe(!!args[0]) };
@@ -93,9 +94,9 @@ class AiService {
       case 'providers': return { providers: PROVIDERS, presets: PRESETS };
       case 'testAccount': return this.accounts.testConnection(args[0]);
       case 'listModels': return this.accounts.listModels(args[0]);
-      case 'addAccount': return { id: A.add(args[0], args[1], args[2]) };
-      case 'updateAccount': A.update(args[0], args[1]); return {};
-      case 'removeAccount': A.remove(args[0]); return {};
+      case 'addAccount': return { id: await A.addAsync(args[0], args[1], args[2]) };
+      case 'updateAccount': await A.updateAsync(args[0], args[1]); return {};
+      case 'removeAccount': await A.removeAsync(args[0]); return {};
       case 'logout': await A.logout(args[0]); return {};
       case 'login': return { login: await A.login(args[0]) };
       case 'loginState': return { login: A.loginState(args[0]) };
@@ -107,6 +108,7 @@ class AiService {
 
   // ───── một lượt ─────
   async send({ text, accountId, files, slide, selection, pages, skills: picked }, fresh) {
+    await this.accounts.ensureReady();
     text = String(text || '').trim();
     if (!text && !(files && files.length)) throw new Error('Nhập yêu cầu đã');
     if (this.run) throw new Error('Trợ lý đang làm việc, chờ xong hoặc bấm dừng.');
@@ -228,6 +230,7 @@ class AiService {
     return dir;
   }
   async newDeckFrom({ text, accountId, files, style, skills: picked }) {
+    await this.accounts.ensureReady();
     if (style) skills.get(style);
     for (const id of picked || []) this.library.active(id);
     if (this.run) throw new Error('Trợ lý đang làm việc ở bộ slide khác, chờ xong đã.');

@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const { encryptSecret, decryptSecret } = require('./secret');
+const { encryptSecret, decryptSecret, encryptSecretAsync, decryptSecretAsync, isEncrypted, hasAsync } = require('./secret');
 
 const HOME = os.homedir();
 /** Nơi hay cài CLI: app mở từ Finder/Dock không có PATH của terminal. */
@@ -169,6 +169,17 @@ class Accounts {
     this.dir = dataDir;
     this.file = path.join(dataDir, 'accounts.json');
     this.logins = new Map();
+    this._plain = new Map();
+  }
+  async ensureReady() {
+    let saved = [];
+    try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch {}
+    for (const s of saved) {
+      if (s && isEncrypted(s.apiKey) && !this._plain.has(s.apiKey)) {
+        const dec = await decryptSecretAsync(s.apiKey);
+        if (dec) this._plain.set(s.apiKey, dec);
+      }
+    }
   }
   builtins() {
     const list = [
@@ -190,15 +201,21 @@ class Accounts {
   list() {
     let saved = [];
     try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch {}
+    const reveal = k => {
+      if (!k) return undefined;
+      if (!isEncrypted(k)) return k;
+      if (this._plain.has(k)) return this._plain.get(k);
+      return hasAsync() ? '' : decryptSecret(k);
+    };
     const hydrate = s => {
       const p = pick(s);
-      if (p.apiKey) p.apiKey = decryptSecret(p.apiKey);
+      if (p.apiKey) p.apiKey = reveal(p.apiKey);
       return p;
     };
     const base = this.builtins().map(b => ({ ...b, ...hydrate(saved.find(s => s.id === b.id)), builtin: true }));
     const custom = saved
       .filter(s => s && s.added && !base.some(b => b.id === s.id))
-      .map(s => ({ ...s, apiKey: s.apiKey ? decryptSecret(s.apiKey) : undefined }));
+      .map(s => ({ ...s, apiKey: reveal(s.apiKey) }));
     return [...base, ...custom];
   }
   get(id) { return this.list().find(a => a.id === id); }
@@ -213,8 +230,25 @@ class Accounts {
     fs.writeFileSync(this.file, JSON.stringify(out, null, 2), { mode: 0o600 });
     try { fs.chmodSync(this.file, 0o600); } catch {}
   }
+  async saveAsync(list) {
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    const out = await Promise.all(list.map(async ({ builtin, ...a }) => {
+      const copy = { ...a };
+      if (copy.apiKey) {
+        const plain = copy.apiKey;
+        const enc = await encryptSecretAsync(plain);
+        if (isEncrypted(enc)) this._plain.set(enc, plain);
+        copy.apiKey = enc;
+      } else {
+        delete copy.apiKey;
+      }
+      return copy;
+    }));
+    fs.writeFileSync(this.file, JSON.stringify(out, null, 2), { mode: 0o600 });
+    try { fs.chmodSync(this.file, 0o600); } catch {}
+  }
   need(id) { const a = this.get(id); if (!a) throw new Error('Không có tài khoản này'); return a; }
-  add(provider, label, extra = {}) {
+  _buildAdd(provider, label, extra = {}) {
     const P = PROVIDERS[provider];
     if (!P) throw new Error('Chưa hỗ trợ ' + provider);
     const id = provider + '-' + Math.random().toString(36).slice(2, 8);
@@ -235,10 +269,20 @@ class Accounts {
         if (v) a[k] = v;
       }
     }
-    this.save([...this.list(), a]);
-    return id;
+    return a;
   }
-  update(id, p) {
+  add(provider, label, extra = {}) {
+    const a = this._buildAdd(provider, label, extra);
+    this.save([...this.list(), a]);
+    return a.id;
+  }
+  async addAsync(provider, label, extra = {}) {
+    await this.ensureReady();
+    const a = this._buildAdd(provider, label, extra);
+    await this.saveAsync([...this.list(), a]);
+    return a.id;
+  }
+  _applyUpdate(id, p) {
     const all = this.list(), a = all.find(x => x.id === id);
     if (!a) throw new Error('Không có tài khoản này');
     for (const k of ['label', 'model', 'apiKey', 'baseUrl', 'preset', 'imageModel']) {
@@ -248,13 +292,23 @@ class Accounts {
         else if (k !== 'label') delete a[k];
       }
     }
-    this.save(all);
+    return all;
   }
+  update(id, p) { this.save(this._applyUpdate(id, p)); }
+  async updateAsync(id, p) { await this.ensureReady(); await this.saveAsync(this._applyUpdate(id, p)); }
   remove(id) {
     const a = this.need(id);
     if (!a.added) throw new Error('Không xoá được tài khoản có sẵn của máy');
     this.cancelLogin(id);
     this.save(this.list().filter(x => x.id !== id));
+    if (a.home && a.home.startsWith(path.join(this.dir, 'accounts') + path.sep)) fs.rmSync(a.home, { recursive: true, force: true });
+  }
+  async removeAsync(id) {
+    await this.ensureReady();
+    const a = this.need(id);
+    if (!a.added) throw new Error('Không xoá được tài khoản có sẵn của máy');
+    this.cancelLogin(id);
+    await this.saveAsync(this.list().filter(x => x.id !== id));
     if (a.home && a.home.startsWith(path.join(this.dir, 'accounts') + path.sep)) fs.rmSync(a.home, { recursive: true, force: true });
   }
   env(a) {
@@ -275,6 +329,7 @@ class Accounts {
     return env;
   }
   async status(a) {
+    await this.ensureReady();
     const P = PROVIDERS[a.provider];
     if (!P) return { loggedIn: false, detail: 'Nhà cung cấp không hợp lệ' };
     if (P.mode === 'api') {
@@ -332,6 +387,7 @@ class Accounts {
 
   /** Kiểm tra kết nối thật tới API hoặc CLI. */
   async testConnection(id) {
+    await this.ensureReady();
     const a = this.need(id), P = PROVIDERS[a.provider];
     if (!P) return { ok: false, detail: 'Không hỗ trợ', models: [] };
     if (P.mode === 'cli' && !(a.apiKey && (a.provider === 'claude' || a.provider === 'codex'))) {
@@ -343,6 +399,7 @@ class Accounts {
 
   /** Tải danh sách model từ API (Gemini / OpenAI-compat / Ollama / Anthropic). */
   async listModels(id, verifyOnly = false) {
+    await this.ensureReady();
     const a = this.need(id), P = PROVIDERS[a.provider];
     const apiType = P.apiType || (a.provider === 'claude' ? 'anthropic' : a.provider === 'codex' ? 'openai' : 'gemini');
     const base = String(a.baseUrl || P.defaultBaseUrl || (apiType === 'anthropic' ? 'https://api.anthropic.com' : apiType === 'openai' ? 'https://api.openai.com/v1' : 'https://generativelanguage.googleapis.com')).replace(/\/+$/, '');
@@ -393,6 +450,7 @@ class Accounts {
 
   /** quick: chỉ danh sách, chưa kiểm tra đăng nhập (để giao diện hiện ngay). CLI treo quá 8 giây thì thôi chờ. */
   async describe(quick) {
+    await this.ensureReady();
     const st = a => (quick ? { loggedIn: false, pending: true, detail: 'Đang kiểm tra…' } : Promise.race([this.status(a), new Promise(r => setTimeout(r, 8000, { loggedIn: false, pending: true, detail: 'Chưa kiểm tra được, thử mở lại sau' }))]));
     return Promise.all(this.list().map(async a => {
       const P = PROVIDERS[a.provider] || {};
@@ -415,6 +473,7 @@ class Accounts {
     }));
   }
   async logout(id) {
+    await this.ensureReady();
     const a = this.need(id), P = PROVIDERS[a.provider], bin = P.bin && findBin(P.bin);
     if (!a.added) throw new Error('Tài khoản có sẵn của máy: hãy đăng xuất bằng Terminal nếu cần.');
     if (bin && P.mode === 'cli') {
@@ -429,6 +488,7 @@ class Accounts {
   // ───── đăng nhập CLI ─────
   loginState(id) { const s = this.logins.get(id); return s ? { ...s.state } : null; }
   async login(id) {
+    await this.ensureReady();
     const a = this.need(id), P = PROVIDERS[a.provider];
     if (P.mode !== 'cli') throw new Error('Tài khoản này dùng API Key hoặc Base URL, chỉ cần nhập khoá rồi bấm Lưu.');
     const cur = this.logins.get(id);
