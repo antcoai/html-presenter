@@ -1,0 +1,75 @@
+# Đẩy tag v* → đóng gói cho macOS + Windows, chạy thử app vừa đóng gói, rồi tạo bản phát hành.
+name: Phát hành
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: mac, args: --mac --arm64 --x64, app: dist/mac-arm64/OpenDeck.app/Contents/MacOS/OpenDeck }
+          - { os: windows-latest, name: windows, args: --win --x64, app: dist/win-unpacked/OpenDeck.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Chạy thử app vừa đóng gói
+        timeout-minutes: 6
+        run: |
+          set +e
+          cp -r src/ai/chuan/template thu
+          HP_SHOT="$PWD/anh-chup" "./${{ matrix.app }}" "$PWD/thu" > chieu.log 2>&1
+          HP_SHOT="$PWD/anh-chup" HP_EDITTEST=1 "./${{ matrix.app }}" "$PWD/thu" > sua.log 2>&1
+          cat chieu.log sua.log; ls -la anh-chup
+          grep -q SELFTEST-ERROR chieu.log sua.log && exit 1
+          test -s anh-chup/03-audience.png && test -s anh-chup/04-presenter.png && grep -q "text saved true" sua.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kiem-tra-${{ matrix.name }}
+          path: |
+            anh-chup
+            *.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDeck-${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+          if-no-files-found: error
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: OpenDeck-*, merge-multiple: true, path: tai-ve }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > ghi-chu.md <<'N'
+          **Tải bản nào?**
+
+          | Máy của bạn | Tải file |
+          |---|---|
+          | Windows 10/11 | `OpenDeck-windows-x64.exe` |
+          | Mac chip M1 trở lên | `OpenDeck-mac-arm64.dmg` |
+          | Mac chip Intel | `OpenDeck-mac-x64.dmg` |
+
+          App chưa có chữ ký số, nên lần đầu mở máy sẽ cảnh báo. Cách mở nằm trong [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md).
+          N
+          gh release create "$TAG" tai-ve/* -R "$GITHUB_REPOSITORY" --title "OpenDeck ${TAG#v}" --notes-file ghi-chu.md

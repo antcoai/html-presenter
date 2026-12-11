@@ -1,23 +1,25 @@
 {
   "name": "opendeck",
   "productName": "OpenDeck",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Trình chiếu slide HTML với màn người trình bày, kiểu PowerPoint",
   "main": "src/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist:mac": "electron-builder --mac zip --arm64 --x64",
+    "dist:mac": "electron-builder --mac --arm64 --x64",
     "dist:linux": "electron-builder --linux AppImage",
-    "web": "node web/server.js"
+    "web": "node web/server.js",
+    "dist:win": "electron-builder --win --x64"
   },
   "build": {
     "appId": "local.htmlpresenter.app",
     "productName": "OpenDeck",
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE.md"
     ],
     "directories": {
       "output": "dist",
@@ -25,19 +27,35 @@
     },
     "mac": {
       "category": "public.app-category.productivity",
-      "identity": null,
+      "identity": "-",
       "target": [
-        "zip"
+        "dmg"
       ],
       "darkModeSupport": true,
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "hardenedRuntime": false,
+      "artifactName": "OpenDeck-mac-${arch}.${ext}"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "Office"
-    }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "OpenDeck-windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "OpenDeck"
+    },
+    "publish": null
   },
   "dependencies": {
     "extract-zip": "^2.0.1",
@@ -47,5 +65,7 @@
   "devDependencies": {
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0"
-  }
+  },
+  "author": "AntCo",
+  "license": "PolyForm-Noncommercial-1.0.0"
 }
