@@ -6,16 +6,17 @@
   const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" class="fill"/></svg>';
   let vids = [], deck = null, draft = null, player = null;
 
-  // ───── hai mục Slides / Videos ─────
+  // ───── ba mục Trang chủ / Slides / Videos: mỗi lúc chỉ một mục sáng; Trang chủ và Slides dùng chung một trang ─────
   function tab(name) {
-    document.querySelectorAll('.libTabs button').forEach(b => { const on = b.dataset.lib === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-    document.querySelectorAll('.libPane').forEach(p => p.classList.toggle('on', p.id === 'lib-' + name));
+    document.querySelectorAll('[data-lib]').forEach(b => { const on = b.dataset.lib === name; b.classList.toggle('on', on); if (b.role === 'tab') b.setAttribute('aria-selected', String(on)); else on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+    document.querySelectorAll('.libPane').forEach(p => p.classList.toggle('on', p.id === 'lib-' + (name === 'home' ? 'slides' : name)));
+    if (name === 'slides') $('recentBox').scrollIntoView({ block: 'start' }); else $('start').scrollTop = 0;
     sessionStorage.setItem('hp-lib', name);
   }
-  document.querySelector('.libTabs').onclick = e => { const b = e.target.closest('[data-lib]'); if (b) tab(b.dataset.lib); };
+  document.querySelector('.rail').onclick = e => { const b = e.target.closest('[data-lib]'); if (b) tab(b.dataset.lib); };
   function goHome(name) { document.body.classList.remove('has'); dispatchEvent(new Event('hp-home')); if (name) tab(name); }
-  document.querySelector('.brand').onclick = () => goHome();
-  tab(sessionStorage.getItem('hp-lib') === 'videos' ? 'videos' : 'slides');
+  document.querySelector('.brand').onclick = () => goHome('home');
+  tab(['slides', 'videos'].includes(sessionStorage.getItem('hp-lib')) ? sessionStorage.getItem('hp-lib') : 'home');
 
   /** Nút xoá hai bước: bấm lần một hỏi lại, bấm lần hai mới làm. */
   function twoStep(b, ask, fn) {
@@ -149,6 +150,7 @@
   $('vNew').addEventListener('cancel', e => { if (!$('vAiGo').disabled) return; e.preventDefault(); }); // đang chờ AI: Esc không làm mất
   $('vAiGo').onclick = async () => {
     const files = draft.slides.map(s => s.file), was = new Map(rows().map(r => [r.dataset.file, r.querySelector('textarea').value]));
+    if (!await AiConnect.need()) return;
     $('vAiGo').disabled = true; $('vAiGo').textContent = 'AI đang viết…'; err('');
     const r = await hp.video('narrate', localStorage.getItem('hp-ai-account') || '');
     $('vAiGo').disabled = false; $('vAiGo').textContent = 'Viết lời bằng AI';

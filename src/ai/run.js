@@ -1,32 +1,33 @@
-// Chạy một lượt của Claude CLI / Codex CLI (giống cách OpenCut làm): AI chỉ có bộ công cụ MCP của app,
+// Chạy một lượt của Claude CLI / Codex CLI (giống cách OpenCut làm) hoặc Gemini API. Mỗi lượt độc lập: ngữ cảnh do app
+// giữ và gửi kèm (history.js), CLI không lưu phiên. AI chỉ có bộ công cụ của app,
 // không có shell, không đọc/ghi file máy. Sự kiện phát ra: session | text | tool-start | tool-end | error.
 'use strict';
 const { spawn } = require('child_process');
 const { createInterface } = require('readline');
 const { findBin, launch, PROVIDERS } = require('./accounts');
+const { runGemini } = require('./gemini');
 
 const CODEX_OFF = ['shell_tool', 'unified_exec', 'unified_exec_tty', 'apps', 'plugins', 'remote_plugin', 'computer_use', 'browser_use',
   'browser_use_external', 'browser_use_full_cdp_access', 'in_app_browser', 'in_app_local_automation', 'image_generation', 'multi_agent',
   'goals', 'hooks', 'skill_search', 'skill_mcp_dependency_install', 'tool_suggest', 'sleep_tool', 'view_image', 'workspace_dependencies'];
 
-function claudeArgs({ account, mcpUrl, system, sessionId }) {
+function claudeArgs({ account, mcpUrl, system }) {
   const mcp = { mcpServers: { slide: { type: 'http', url: mcpUrl, headers: { Authorization: 'Bearer ${HP_MCP_TOKEN}' } } } };
-  const a = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+  const a = ['-p', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--tools', 'WebSearch,WebFetch', '--allowedTools', 'mcp__slide,WebSearch,WebFetch', '--permission-mode', 'dontAsk',
     '--setting-sources', '', '--strict-mcp-config', '--mcp-config', JSON.stringify(mcp),
     '--append-system-prompt', system];
   if (account.model) a.push('--model', account.model);
-  if (sessionId) a.push('--resume', sessionId);
   return a;
 }
-function codexArgs({ account, mcpUrl, system, sessionId }) {
+function codexArgs({ account, mcpUrl, system }) {
   const q = JSON.stringify;
-  const c = ['--json', '--skip-git-repo-check', '--ignore-user-config', ...CODEX_OFF.flatMap(f => ['--disable', f]),
+  const c = ['--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', ...CODEX_OFF.flatMap(f => ['--disable', f]),
     '-c', 'sandbox_mode="read-only"', '-c', 'web_search="live"', '-c', `developer_instructions=${q(system)}`,
     '-c', `mcp_servers.slide.url=${q(mcpUrl)}`, '-c', 'mcp_servers.slide.bearer_token_env_var="HP_MCP_TOKEN"',
     '-c', 'mcp_servers.slide.default_tools_approval_mode="approve"', '-c', 'mcp_servers.slide.tool_timeout_sec=180'];
   if (account.model) c.push('-m', account.model);
-  return sessionId ? ['exec', 'resume', ...c, sessionId, '-'] : ['exec', ...c, '-'];
+  return ['exec', ...c, '-'];
 }
 
 const textOf = content => (Array.isArray(content) ? content : [content]).map(p => (typeof p === 'string' ? p : p && p.type === 'text' ? p.text : p && p.type === 'image' ? '[ảnh]' : '')).join('\n').slice(0, 400);
@@ -71,10 +72,11 @@ function fromCodex() {
 }
 
 /** → Promise<null | chuỗi lỗi> */
-function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token, signal, onEvent }) {
+function runAgent({ account, env, cwd, message, system, mcpUrl, token, tools, callTool, signal, onEvent }) {
+  if (account.provider === 'gemini') return runGemini({ account, message, system, tools, callTool, signal, onEvent });
   const P = PROVIDERS[account.provider], bin = findBin(P.bin);
   if (!bin) return Promise.resolve(`Máy này chưa cài ${P.label} CLI. Mở ⚙ để xem cách cài.`);
-  const o = { account, mcpUrl, system, sessionId };
+  const o = { account, mcpUrl, system };
   const args = account.provider === 'claude' ? claudeArgs(o) : codexArgs(o);
   return new Promise(resolve => {
     let cmd, argv, envv;
@@ -101,7 +103,6 @@ function runAgent({ account, env, cwd, message, system, sessionId, mcpUrl, token
   });
 }
 
-const isLost = m => /no rollout found|resume failed|no conversation found|session .* not found/i.test(m);
-const isUnavailable = m => /hit your .*limit|usage limit|out of (usage )?credits|rate limit|quota|\b429\b|not logged in|chưa cài|please run .*login|authenticat|unauthorized|\b401\b|invalid api key|session limit|weekly limit/i.test(m);
+const isUnavailable = m => /hit your .*limit|usage limit|out of (usage )?credits|rate limit|quota|\b429\b|not logged in|chưa cài|please run .*login|authenticat|unauthorized|\b401\b|invalid api key|khoá api|chưa đăng nhập|hết lượt|session limit|weekly limit/i.test(m);
 
-module.exports = { runAgent, isLost, isUnavailable, fromClaude, fromCodex };
+module.exports = { runAgent, isUnavailable, fromClaude, fromCodex };

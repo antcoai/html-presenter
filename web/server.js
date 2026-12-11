@@ -156,7 +156,7 @@ const ai = new AiService({
   deck: () => deck, editor,
   dataDir: (user.admin && process.env.HP_AI_DATA) || path.join(dataDir, 'ai'),
   decksDir,
-  send: ev => send('ai', ev), open: openPackage,
+  send: ev => send('ai', ev), open: openPackage, canInstall: !!user.admin,
   changed: absList => {
     if (!deck) return;
     const rels = absList.map(a => path.relative(deck.root, a).split(path.sep).join('/'));

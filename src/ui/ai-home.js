@@ -12,20 +12,22 @@
     draw();
   };
   $('aiNew').onsubmit = async e => {
-    e.preventDefault(); err(''); $('aiGo').disabled = true; $('aiGo').textContent = 'Đang tạo…';
+    e.preventDefault(); err(''); if (!await AiConnect.need()) return;
+    $('aiGo').disabled = true; $('aiGo').textContent = 'Đang tạo…';
     const r = await hp.ai('newDeck', { text: $('aiText').value, accountId: $('aiAcc').value, files });
     $('aiGo').disabled = false; $('aiGo').textContent = 'Tạo slide';
     if (!r.ok) return err(r.error);
     $('aiText').value = ''; files = []; draw();
     hp.cmd('edit', 0);
   };
-  const r = await hp.ai('accounts');
-  if (!r.ok) return;
   const sel = $('aiAcc');
-  for (const a of r.list) { const o = new Option(a.label + (a.status.loggedIn ? '' : ' · chưa đăng nhập'), a.id); sel.add(o); }
-  const want = localStorage.getItem('hp-ai-account');
-  const pick = r.list.find(a => a.id === want) || r.list.find(a => a.status.loggedIn) || r.list[0];
-  sel.value = pick.id;
+  async function accounts() {
+    const r = await hp.ai('accounts'); if (!r.ok) return;
+    sel.replaceChildren(...r.list.map(a => new Option(a.label + (a.status.loggedIn || a.status.pending ? '' : ' · chưa kết nối'), a.id)));
+    const want = localStorage.getItem('hp-ai-account');
+    sel.value = (r.list.find(a => a.id === want) || r.list.find(a => a.status.loggedIn) || r.list[0]).id;
+  }
   sel.onchange = () => localStorage.setItem('hp-ai-account', sel.value);
-  if (!r.list.some(a => a.status.loggedIn)) err('Chưa đăng nhập Claude hoặc ChatGPT. Mở một bộ slide → Chỉnh sửa → Trợ lý AI → ⚙ để đăng nhập.');
+  addEventListener('hp-ai-accounts', accounts);
+  await accounts();
 })();

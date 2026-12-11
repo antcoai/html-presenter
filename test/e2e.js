@@ -129,7 +129,7 @@ async function step(name, fn, b) {
     await l.call('/api/cmd', { type: 'end' }).catch(() => {}); await l.until("location.pathname==='/'&&document.body.classList.contains('has')");
   }, l);
   for (const [kind, magic] of [['pdf', '%PDF-'], ['pptx', 'PK'], ['html', '<!doc']]) await step(`Xuất ra ${kind}: bấm nút, đợi xong, file tải về đúng`, async () => {
-    await l.click('.acts [data-menu]'); await l.click(`.acts [data-export=${kind}]`); await l.until("/Đã xuất xong/.test(document.querySelector('.xt').textContent)", 60000);
+    await l.click('#mXuat [data-menu]'); await l.click(`#mXuat [data-export=${kind}]`); await l.until("/Đã xuất xong/.test(document.querySelector('.xt').textContent)", 60000);
     if (kind === 'pdf') await l.shot('03b-xuat-xong');
     await l.ev("document.querySelector('.xa button').click()");
     const r = await l.ev(`(async()=>{const r=await (await fetch('/api/export/${kind}',{method:'POST'})).json();const f=await fetch('/api/export/tai/'+r.id);const b=new Uint8Array(await f.arrayBuffer());return{r,name:f.headers.get('content-disposition'),type:f.headers.get('content-type'),n:b.length,head:String.fromCharCode(...b.slice(0,5)),txt:${kind !== 'html'}?'':new TextDecoder().decode(b)}})()`);

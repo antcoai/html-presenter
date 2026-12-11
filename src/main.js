@@ -492,7 +492,7 @@ function startAi() {
   ai = new AiService({
     deck: () => deck, editor, dataDir: path.join(app.getPath(OFF ? 'temp' : 'userData'), 'ai'),
     decksDir: decksDir(),
-    send: ev => send('ai', ev), open: openPackage, changed: aiChanged, shoot: aiShoot,
+    send: ev => send('ai', ev), open: openPackage, changed: aiChanged, shoot: aiShoot, canInstall: true,
   });
 }
 ipcMain.handle('ai', ed((name, args) => ai.api(name, args)));

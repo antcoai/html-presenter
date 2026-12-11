@@ -42,6 +42,7 @@ function launch(bin, args, env) {
 const PROVIDERS = {
   claude: { label: 'Claude', bin: 'claude', install: 'npm install -g @anthropic-ai/claude-code' },
   codex: { label: 'ChatGPT', bin: 'codex', install: 'npm install -g @openai/codex' },
+  gemini: { label: 'Gemini', keyOnly: true, keyUrl: 'https://aistudio.google.com/apikey' },
 };
 
 function runCli(bin, args, env) {
@@ -67,7 +68,7 @@ class Accounts {
         if (fs.existsSync(path.join(home, '.credentials.json'))) list.push({ id: 'claude' + d.slice(7), provider: 'claude', label: `Claude (${d})`, home });
       }
     } catch {}
-    list.push({ id: 'codex', provider: 'codex', label: 'ChatGPT (máy này)' });
+    list.push({ id: 'codex', provider: 'codex', label: 'ChatGPT (máy này)' }, { id: 'gemini', provider: 'gemini', label: 'Gemini' });
     return list;
   }
   list() {
@@ -115,7 +116,9 @@ class Accounts {
     return env;
   }
   async status(a) {
-    const P = PROVIDERS[a.provider], bin = findBin(P.bin);
+    const P = PROVIDERS[a.provider];
+    if (P.keyOnly) return a.apiKey ? { loggedIn: true, detail: 'Khoá API' } : { loggedIn: false, detail: 'Chưa có khoá API' };
+    const bin = findBin(P.bin);
     if (!bin) return { loggedIn: false, missing: true, detail: `Chưa cài ${P.label} CLI`, install: P.install };
     if (a.apiKey) return { loggedIn: true, detail: 'Khoá API' };
     if (a.provider === 'claude') {
@@ -134,20 +137,46 @@ class Accounts {
   async describe(quick) {
     const st = a => (quick ? { loggedIn: false, pending: true, detail: 'Đang kiểm tra…' } : Promise.race([this.status(a), new Promise(r => setTimeout(r, 8000, { loggedIn: false, pending: true, detail: 'Chưa kiểm tra được, thử mở lại sau' }))]));
     return Promise.all(this.list().map(async a => ({
-      id: a.id, provider: a.provider, label: a.label, model: a.model || '', hasKey: !!a.apiKey, removable: !!a.added, status: await st(a),
+      id: a.id, provider: a.provider, label: a.label, model: a.model || '', hasKey: !!a.apiKey, keyOnly: !!PROVIDERS[a.provider].keyOnly, keyUrl: PROVIDERS[a.provider].keyUrl, removable: !!a.added, status: await st(a),
     })));
   }
   async logout(id) {
-    const a = this.need(id), bin = findBin(PROVIDERS[a.provider].bin);
+    const a = this.need(id);
+    if (PROVIDERS[a.provider].keyOnly) throw new Error('Tài khoản này dùng khoá API: bấm Bỏ khoá.');
+    const bin = findBin(PROVIDERS[a.provider].bin);
     // đăng xuất tài khoản của máy sẽ làm mất đăng nhập Claude Code / Codex ngoài app
     if (!a.added) throw new Error('Tài khoản có sẵn của máy: hãy đăng xuất bằng Terminal nếu cần.');
     if (bin) await runCli(bin, a.provider === 'claude' ? ['auth', 'logout'] : ['logout'], this.env(a));
+  }
+
+  // ───── cài công cụ của nhà cung cấp (npm, vào thư mục người dùng, không cần quyền quản trị) ─────
+  installState(provider) { const s = this.installs && this.installs.get(provider); return s ? { ...s } : null; }
+  install(provider) {
+    const P = PROVIDERS[provider];
+    if (!P || !P.install) throw new Error('Không có gì để cài');
+    if (findBin(P.bin)) throw new Error(`${P.label} đã cài rồi`);
+    const cur = this.installState(provider); if (cur && cur.running) return cur;
+    const npm = findBin('npm');
+    if (!npm) throw new Error('Máy chưa có Node.js. Tải và cài ở nodejs.org, rồi bấm lại.');
+    const args = [...P.install.split(' ').slice(1), '--no-fund', '--no-audit', ...(process.platform === 'win32' ? [] : ['--prefix', path.join(HOME, '.local')])];
+    const env = { ...process.env, PATH: [path.dirname(npm), ...binDirs()].join(path.delimiter) };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const state = { running: true };
+    (this.installs || (this.installs = new Map())).set(provider, state);
+    let out = '';
+    const child = /\.cmd$/i.test(npm) ? spawn('cmd.exe', ['/d', '/c', 'npm', ...args], { env, windowsHide: true }) : spawn(npm, args, { env });
+    this.installChild = child;
+    for (const s of [child.stdout, child.stderr]) s.on('data', d => { out = (out + d).slice(-2000); });
+    child.on('error', e => { state.running = false; state.error = e.message; });
+    child.on('close', code => { state.running = false; state.ok = code === 0 && !!findBin(P.bin); if (!state.ok && !state.error) state.error = out.trim().split('\n').slice(-3).join('\n') || `Cài không xong (mã ${code})`; });
+    return { ...state };
   }
 
   // ───── đăng nhập ─────
   loginState(id) { const s = this.logins.get(id); return s ? { ...s.state } : null; }
   async login(id) {
     const a = this.need(id), cur = this.logins.get(id);
+    if (PROVIDERS[a.provider].keyOnly) throw new Error('Tài khoản này dùng khoá API.');
     if (cur && cur.state.running) return { ...cur.state };
     const st = await this.status(a);
     if (st.missing) throw new Error(`${st.detail}. Cài bằng lệnh: ${st.install}`);
@@ -180,7 +209,7 @@ class Accounts {
     s.child.stdin.write(String(code).trim() + '\n');
   }
   cancelLogin(id) { const s = this.logins.get(id); if (s && s.state.running) s.child.kill(); this.logins.delete(id); }
-  killAll() { for (const id of [...this.logins.keys()]) this.cancelLogin(id); }
+  killAll() { if (this.installChild) this.installChild.kill(); for (const id of [...this.logins.keys()]) this.cancelLogin(id); }
 }
 const pick = s => (s ? Object.fromEntries(['label', 'model', 'apiKey'].filter(k => s[k]).map(k => [k, s[k]])) : {});
 

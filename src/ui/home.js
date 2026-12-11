@@ -33,6 +33,14 @@
   $('recent').onkeydown = e => { if (e.key === 'Enter' && e.target.classList.contains('r')) { e.stopPropagation(); e.target.click(); } };
   const open = e => { if (e) e.preventDefault(); hp.openDialog(); };
   $('bOpen').onclick = open; $('aOpen').onclick = e => { if (!hp.upload) return open(e); e.preventDefault(); $('zipPick').value = ''; $('zipPick').click(); };
+  // nút + : danh sách bộ slide có sẵn, hoặc tải lên
+  $('bAdd').addEventListener('click', async () => {
+    await refresh();
+    const list = decks.filter(x => !x.missing);
+    $('addList').innerHTML = list.map(x => `<button class="it" data-p="${esc(x.path)}" title="${esc(x.path)}"><span>${esc(x.title)}</span><small>${x.count} slide</small></button>`).join('') || '<div class="tip">Chưa có bộ slide nào khác.</div>';
+  });
+  $('addList').onclick = e => { const b = e.target.closest('[data-p]'); if (b) hp.openPath(b.dataset.p); };
+  $('bAddUp').onclick = () => $('aOpen').click();
   async function upload(f) {
     const s = $('drop').querySelector('b'), old = s.textContent; s.textContent = `Đang tải lên ${f.name}…`;
     try { await hp.upload(f); } finally { s.textContent = old; }
@@ -57,7 +65,6 @@
     deck = d;
     thumbs = thumbs.length === d.slides.length ? thumbs : new Array(d.slides.length).fill(null);
     document.body.classList.add('has');
-    $('docTitle').textContent = d.title;
     document.title = d.title + ' — HTML Presenter';
     for (const b of ['bFromStart', 'bFromCur', 'bScreen', 'bEdit']) $(b).disabled = false;
     $('list').innerHTML = d.slides.map((s, i) => `
@@ -125,7 +132,7 @@
   addEventListener('click', () => $('screenPop').classList.remove('on'));
 
   // ───── sự kiện ─────
-  hp.on('deck', d => { if (!d) { deck = null; $('docTitle').textContent = ''; document.body.classList.remove('has'); refresh(); } else {
+  hp.on('deck', d => { if (!d) { deck = null; document.body.classList.remove('has'); refresh(); } else {
     const stay = !document.body.classList.contains('has') && deck && deck.base === d.base; // đang ở trang cá nhân, bộ slide chỉ vừa được sửa
     thumbs = []; build(d); apply(state);
     if (stay) document.body.classList.remove('has');

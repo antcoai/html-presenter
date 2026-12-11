@@ -31,7 +31,7 @@ button.app:hover,button.app[aria-expanded=true]{background:#eeefef}
 
 /* khung trắng */
 .hMain{justify-content:space-between;gap:12px;padding:0 12px;background:#fff;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
-body.has .hMain,body.ed .hMain{border-left:1px solid var(--hair);border-top-left-radius:12px}
+.hMain{border-left:1px solid var(--hair);border-top-left-radius:12px}
 .hLeft{display:flex;align-items:center;gap:6px;min-width:0}
 .tabp{display:flex;align-items:center;gap:8px;min-width:0;height:34px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ico)}
 button.tabp:hover{background:var(--hov)}
@@ -61,8 +61,7 @@ button.tabp:hover{background:var(--hov)}
 .top .pop .sub .tip{white-space:normal}
 
 /* ẩn theo ngữ cảnh: chưa mở bộ slide / đang ở trang cá nhân */
-body:not(.deck):not(.ed) :is(#bDeckTab,.xs,[data-export],[data-for=bFromStart]),body.deck .tip.none,
-body:not(.has):not(.ed) .acts :is(#bEdit,#bVideo,#bFromStart,.menu){display:none!important}
+body:not(.deck):not(.ed) :is(.xs,[data-export],#bFromStart),body.deck .tip.none,body:not(.has):not(.ed) #bEdit{display:none!important}
 
 /* phần dưới header */
 .list,.left{border-right-color:var(--hair);background:var(--bg)}
@@ -75,8 +74,6 @@ body.has.noside .work{grid-template-columns:minmax(0,1fr)}
 body.ed.noside main{grid-template-columns:minmax(0,1fr) var(--right)}
 @media (max-width:900px){.top .btn.sm span{display:none}.top .btn.sm{width:34px;padding:0}.top .doc{max-width:26vw}}
 @media (max-width:760px){body:not(.ed) .top{grid-template-columns:auto minmax(0,1fr)}body:not(.ed) .hSide :is(.vr,.menu){display:none}.hMain{gap:4px;padding:0 8px}}
-/* trang cá nhân không có cột trái: cả hàng là khung trắng */
-body:not(.has):not(.ed) .hSide{background:#fff;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 /* chừa chỗ cho nút thu nhỏ/phóng to/đóng của hệ điều hành */
 .top .hStrip{padding-right:calc(12px + 100vw - env(titlebar-area-width,100vw) - env(titlebar-area-x,0px))}
 .list,.slideList{scrollbar-width:thin;scrollbar-color:#d4d5d6 transparent}
@@ -93,9 +90,6 @@ body:not(.has):not(.ed) .hSide{background:#fff;border-top:1px solid var(--hair);
 .xa button:hover{background:#e6e7e7}
 
 /* ───── Bảng màu: mực đen cho nút và chữ chính, xanh dương chỉ dành cho thứ đang chọn, xám trung tính cho phần còn lại ───── */
-.libTabs button,.tab{font-weight:500}
-.libTabs button.on,.tab.on{font-weight:600}
-.libTabs button{border-bottom-width:2px}
 .aiNew button.go,#aiGo,.b2.pri,.aiBox .ib.go{border-radius:999px}
 .aiNew,.recent,.card,.vEmpty{border-color:#e6e7e9}
 .aiNew{box-shadow:0 1px 2px rgba(16,24,40,.04)}
@@ -107,3 +101,77 @@ body:not(.has):not(.ed) .hSide{background:#fff;border-top:1px solid var(--hair);
 .sv-stage,.stageWrap{box-shadow:0 0 0 1px rgba(16,24,40,.06),0 6px 24px rgba(16,24,40,.09)}
 .notesbox{border-radius:12px}
 .mn,.tabp,.app{white-space:nowrap}
+.mn[disabled]{opacity:.4;cursor:default}
+
+/* ───── cột biểu tượng bên trái: Slides, Videos ───── */
+.rail{position:fixed;left:0;top:88px;bottom:28px;width:var(--rail);z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:8px;background:var(--bg);border-right:1px solid var(--hair)}
+.rail button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:54px;height:54px;padding:0;border:0;border-radius:12px;background:none;color:var(--ico);font-size:12px;cursor:pointer}
+.rail svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail svg .fill{fill:currentColor;stroke:none}
+.rail button:hover{background:#eeefef;color:var(--ink)}
+body:not(.has) .rail button.on{background:#e9e9e9;color:var(--ink);font-weight:600}
+.rail button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.rail small{position:absolute;left:calc(50% + 5px);top:3px;min-width:16px;padding:0 4px;border-radius:8px;background:#2563eb;color:#fff;font-size:11px;line-height:16px;font-weight:600}
+body:not(.ed) .hSide{justify-content:center;padding:0}
+body:not(.ed) .start,body:not(.ed) .work{margin-left:calc(var(--rail)*var(--ui,1))}
+body.has:not(.noside) .hSide{justify-content:flex-start;padding:0 10px}
+.libH{margin:0 0 18px;font-size:22px;font-weight:600;letter-spacing:-.01em}
+body{--rail:64px}
+/* chỉ hiện biểu tượng (chữ vẫn để cho trình đọc màn hình) */
+:is(.rail,.hSide) button[data-lib] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ba nút Trang chủ, Slides, Videos: cùng cỡ, cùng màu lúc thường / rê chuột / đang chọn */
+:is(.rail,.hSide) button[data-lib]{flex:none;justify-content:center;width:44px;height:44px;padding:0;border-radius:12px;background:none;color:var(--ico);font-size:14px;font-weight:400;cursor:pointer;pointer-events:auto}
+:is(.rail,.hSide) button[data-lib] svg{width:21px;height:21px}
+:is(.rail,.hSide) button[data-lib]:hover{background:#eeefef;color:var(--ink)}
+body:not(.has) :is(.rail,.hSide) button[data-lib].on{background:#e9e9e9;color:var(--ink);font-weight:600}
+:is(.rail,.hSide) button[data-lib]:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+body:not(.has):not(.ed) #bSide{display:none}
+
+/* ───── trang chủ: câu hỏi → ô mô tả → dòng mở file có sẵn → danh sách bộ slide ───── */
+.startIn{width:min(960px,calc(100% - 48px));padding:56px 0 48px}
+#lib-slides{max-width:820px;margin:0 auto}
+.start .homeH{margin:0 0 24px;font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.25;text-align:center;text-wrap:balance}
+.aiNew{margin:0;padding:8px;border:1px solid #dfe1e4;border-radius:20px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 28px rgba(16,24,40,.06);transition:border-color .15s}
+.aiNew:hover{border-color:#cfd2d6}
+.aiNew:focus-within{border-color:#9a9ea6}
+.aiNew textarea{display:block;min-height:92px;max-height:320px;margin:0;padding:12px 14px;border:0;border-radius:12px;background:none;color:var(--ink);font-size:15.5px;line-height:1.5;resize:none;field-sizing:content}
+.aiNew textarea:focus{outline:0}
+.aiNew textarea::placeholder{color:#73777f}
+.aiNew .aiFiles:not(:empty){padding:0 8px 8px}
+.aiNew .aiRow{gap:6px;margin:0}
+.aiNew :is(.aiClip,select,.aiGo){height:36px;border-radius:999px;font-size:14px}
+.aiNew :is(.aiClip,select){border:0;background:none;color:var(--ico);cursor:pointer}
+.aiNew .aiClip{display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 12px}
+.aiNew select{min-width:0;padding:0 8px;text-overflow:ellipsis}
+.aiNew :is(.aiClip,select):hover{background:var(--hov);color:var(--ink)}
+.aiNew .aiGo{flex:none;padding:0 18px}
+.aiNew .aiGo:hover:not([disabled]){background:#34373c}
+.aiNew :is(.aiClip,select,.aiGo):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.aiNew .aiErr{margin:6px 14px 6px}
+.drop{justify-content:center;gap:10px;margin-top:14px;padding:10px 16px;border:1px dashed transparent;border-radius:14px;background:none;color:var(--ico);font-size:14px;text-align:center}
+.drop svg{width:18px;height:18px;color:inherit}
+.drop b{font-size:14px;font-weight:400}
+.drop span{font-size:14px;line-height:1.5;color:inherit}
+.drop a{font-weight:500}
+.drop a:hover{text-decoration:underline}
+body.dragging .drop{padding:32px 16px;border-color:#2563eb;background:#eef3fe;color:#2563eb}
+.recentBox{margin-top:40px}
+.start :is(.recentBox h3,.spec summary){font-size:14px;font-weight:600;letter-spacing:0;color:var(--ink)}
+.start .spec summary{font-weight:400;color:var(--ico)}
+.start .recent{border-radius:14px}
+@media (max-width:760px){.startIn{width:calc(100% - 32px);padding-top:32px}.start .homeH{font-size:23px}}
+body:not(.ed):not(.has) .hSide{min-width:var(--rail)}
+
+/* màn chính: chỉ một dải 36px trên cùng, nút Trang chủ nằm đầu cột biểu tượng */
+body:not(.ed) .top{grid-template:36px/minmax(0,1fr);border-bottom:1px solid var(--hair)}
+body:not(.ed) .hSide{position:fixed;left:0;top:36px;width:var(--rail);height:56px;z-index:6;justify-content:center;padding:4px 0 0}
+.rail{top:36px;padding-top:56px}
+
+/* nút + khi đang ở trong bộ slide: mở bộ slide có sẵn hoặc tải lên */
+body:not(.has) #mAdd{display:none}
+#mAdd .pop{width:320px}
+#addList{max-height:min(320px,50vh);overflow-y:auto}
+#addList .it span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#addList .tip{padding:6px 11px 8px}
+.hStrip .avatar{margin-left:auto;width:28px;height:28px}

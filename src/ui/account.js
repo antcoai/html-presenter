@@ -5,7 +5,7 @@
   const st = await hp.auth('state');
   if (!st.user) return;
   const b = document.createElement('button'); b.className = 'avatar'; b.textContent = st.user.name.trim().split(/\s+/).slice(-2).map(w => [...w][0]).join('').toUpperCase(); b.title = st.user.name; b.setAttribute('aria-label', 'Tài khoản ' + st.user.name); b.id = 'bAcc';
-  document.querySelector('.acts').append(b);
+  (document.querySelector('.acts') || document.querySelector('.hStrip')).append(b);
   const say = (m, ok) => { $('accMsg').textContent = m || ''; $('accMsg').hidden = !m; $('accMsg').style.cssText = ok ? 'background:#dff6dd;color:#0b5a08' : ''; };
   const send = async (name, data) => { const r = await hp.auth(name, data); if (!r.ok) say(r.error); return r; };
   async function users() {

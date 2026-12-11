@@ -11,6 +11,7 @@
     fresh: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   };
   pane.innerHTML = `
+    <div class="aiChats"><select id="aiChat" aria-label="Cuộc trò chuyện"></select><button type="button" class="ib" id="aiDel" title="Xoá cuộc trò chuyện này" aria-label="Xoá cuộc trò chuyện này"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>
     <div class="aiLog" id="aiLog"></div>
     <form class="aiBox" id="aiBox">
       <div class="aiQuick" id="aiQuick"><span class="aiCtx" id="aiCtx"></span><button type="button" class="pin" id="aiPin"></button><button type="button" data-q="Làm đẹp lại slide này, giữ nguyên nội dung.">Làm đẹp</button><button type="button" data-q="Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý.">Rút gọn</button><button type="button" data-q="Viết ghi chú người nói cho slide này.">Viết ghi chú</button><button type="button" data-q="Thêm một slide mới ngay sau slide này, phát triển tiếp ý của nó.">Thêm slide tiếp</button></div>
@@ -20,12 +21,11 @@
         <button type="button" class="ib" id="aiClip" title="Đính kèm ảnh, PDF, Word, PowerPoint, Excel">${IC.clip}</button>
         <span class="dot" id="aiDot"></span><select id="aiAcc" title="Tài khoản AI (đổi giữa chừng vẫn giữ ngữ cảnh)"></select>
         <button type="button" class="ib" id="aiGear" title="Tài khoản AI">${IC.gear}</button>
-        <button type="button" class="ib" id="aiFresh" title="Trò chuyện mới">${IC.fresh}</button>
+        <button type="button" class="ib" id="aiFresh" title="Cuộc trò chuyện mới (cuộc cũ vẫn được giữ)">${IC.fresh}</button>
         <button class="ib go" id="aiGo" title="Gửi (Enter)">${IC.send}</button>
       </div>
       <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
-    </form>
-    <div class="aiSet" id="aiSet" hidden></div>`;
+    </form>`;
   const log = $('aiLog'), ta = $('aiText');
   let msgs = [], key = null, running = false, files = [], accounts = [], uploading = 0;
   let pins = [], auto = true;   // trang đính kèm: pins = file các slide đã ghim; auto = tự kèm trang đang mở
@@ -34,7 +34,7 @@
   const toast = (m, e) => window.__editor && window.__editor.toast(m, e);
   const attempt = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
 
-  const box = $('aiBox'), set = $('aiSet');
+  const box = $('aiBox');
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; };
 
   // ───── cột phải: 2 tab. Ô chat nằm trong tab Trợ lý AI, hoặc dưới slide khi ở tab Thuộc tính ─────
@@ -42,7 +42,7 @@
     document.querySelectorAll('[data-rtab]').forEach(b => b.classList.toggle('on', b.dataset.rtab === t));
     $('inspector').hidden = t !== 'props'; pane.hidden = t !== 'ai';
     localStorage.setItem('hp-rtab', t);
-    if (t === 'ai') pane.insertBefore(box, set); else $('aiDock').append(box);
+    if (t === 'ai') pane.append(box); else $('aiDock').append(box);
     grow();
   }
   document.querySelectorAll('[data-rtab]').forEach(b => { b.onclick = () => (b.dataset.rtab === 'ai' ? showChat() : tab('props')); });
@@ -73,7 +73,7 @@
     const last = m.parts[m.parts.length - 1];
     const busy = m.state === 'run' && !(last && last.t === 'tool' && last.ok === undefined) ? '<div class="work-dots">Đang làm…</div>' : '';
     const end = [m.state === 'stop' ? 'Đã dừng' : '', m.undone ? 'Đã hoàn tác' : '', m.canUndo ? `<button data-undo="${m.id}">Hoàn tác lượt này</button>` : ''].filter(Boolean).map(x => x.startsWith('<') ? x : `<span>${x}</span>`).join('');
-    return `<div class="who">${esc(m.account || 'Trợ lý')}</div>${parts}${busy}${m.error ? `<div class="err">${esc(m.error)}</div>` : ''}${end ? `<div class="end">${end}</div>` : ''}`;
+    return `<div class="who">${esc(m.account || 'Trợ lý')}</div>${parts}${busy}${m.error ? `<div class="err">${esc(m.error)}${/đăng nhập|chưa cài|khoá API|api key|log ?in|login|authenticat|unauthorized|\b401\b/i.test(m.error) ? '<button type="button" data-connect>Kết nối AI</button>' : ''}</div>` : ''}${end ? `<div class="end">${end}</div>` : ''}`;
   }
   const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   function put(m) {
@@ -90,15 +90,28 @@
     log.innerHTML = `<div class="aiEmpty"><b>Bạn muốn làm gì với bộ slide?</b>Gõ yêu cầu ở ô bên dưới hoặc đính kèm tài liệu. Trợ lý sửa thẳng vào slide, và bạn hoàn tác được.<div class="aiSug">${SUG.map(s => `<button type="button">${esc(s)}</button>`).join('')}</div></div>`;
   }
   log.onclick = attempt(async e => {
+    if (e.target.closest('[data-connect]')) return AiConnect.open();
     const u = e.target.closest('[data-undo]');
     if (u) { u.disabled = true; await window.__editor.settle(); await call('undo', u.dataset.undo); toast('Đã hoàn tác lượt của trợ lý'); return; }
     const s = e.target.closest('.aiSug button'); if (s) { ta.value = s.textContent; grow(); ta.focus(); }
   });
-  function setRun(on) { running = on; const b = $('aiGo'); b.innerHTML = on ? IC.stop : IC.send; b.title = on ? 'Dừng' : 'Gửi (Enter)'; $('aiFresh').disabled = on; }
-  async function refresh() { const r = await call('state'); msgs = r.messages; key = r.key; setRun(r.running); drawAll(); log.scrollTop = log.scrollHeight; }
+  function setRun(on) { running = on; const b = $('aiGo'); b.innerHTML = on ? IC.stop : IC.send; b.title = on ? 'Dừng' : 'Gửi (Enter)'; }
+  async function refresh() { const r = await call('state'); msgs = r.messages; key = r.key; setRun(r.running); drawChats(r); drawAll(); log.scrollTop = log.scrollHeight; }
+  // ───── các cuộc trò chuyện của bộ slide (app tự giữ, dùng chung cho mọi nhà cung cấp) ─────
+  function drawChats(r) {
+    $('aiChat').replaceChildren(...r.chats.map(c => new Option(c.title, c.id)));
+    $('aiChat').value = r.chat;
+    const d = $('aiDel'); d.hidden = !r.messages.length; delete d.dataset.sure; d.style.color = '';
+  }
+  $('aiChat').onchange = attempt(() => call('chatOpen', $('aiChat').value));
+  $('aiDel').onclick = attempt(async () => {
+    const d = $('aiDel');
+    if (!d.dataset.sure) { d.dataset.sure = 1; d.style.color = '#b42318'; toast('Bấm lần nữa để xoá cuộc trò chuyện này'); setTimeout(() => { delete d.dataset.sure; d.style.color = ''; }, 4000); return; }
+    await call('chatRemove', $('aiChat').value);
+  });
   hp.on('ai', ev => {
     if (ev.type === 'msg') { if (ev.key !== key) return; const i = msgs.findIndex(m => m.id === ev.msg.id); if (i < 0) msgs.push(ev.msg); else msgs[i] = ev.msg; put(ev.msg); }
-    if (ev.type === 'running') setRun(ev.on);
+    if (ev.type === 'running') { setRun(ev.on); if (!ev.on || msgs.length < 3) call('state').then(drawChats, () => {}); }
     if (ev.type === 'reset') refresh();
   });
   let deckRoot = null;
@@ -112,13 +125,14 @@
     if (running) return call('stop');
     if (uploading) return toast('Đang tải file lên, chờ một chút');
     const text = ta.value.trim(); if (!text && !files.length) return;
-    await ask(text);
-    ta.value = ''; grow();
+    if (await ask(text)) { ta.value = ''; grow(); }
   });
   async function ask(text, selection) {
+    if (!await AiConnect.need()) return false;
     const E = window.__editor; if (E) await E.settle();
     await call('send', { text, accountId: $('aiAcc').value || localStorage.getItem('hp-ai-account'), files, pages: pages(), slide: E && auto ? E.idx : undefined, selection: !auto ? '' : selection ?? (E ? E.selHtml : '') });
     files = []; pins = []; auto = true; drawFiles(); showChat();
+    return true;
   }
   $('aiQuick').onclick = attempt(async e => { const b = e.target.closest('[data-q]'); if (b && !running) { auto = true; pins = []; await ask(b.dataset.q, ''); } });
   // cho biết trợ lý đang nhắm vào đâu: slide nào, khối nào đang chọn, hoặc đang làm bước nào
@@ -178,7 +192,7 @@
     z.ondragleave = () => box.classList.remove('drop');
     z.ondrop = e => { e.preventDefault(); box.classList.remove('drop'); const i = e.dataTransfer.getData('text/x-hp-slide'); if (i !== '') pin(+i); else addFiles([...e.dataTransfer.files]); };
   }
-  $('aiFresh').onclick = attempt(() => call('clear'));
+  $('aiFresh').onclick = attempt(async () => { await call('chatNew'); showChat(); });
 
   // ───── tài khoản ─────
   const acc = $('aiAcc');
@@ -188,62 +202,16 @@
   }
   function showAccounts(list) {
     accounts = list;
-    acc.replaceChildren(...accounts.map(a => new Option(a.label + (a.status.loggedIn || a.status.pending ? '' : ' · chưa đăng nhập'), a.id)));
+    acc.replaceChildren(...accounts.map(a => new Option(a.label + (a.status.loggedIn || a.status.pending ? '' : ' · chưa kết nối'), a.id)));
     const want = localStorage.getItem('hp-ai-account');
     acc.value = (accounts.find(a => a.id === want) || accounts.find(a => a.status.loggedIn) || accounts[0]).id;
     dot();
   }
   function dot() { const a = accounts.find(x => x.id === acc.value); $('aiDot').classList.toggle('on', !!(a && a.status.loggedIn)); }
   acc.onchange = () => { localStorage.setItem('hp-ai-account', acc.value); dot(); };
-  const logins = {};
-  function drawSet() {
-    set.innerHTML = `<h3>Tài khoản AI<button type="button" class="ib" data-x title="Đóng">✕</button></h3>` + accounts.map(a => {
-      const s = a.status, L = logins[a.id];
-      return `<div class="acc" data-a="${esc(a.id)}"><div class="t"><span class="dot ${s.loggedIn ? 'on' : ''}"></span><b>${esc(a.label)}</b>
-        ${s.missing ? '' : s.loggedIn ? (a.hasKey || !a.removable ? '' : '<button class="btn" data-do="logout">Đăng xuất</button>') : L && L.running ? '<button class="btn" data-do="cancel">Huỷ</button>' : '<button class="btn" data-do="login">Đăng nhập</button>'}
-        ${a.removable ? '<button class="btn danger" data-do="remove">Xoá</button>' : ''}</div>
-        <div class="d">${esc(s.detail)}${s.install ? `<br>Mở Terminal và chạy: <code>${esc(s.install)}</code>` : ''}</div>
-        ${L ? `<div class="login">${L.error && !L.running ? esc(L.error) : L.url ? `1. <a href="${esc(L.url)}" target="_blank" rel="noopener">Mở trang đăng nhập</a>${L.code ? `<br>2. Nhập mã: <span class="code">${esc(L.code)}</span>` : ''}${a.provider === 'claude' ? '<br>2. Nếu trang đưa mã xác nhận, dán vào đây:<div class="row"><input data-code placeholder="Mã xác nhận"><button class="btn" data-do="code">Gửi</button></div>' : ''}` : 'Đang lấy link đăng nhập…'}</div>` : ''}
-        <details><summary>Khoá API, mô hình</summary>
-          <div class="row"><input type="password" data-key autocomplete="off" placeholder="${a.hasKey ? 'Đang dùng khoá API' : 'Khoá API (trả tiền theo lượt)'}"><button class="btn" data-do="key">Lưu</button>${a.hasKey ? '<button class="btn" data-do="nokey">Bỏ</button>' : ''}</div>
-          <div class="row"><input data-model placeholder="Mô hình (để trống = mặc định)" value="${esc(a.model)}"><button class="btn" data-do="model">Lưu</button></div></details></div>`;
-    }).join('') + `<div class="btns"><button class="btn" data-add="claude">+ Claude khác</button><button class="btn" data-add="codex">+ ChatGPT khác</button></div>`;
-  }
-  async function watchLogin(id) {
-    for (;;) {
-      await new Promise(r => setTimeout(r, 1200));
-      const L = (await call('loginState', id)).login;
-      if (!L) { delete logins[id]; break; }
-      const typing = set.contains(document.activeElement) && document.activeElement.matches('input');
-      const changed = JSON.stringify(L) !== JSON.stringify(logins[id]);
-      logins[id] = L;
-      if (L.running) { if (changed && !typing) drawSet(); continue; }
-      if (L.ok) { delete logins[id]; toast('Đã đăng nhập'); localStorage.setItem('hp-ai-account', id); }
-      break;
-    }
-    await loadAccounts(); drawSet();
-  }
-  $('aiGear').onclick = attempt(async () => { showChat(); drawSet(); set.hidden = false; await loadAccounts(); drawSet(); });
-  set.onclick = attempt(async e => {
-    if (e.target.closest('[data-x]')) { set.hidden = true; return; }
-    const add = e.target.closest('[data-add]');
-    if (add) { const p = add.dataset.add; const n = accounts.filter(a => a.provider === p).length + 1; await call('addAccount', p, (p === 'claude' ? 'Claude ' : 'ChatGPT ') + n); await loadAccounts(); return drawSet(); }
-    const b = e.target.closest('[data-do]'); if (!b) return;
-    const box = b.closest('.acc'), id = box.dataset.a; b.disabled = true;
-    try {
-      switch (b.dataset.do) {
-        case 'login': logins[id] = (await call('login', id)).login; drawSet(); watchLogin(id).catch(() => {}); return;
-        case 'cancel': await call('loginCancel', id); delete logins[id]; break;
-        case 'code': await call('loginCode', id, box.querySelector('[data-code]').value); toast('Đang kiểm tra mã…'); return;
-        case 'logout': await call('logout', id); break;
-        case 'remove': await call('removeAccount', id); break;
-        case 'key': { const v = box.querySelector('[data-key]').value.trim(); if (!v) return; await call('updateAccount', id, { apiKey: v }); break; }
-        case 'nokey': await call('updateAccount', id, { apiKey: '' }); break;
-        case 'model': await call('updateAccount', id, { model: box.querySelector('[data-model]').value }); toast('Đã lưu'); break;
-      }
-      await loadAccounts(); drawSet();
-    } finally { b.disabled = false; }
-  });
+  acc.addEventListener('change', () => { const a = accounts.find(x => x.id === acc.value); if (a && !a.status.loggedIn && !a.status.pending) AiConnect.open(); });
+  $('aiGear').onclick = () => AiConnect.open();
+  addEventListener('hp-ai-accounts', attempt(loadAccounts));
 
   tab(localStorage.getItem('hp-rtab') === 'ai' ? 'ai' : 'props');
   await attempt(refresh)();

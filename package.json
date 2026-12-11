@@ -1,7 +1,7 @@
 {
   "name": "html-presenter",
   "productName": "HTML Presenter",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Trình chiếu slide HTML với màn người trình bày, kiểu PowerPoint",
   "main": "src/main.js",
   "private": true,

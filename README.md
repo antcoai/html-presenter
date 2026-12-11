@@ -97,7 +97,7 @@ Mã nguồn: `src/video/` (`service.js` điều phối, `blaze.js` giọng đọ
 
 ## Xuất ra PDF, PowerPoint, HTML
 
-Bấm **Xuất** (hoặc **Tệp → Xuất ra file**):
+Bấm **Xuất** trên thanh trên cùng:
 
 | Kiểu | Dùng khi | Lưu ý |
 |---|---|---|

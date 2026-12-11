@@ -13,8 +13,7 @@
   function paint() {
     const on = B.classList.contains('has');
     B.classList.toggle('deck', !!deck);
-    $('bAiNew').disabled = !on; $('bBackDeck').disabled = on || !deck; $('bSide').disabled = !on;
-    $('bDeckTab').classList.toggle('on', on); document.querySelector('.tile').classList.toggle('on', !on);
+    $('bAiNew').disabled = !on; $('bBackDeck').disabled = on || !deck;
     document.querySelectorAll('[data-export]').forEach(b => b.disabled = !deck);
   }
   const sync = d => { deck = d; paint(); };
@@ -22,7 +21,7 @@
   hp.on('deck', sync);
   new MutationObserver(paint).observe(B, { attributes: true, attributeFilter: ['class'] });
   $('bAiNew').onclick = $('mHome').onclick = () => go(false);
-  $('bBackDeck').onclick = $('bDeckTab').onclick = () => deck && go(true);
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { go(false); document.querySelector(`[data-lib=${b.dataset.go}]`).click(); });
+  $('bBackDeck').onclick = () => deck && go(true);
+  document.querySelector('.rail').addEventListener('click', e => { if (e.target.closest('[data-lib]')) go(false); });
   paint();
 })();
