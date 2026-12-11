@@ -4,20 +4,19 @@ App trình chiếu slide HTML trên Mac, có **màn người trình bày** giố
 - **Màn chiếu** (máy chiếu/TV): chỉ hiện slide, toàn màn hình, ẩn con trỏ.
 - **Màn laptop**: slide hiện tại, slide tiếp theo, ghi chú, đồng hồ bấm giờ, giờ hiện tại, dải ảnh nhỏ của mọi slide.
 
-## Cài trên Mac
-1. Lấy file trong `dist/`:
-   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.0.0-arm64-mac.zip`
-   - Mac chip Intel: `HTML Presenter-1.0.0-mac.zip`
-2. Giải nén, kéo **HTML Presenter.app** vào **Applications**.
-3. App chưa ký số Apple, nên lần đầu mở: **chuột phải → Open → Open**.
-   Nếu macOS báo *"bị hỏng, không thể mở"*, chạy trong Terminal:
-   ```
-   xattr -cr "/Applications/HTML Presenter.app"
-   ```
-   Vẫn không mở được thì ký tạm (ad-hoc) trên máy đó:
-   ```
-   codesign --force --deep --sign - "/Applications/HTML Presenter.app"
-   ```
+## Cài đặt
+Tải ở trang [Releases](https://github.com/antcoai/html-presenter/releases/latest):
+
+| Máy | File |
+|---|---|
+| Mac chip Apple (M1 trở lên) | `HTML-Presenter-mac-arm64.dmg` |
+| Mac chip Intel | `HTML-Presenter-mac-x64.dmg` |
+| Windows 10/11 | `HTML-Presenter-win-x64.exe` |
+| Linux | `HTML-Presenter-linux-x86_64.AppImage` (Ubuntu mới cần `sudo apt install libfuse2t64`) |
+
+App chưa có chữ ký số nên lần đầu mở máy sẽ cảnh báo:
+- **Mac:** kéo app vào **Applications**, mở một lần, rồi vào *Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở*. Nếu báo *"bị hỏng"*, chạy `xattr -cr "/Applications/HTML Presenter.app"` trong Terminal.
+- **Windows:** ở bảng SmartScreen bấm **More info → Run anyway**.
 
 ## Trình chiếu
 1. **Mở gói** (⌘O) hoặc kéo thả thư mục / file .zip vào cửa sổ.
@@ -83,6 +82,37 @@ Trong trình sửa, khung **Trợ lý AI** nằm ở cột phải (tab cạnh **
 - Bộ mới nằm ở `Documents/HTML Presenter/` (app) hoặc `<thư mục gốc>/bo-slide-ai/` (bản web). Trò chuyện và khoá API lưu trên máy, quyền chỉ chủ máy đọc.
 
 Mã nguồn: `src/ai/` (`service.js` điều phối, `tools.js` bộ công cụ, `run.js` chạy CLI, `guard.js` kiểm nội dung), giao diện `src/ui/ai.js`.
+
+## Tạo video từ slide
+
+Mở bộ slide → **Tạo video**. Lời đọc lấy sẵn từ ghi chú từng slide, sửa được ngay tại chỗ hoặc bấm **Viết lời bằng AI**; chọn giọng, nghe thử, rồi bấm **Tạo video**. Kết quả là MP4 1080p, 30 khung/giây, giữ nguyên hiệu ứng và chuyển slide, có phụ đề (tắt được). Âm thanh của video nhúng trong slide không được đưa vào.
+
+- **Giọng đọc:** Blaze TTS. Khoá lấy từ biến `BLAZE_TTS_KEY`, khoá nhập trong app, hoặc `~/.config/blaze-tts.key`. Lời đọc được gửi tới Blaze. Đoạn đã đọc được nhớ lại nên làm lại video không tốn thêm lượt.
+- **Cần ffmpeg.** Bản cài tự kèm theo; chạy từ mã nguồn thì cài ffmpeg trên máy (Mac: `brew install ffmpeg`). Bản web cần thêm Chrome/Edge.
+- Lúc quay, slide không tải được tài nguyên từ Internet. Mỗi lúc làm một video, các video sau xếp hàng.
+
+**Trang cá nhân** (bấm logo ▶) có hai mục **Slides** và **Videos**: xem, tải về, đổi tên, sửa lời, làm lại, xoá.
+
+Mã nguồn: `src/video/` (`service.js` điều phối, `blaze.js` giọng đọc, `plan.js` thời lượng và phụ đề, `render.js` + `clock.js` quay slide).
+
+## Xuất ra PDF, PowerPoint, HTML
+
+Bấm **Xuất** (hoặc **Tệp → Xuất ra file**):
+
+| Kiểu | Dùng khi | Lưu ý |
+|---|---|---|
+| PDF | in, gửi qua mail | hình y như slide, tìm và sao chép được chữ; không có hiệu ứng |
+| PowerPoint | cần sửa chữ trong PowerPoint | hình nền là ảnh, chữ là ô chữ sửa được, có ghi chú người nói. Chữ tô dải màu, chữ xoay vẫn là ảnh. Máy mở file cần cài font của bộ slide, không thì chữ rộng hẹp hơi khác |
+| Một file HTML | mở trên máy bất kỳ | giữ nguyên hiệu ứng và video, không cần mạng; phím ← →, F toàn màn hình |
+
+## Đăng nhập (bản web)
+
+Lần đầu mở http://localhost:4100 sẽ tạo **tài khoản quản trị** (chỉ tạo được ngay trên máy chạy app). Quản trị viên bấm vào tên mình để thêm người, đặt lại mật khẩu, hoặc cho phép tự đăng ký (mặc định tắt).
+
+- Mỗi người có slide, video và bộ đang mở riêng (`<root>/nguoi-dung/<mã>/`). Quản trị viên mở được mọi gói trên máy; thành viên chỉ dùng slide của mình (tải lên .zip).
+- Tài khoản lưu ở `~/.config/html-presenter/` (mật khẩu băm scrypt). Quên mật khẩu quản trị: xoá `users.json` ở đó rồi tạo lại; slide và video của quản trị viên vẫn còn.
+- Cho máy khác dùng: `npm run web -- --host 0.0.0.0`, và nên đặt sau HTTPS. Trợ lý AI chỉ dùng được trên chính máy chạy app.
+- App trên Mac/Linux dùng riêng cho người đang dùng máy nên không cần đăng nhập.
 
 ## Bản chạy trên trình duyệt (localhost)
 Không cần cài app, chạy được trên Linux, Mac và Windows (cần Node.js):

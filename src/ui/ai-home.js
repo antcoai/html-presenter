@@ -3,13 +3,6 @@
   const $ = id => document.getElementById(id);
   let files = [];
   const err = m => { $('aiErr').textContent = m || ''; $('aiErr').hidden = !m; };
-  // đang mở bộ slide: nút trên thanh đưa về màn bắt đầu (có ô tạo bằng AI) và quay lại
-  const bNew = $('bAiNew');
-  const sync = () => { const start = !document.body.classList.contains('has'); bNew.querySelector('span').textContent = start ? 'Về bộ slide' : 'Tạo bằng AI'; };
-  bNew.onclick = () => { document.body.classList.toggle('has'); sync(); if (!document.body.classList.contains('has')) $('aiText').focus(); };
-  const showNew = d => { if (d) { bNew.hidden = false; sync(); } };
-  hp.on('deck', showNew);
-  hp.init().then(i => showNew(i.deck));
   const draw = () => {
     $('aiFiles').replaceChildren(...files.map(f => { const s = document.createElement('button'); s.type = 'button'; s.className = 'chip'; s.textContent = f.name + '  ×'; s.onclick = () => { files = files.filter(x => x !== f); draw(); }; return s; }));
   };

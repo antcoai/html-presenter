@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { readConfig } = require('./configjs');
 
 class DeckError extends Error {}
 
@@ -61,14 +61,13 @@ function fromDeckJson(dir) {
 
 function fromConfigJs(dir) {
   const code = fs.readFileSync(path.join(dir, 'assets', 'config.js'), 'utf8');
-  const sandbox = { window: {} };
-  sandbox.self = sandbox.window;
-  try { vm.runInNewContext(code, sandbox, { timeout: 500 }); }
+  let cfg;
+  try { cfg = readConfig(code); }
   catch (e) { throw new DeckError('assets/config.js lỗi: ' + e.message); }
-  const S = sandbox.window.SLIDES;
+  const S = cfg.SLIDES;
   if (!Array.isArray(S) || S.length === 0)
     throw new DeckError('assets/config.js không khai báo window.SLIDES.');
-  const D = sandbox.window.DECK || {};
+  const D = cfg.DECK || {};
   return {
     title: D.title,
     slides: S.map(s => ({ file: 'slides/' + s.file, title: s.title, notes: s.notes, transition: s.transition, transitionDuration: s.transitionDuration })),
@@ -121,4 +120,4 @@ function loadDeck(dirIn) {
   };
 }
 
-module.exports = { loadDeck, safeResolve, extractNotes, extractTitle, DeckError };
+module.exports = { loadDeck, findRoot, safeResolve, extractNotes, extractTitle, DeckError };

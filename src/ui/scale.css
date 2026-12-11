@@ -1,0 +1,19 @@
+/* Cỡ giao diện theo cỡ cửa sổ. --ui do header.js tính (1 = laptop, tăng dần khi cửa sổ to hoặc khi thu nhỏ trang).
+   Phóng cả cột, chữ, nút, ô nhập; riêng slide ở giữa giữ nguyên. Nạp sau cùng. */
+:root{--ui:1;--sideU:clamp(230px,17.7vw,260px);--rightU:clamp(320px,23.5vw,340px);--side:calc(var(--sideU)*var(--ui));--right:calc(var(--rightU)*var(--ui))}
+.top,.left,.rightCol,.aiDock,.list,.notesbox,.status,.banner,.startIn,.toast,.xp,dialog{zoom:var(--ui)}
+.top{--side:var(--sideU)}
+body.ed{grid-template-rows:calc(88px*var(--ui)) auto minmax(0,1fr) calc(28px*var(--ui))}
+body:not(.ed):not(.login){grid-template-rows:calc(88px*var(--ui)) minmax(0,1fr) calc(28px*var(--ui))}
+.stagecol{grid-template-rows:1fr calc(150px*var(--ui))}
+/* vw, vh bên trong phần đã phóng phải chia lại, kẻo hộp thoại tràn màn hình */
+dialog{max-width:calc(94vw/var(--ui));max-height:calc(92vh/var(--ui))}
+#vPlay{width:min(1100px,calc(94vw/var(--ui)))}#vPlay video{max-height:calc(74vh/var(--ui))}
+
+/* chữ nhỏ nhất 12px */
+.left,.rightCol,.aiDock{font-size:14px}
+.si .num,.sec h4 button,.head1 code,.m .who,.ci .nm,.chip,.cg,.status,.fld textarea.code{font-size:12px}
+.si .ph,.it2 .ph{font-size:11.5px}
+.sec h4{font-size:14px}.sec h4 button{font-size:12.5px}
+.fld>span,.tip,.hint,.step,.aiBar select,.aiCtx,.aiQuick button,.chip{font-size:13px}
+.head1 b{font-size:16px}

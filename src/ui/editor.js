@@ -5,7 +5,8 @@
   const WEB = init.platform === 'web';
   if (init.platform === 'darwin') document.body.classList.add('mac');
   let deck = init.deck;
-  if (!deck) { if (WEB) location.href = '/'; else window.close(); return; }
+  const HOST = WEB && window.parent !== window && window.parent.hpEditor || null; // đang chạy ngầm trong trang chính
+  if (!deck) { if (HOST) return; if (WEB) location.href = '/'; else window.close(); return; }
   let thumbs = init.thumbs.slice();
   let idx = Math.min(init.state.index, deck.slides.length - 1);
   const [W, H] = deck.size;
@@ -101,8 +102,8 @@
     pendingSelect = selectId;
     sel = null; hov = null; drawSel(); drawHover();
     const lo = $('loading'); clearTimeout(loadSlide.t); loadSlide.t = setTimeout(() => lo.classList.add('on'), 300);
-    frame.src = deck.base + encodeURI(file) + '?hpedit=1&t=' + Date.now();
-    hp.select(idx);
+    frame.contentWindow.location.replace(deck.base + encodeURI(file) + '?hpedit=1&t=' + Date.now()); // replace: nút Back của trình duyệt không lùi từng slide
+    if (!HOST || HOST.on) hp.select(idx);
     markList(); renderInspector(); updateHistory();
     $('stLeft').title = file;
   }
@@ -794,7 +795,7 @@
   $('bRedo').onclick = () => undo(true);
   $('bPreview').onclick = () => preview();
   $('bPlay').onclick = async () => { commitEdit(); flushStyle(); await queue; hp.cmd('start', idx); };
-  $('bBack').onclick = async () => { commitEdit(); flushStyle(); await queue; if (WEB) location.href = '/'; else window.close(); };
+  $('bBack').onclick = async () => { commitEdit(); flushStyle(); await queue; if (HOST) HOST.hide(); else if (WEB) location.href = '/'; else window.close(); };
   $('bZip').onclick = async () => {
     commitEdit(); flushStyle(); await queue;
     const r = await hp.edit.exportZip();
@@ -830,7 +831,7 @@
     if (!deck.live) return;
     const i = deck.slides.findIndex(s => s.file === f);
     const fr = $('slideList').querySelector(`.si[data-i="${i}"] iframe.mini`);
-    if (fr && fr.src) fr.src = fr.dataset.src + '?t=' + Date.now();
+    if (fr && fr._url) fr.contentWindow.location.replace(fr.dataset.src + '?t=' + Date.now());
   });
 
   // Trợ lý AI vừa sửa slide: tải lại slide đang xem (trừ khi người dùng đang gõ dở trong slide).

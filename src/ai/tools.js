@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { readConfig } = require('../lib/configjs');
 const { hash } = require('../lib/htmledit');
 const { checkSlide, scan } = require('./guard');
 const { standard, newDeckDir, slug } = require('./prompt');
@@ -161,9 +161,8 @@ function makeTools(ctx) {
         }
         const f = cfgFile();
         if (fs.existsSync(f)) {
-          const code = fs.readFileSync(f, 'utf8'), box = { window: {} };
-          vm.runInNewContext(code, box, { timeout: 500 });
-          const next = { ...JSON.parse(JSON.stringify(box.window.DECK || {})), ...set };
+          const code = fs.readFileSync(f, 'utf8');
+          const next = { ...JSON.parse(JSON.stringify(readConfig(code).DECK || {})), ...set };
           const re = /window\.DECK\s*=\s*\{[\s\S]*?\n\s*\};?/;
           if (!re.test(code)) throw new Error('Bộ slide này không có phần thông tin chung.');
           const lit = `window.DECK = {\n${Object.entries(next).map(([k, v]) => `  ${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n};`;

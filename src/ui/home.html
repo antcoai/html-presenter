@@ -5,34 +5,61 @@
 <title>HTML Presenter</title>
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="ai.css">
+<link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="header.css">
+<link rel="stylesheet" href="scale.css">
 </head>
 <body>
-<!-- ───── Thanh trên (ribbon gọn) ───── -->
+<!-- ───── Header theo app ChatGPT: dải cửa sổ ở trên, khung trắng bo góc ở dưới ───── -->
 <header class="top">
-  <div class="drag"></div>
-  <div class="brand"><span class="logo">▶</span><b class="app">HTML Presenter</b><span id="docTitle" class="doc"></span></div>
-  <div class="acts">
-    <button class="btn" id="bEdit" disabled title="Chỉnh sửa slide (E)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Chỉnh sửa</button>
-    <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (⌘⇧↵ / F5)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button>
-    <div class="menu">
-      <button class="btn more" data-menu title="Khác" aria-label="Khác"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" class="fill"/><circle cx="12" cy="12" r="1.2" class="fill"/><circle cx="19" cy="12" r="1.2" class="fill"/></svg></button>
-      <div class="pop">
-        <button class="it" id="bFromCur" disabled><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu từ slide này</button>
-        <button class="it" id="bScreen" disabled><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span id="screenLbl">Màn chiếu: Tự động</span></button>
-        <div class="sub pop" id="screenPop"></div>
-        <hr>
-        <button class="it" id="bAiNew" hidden><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span>Tạo bằng AI</span></button>
-        <button class="it" id="bOpen"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Mở gói…</button>
-      </div>
+  <div class="hStrip">
+    <button class="icb" id="bSide" title="Ẩn/hiện cột slide" aria-label="Ẩn/hiện cột slide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button>
+    <button class="icb" id="bAiNew" title="Về trang cá nhân" aria-label="Về trang cá nhân" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="icb" id="bBackDeck" title="Tới bộ slide đang mở" aria-label="Tới bộ slide đang mở" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="menu"><button class="mn" data-menu>Tệp</button><div class="pop">
+      <button class="it" data-for="bOpen">Mở bộ slide…</button>
+      <button class="it" id="mHome">Trang cá nhân</button>
+      <hr class="xs"><div class="h xs">Xuất ra file</div><button class="it" data-export="pdf" disabled>PDF<small>in, gửi</small></button><button class="it" data-export="pptx" disabled>PowerPoint<small>.pptx, sửa được chữ</small></button><button class="it" data-export="html" disabled>Một file HTML<small>mở bằng trình duyệt</small></button>
+    </div></div>
+    <div class="menu"><button class="mn" data-menu>Trình chiếu</button><div class="pop">
+      <button class="it need" data-for="bFromStart">Từ đầu<small>F5</small></button>
+      <button class="it" id="bFromCur" disabled>Từ slide này<small>Enter</small></button>
+      <button class="it" id="bScreen" disabled><span id="screenLbl">Màn chiếu: Tự động</span></button>
+      <div class="sub pop" id="screenPop"></div>
+      <div class="tip none">Mở một bộ slide để trình chiếu.</div>
+    </div></div>
+  </div>
+  <div class="hSide">
+    <button class="brand tile" title="Trang cá nhân" aria-label="Trang cá nhân"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3.6 10.4V19a1.6 1.6 0 0 0 1.6 1.6h4V15a2.8 2.8 0 0 1 5.6 0v5.6h4A1.6 1.6 0 0 0 20.4 19v-8.6z" class="fill"/></svg></button>
+    <i class="vr"></i>
+    <div class="menu"><button class="app" data-menu>HTML Presenter<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="pop">
+      <button class="it" data-go="slides">Slides</button><button class="it" data-go="videos">Videos</button>
+    </div></div>
+  </div>
+  <div class="hMain">
+    <div class="hLeft">
+      <button class="tabp" id="bDeckTab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M12 17v3M8 20h8"/></svg><span id="docTitle" class="doc"></span></button>
+      <button class="icb ink" id="bOpen" title="Mở bộ slide" aria-label="Mở bộ slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div class="acts">
+      <button class="btn sm" id="bEdit" disabled title="Chỉnh sửa slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg><span>Chỉnh sửa</span></button>
+      <button class="btn sm" id="bVideo" disabled title="Tạo video có giọng đọc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg><span>Tạo video</span></button>
+      <div class="menu xs"><button class="btn sm" data-menu title="Xuất ra file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"/></svg><span>Xuất</span></button><div class="pop"><button class="it" data-export="pdf" disabled>PDF<small>in, gửi</small></button><button class="it" data-export="pptx" disabled>PowerPoint<small>.pptx, sửa được chữ</small></button><button class="it" data-export="html" disabled>Một file HTML<small>mở bằng trình duyệt</small></button></div></div>
+      <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (F5)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button>
     </div>
   </div>
 </header>
 
+
 <!-- ───── Màn bắt đầu (chưa mở gói) ───── -->
 <section id="start" class="start">
   <div class="startIn">
-    <h1>Trình chiếu slide HTML</h1>
-    <p class="sub">Mở một gói slide, cắm máy chiếu, bấm <b>Trình chiếu</b>. Slide lên màn chiếu, còn màn này hiện ghi chú, đồng hồ và slide kế tiếp.</p>
+    <div class="libTabs" role="tablist" aria-label="Trang cá nhân">
+      <button role="tab" data-lib="slides">Slides <small id="nDeck">0</small></button>
+      <button role="tab" data-lib="videos">Videos <small id="nVid">0</small></button>
+    </div>
+    <p class="warn" id="libErr" role="alert" style="margin-bottom:16px" hidden></p>
+    <div class="libPane" id="lib-slides" role="tabpanel">
     <form id="aiNew" class="aiNew">
       <b><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Tạo bài trình bày bằng AI</b>
       <textarea id="aiText" rows="3" placeholder="Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng"></textarea>
@@ -43,10 +70,10 @@
     </form>
     <div id="drop" class="drop">
       <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a></span></div>
+      <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a></span><input type="file" id="zipPick" accept=".zip" hidden></div>
     </div>
     <div id="recentBox" class="recentBox">
-      <h3>Gần đây</h3>
+      <h3>Bộ slide của tôi</h3>
       <div id="recent" class="recent"></div>
     </div>
     <details class="spec">
@@ -64,6 +91,8 @@
       <p>Có thể viết ghi chú ngay trong slide bằng <code>&lt;aside class="notes"&gt;…&lt;/aside&gt;</code>. Phần này không hiện trên màn chiếu. Gói kiểu <code>assets/config.js</code> (<code>window.SLIDES</code>) cũng mở được.</p>
       <p>Để hiệu ứng chạy đúng lúc slide xuất hiện, slide có thể gửi <code>parent.postMessage({deck:'ready'},'*')</code> khi đã tải xong và lắng nghe <code>{deck:'play'}</code> để bắt đầu hiệu ứng.</p>
     </details>
+    </div>
+    <div class="libPane" id="lib-videos" role="tabpanel"><div id="videos"></div></div>
   </div>
 </section>
 
@@ -84,9 +113,46 @@
   <span id="stRight"></span>
 </footer>
 
+<!-- ───── Tạo video ───── -->
+<dialog id="vNew" aria-label="Tạo video">
+  <div class="dh"><b>Tạo video từ slide</b><button class="cls" aria-label="Đóng">×</button></div>
+  <div class="vOpt">
+    <label>Tên video<input id="vTitle" maxlength="120" autofocus></label>
+    <label>Giọng đọc<span class="row"><select id="vVoice"></select><button type="button" class="b2" id="vTry">Nghe thử</button></span></label>
+    <label>Tốc độ<select id="vSpeed"><option value="0.8">Chậm</option><option value="0.9">Hơi chậm</option><option value="1">Vừa</option><option value="1.1">Hơi nhanh</option><option value="1.25">Nhanh</option></select></label>
+    <label class="ck"><input type="checkbox" id="vSub">Phụ đề</label>
+  </div>
+  <div class="vKey" id="vKey" hidden><span id="vKeyText"></span><form id="vKeyForm" style="display:flex;gap:8px;flex:1"><input id="vKeyIn" type="password" autocomplete="off" placeholder="Khoá API Blaze"><button class="b2 pri">Lưu khoá</button></form></div>
+  <div class="vAi"><span>Lời đọc lấy sẵn từ ghi chú của từng slide, sửa thoải mái trước khi tạo. Lời đọc được gửi tới Blaze để tạo giọng.</span><button class="b2" id="vAiGo">Viết lời bằng AI</button></div>
+  <div class="vList" id="vList"></div>
+  <div class="vFoot"><span class="sum" id="vSum"></span><p class="warn" id="vErr" role="alert" hidden></p><button class="b2 pri" id="vGo">Tạo video</button></div>
+</dialog>
+<dialog id="vPlay" aria-label="Xem video">
+  <div class="dh"><b id="vPlayT"></b><button class="cls" aria-label="Đóng">×</button></div>
+  <video id="vVideo" controls playsinline autofocus></video>
+  <div class="vFoot"><span class="sum"></span><button class="b2 pri" id="vDown">Tải về</button></div>
+</dialog>
+<dialog id="dAcc" aria-label="Tài khoản">
+  <div class="dh"><b id="accT"></b><button class="b2" id="accOut">Đăng xuất</button><button class="cls" aria-label="Đóng">×</button></div>
+  <div class="in">
+    <p class="warn" id="accMsg" role="status" hidden></p>
+    <section id="accAdmin" hidden>
+      <h4>Người dùng</h4>
+      <div id="accUsers"></div>
+      <form id="accAdd" style="margin-top:10px"><input name="username" placeholder="Tên đăng nhập" aria-label="Tên đăng nhập" required autocomplete="off"><input name="name" placeholder="Tên hiển thị" aria-label="Tên hiển thị" autocomplete="off"><input name="password" type="password" placeholder="Mật khẩu (từ 8 ký tự)" aria-label="Mật khẩu" required autocomplete="new-password"><button class="b2 pri">Thêm</button></form>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13.5px"><input type="checkbox" id="accSignup">Cho phép mọi người tự đăng ký</label>
+    </section>
+    <section><h4>Đổi mật khẩu</h4><form id="accPw"><input name="old" type="password" placeholder="Mật khẩu hiện tại" aria-label="Mật khẩu hiện tại" required autocomplete="current-password"><input name="password" type="password" placeholder="Mật khẩu mới" aria-label="Mật khẩu mới" required autocomplete="new-password"><button class="b2">Đổi</button></form></section>
+  </div>
+</dialog>
+
 <script src="menu.js"></script>
 <script src="slideview.js"></script>
+<script src="header.js"></script>
+<script src="export.js"></script>
 <script src="home.js"></script>
 <script src="ai-home.js"></script>
+<script src="video.js"></script>
+<script src="account.js"></script>
 </body>
 </html>

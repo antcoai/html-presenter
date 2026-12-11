@@ -40,6 +40,12 @@
     });
   }
 
+  /** Đổi trang trong khung mà không thêm mục vào lịch sử trình duyệt (kẻo nút Back lùi từng slide). */
+  function navFrame(f, url) {
+    f._url = url;
+    if (f.contentWindow) f.contentWindow.location.replace(url || 'about:blank'); else if (url) f.src = url;
+  }
+
   class SlideView {
     /**
      * @param {HTMLElement} host
@@ -70,7 +76,7 @@
       f.setAttribute('allow', 'autoplay; fullscreen');
       f._file = null; f._ready = false;
       f.addEventListener('load', () => {
-        if (!f.getAttribute('src')) return;
+        if (!f._url) return;
         if (f === this.back) holdMedia(f);
         // Slide không theo giao thức "ready": coi là sẵn sàng sau khi tải xong + chờ font.
         clearTimeout(f._lt);
@@ -82,7 +88,8 @@
     load(f, file) {
       clearTimeout(f._lt);
       f._file = file; f._ready = false; f._frozen = false;
-      f.src = this.o.base + encodeURI(file);
+      const url = this.o.base + encodeURI(file);
+      navFrame(f, url);
     }
     fit() {
       const { W, H } = this.o;
@@ -112,10 +119,10 @@
     }
     clear() {
       this.pending = null; this.file = null; this.want = null;
-      for (const f of [this.a, this.b]) { f.removeAttribute('src'); f._file = null; f._ready = false; f.classList.remove('on'); }
+      for (const f of [this.a, this.b]) { navFrame(f, ''); f._file = null; f._ready = false; f.classList.remove('on'); }
     }
     isReady(f) {
-      if (f._ready || !f.getAttribute('src')) return;
+      if (f._ready || !f._url) return;
       f._ready = true;
       if (f === this.back && this.pending !== null && f._file === this.pending) {
         if (this.o.mode === 'final') this.post(f);
@@ -183,7 +190,7 @@
     if (!e.isIntersecting) return;
     io.unobserve(e.target);
     const f = e.target.querySelector('iframe');
-    if (f && !f.src) f.src = f.dataset.src;
+    if (f && !f._url) navFrame(f, f.dataset.src);
   }), { rootMargin: '300px' }) : null;
   SlideView.mini = function (box, src, W, H) {
     if (box.querySelector('img, iframe.mini')) return;
@@ -191,7 +198,7 @@
     f.className = 'mini'; f.tabIndex = -1; f.dataset.src = src;
     f.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;border:0;pointer-events:none;transform-origin:0 0;background:#fff`;
     f.addEventListener('load', () => {
-      if (!f.getAttribute('src')) return;   // khung trống ban đầu (about:blank)
+      if (!f._url) return;   // khung trống ban đầu (about:blank)
       f._frozen = false;
       try {
         const d = f.contentDocument;
@@ -204,7 +211,7 @@
     box.appendChild(f);
     const fit = () => { f.style.transform = `scale(${box.clientWidth / W})`; };
     new ResizeObserver(fit).observe(box); fit();
-    if (io) io.observe(box); else f.src = src;
+    if (io) io.observe(box); else navFrame(f, src);
   };
 
   addEventListener('message', e => { for (const v of views) if (v.onMessage(e)) break; });

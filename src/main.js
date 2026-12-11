@@ -1,12 +1,18 @@
 'use strict';
 const { app, BrowserWindow, protocol, net, screen, ipcMain, dialog, Menu, shell } = require('electron');
+const { exportDeck, fileName, EXT } = require('./export/service');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
+const { Readable } = require('stream');
 const { loadDeck, safeResolve } = require('./lib/deck');
 const { DeckEditor } = require('./lib/deckedit');
 const { AiService } = require('./ai/service');
+const { ask } = require('./ai/ask');
+const { VideoService } = require('./video/service');
+const { Blaze } = require('./video/blaze');
+const { library, trash } = require('./lib/library');
 const { pickDisplays } = require('./lib/displays');
 const { keyAction } = require('./lib/keys');
 
@@ -77,7 +83,7 @@ async function openPackage(p) {
   thumbMap.clear();
   st.index = 0; st.screen = null;
   prefs.recent = [{ path: p, title: d.title, count: d.slides.length },
-    ...prefs.recent.filter(r => r.path !== p)].slice(0, 8);
+    ...prefs.recent.filter(r => r.path !== p)].slice(0, 60);
   savePrefs();
   buildMenu();
   send('deck', deckInfo());
@@ -103,6 +109,8 @@ const HTML_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-contro
 async function serveApp(req) {
   const u = new URL(req.url);
   const p = decodeURIComponent(u.pathname);
+  const media = /^\/media\/([0-9a-f]{12})\/([\w.-]+)$/.exec(p);
+  if (media) return serveMedia(req, videos && videos.file(media[1], media[2]));
   if (!p.startsWith('/deck/')) {
     const page = p === '/' ? 'home.html' : p.slice(1);
     if (!/^[\w.-]+$/.test(page) || !fs.existsSync(UI(page))) return new Response('Không có', { status: 404 });
@@ -123,6 +131,16 @@ async function serveApp(req) {
     return new Response(html, { headers: HTML_HEADERS });
   }
   return net.fetch(pathToFileURL(file).toString(), { headers: req.headers, method: req.method });
+}
+
+/** Video trong thư viện: trả theo đoạn để tua được. */
+function serveMedia(req, file) {
+  if (!file) return new Response('Không có', { status: 404 });
+  const size = fs.statSync(file).size, type = { '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.vtt': 'text/vtt; charset=utf-8' }[path.extname(file)];
+  const r = /bytes=(\d+)-(\d*)/.exec(req.headers.get('range') || '');
+  const a = r ? +r[1] : 0, b = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;
+  if (a > b) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+  return new Response(Readable.toWeb(fs.createReadStream(file, { start: a, end: b })), { status: r ? 206 : 200, headers: { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-length': String(b - a + 1), ...(r ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) } });
 }
 
 // Ảnh thu nhỏ: chụp từng slide trong cửa sổ ẩn (offscreen), sau khi hiệu ứng chạy xong.
@@ -229,11 +247,13 @@ function webPrefs(extra = {}) {
   };
 }
 
+// header tự vẽ; nút cửa sổ của hệ điều hành nằm đè lên góc phải dải trên cùng
+const FRAME = isMac ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 11 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#fbfbfb', symbolColor: '#1a1c1f', height: 36 } };
 function createHome() {
   win.home = new BrowserWindow({
     width: 1280, height: 820, minWidth: 900, minHeight: 600, show: false,
-    title: 'HTML Presenter', backgroundColor: '#f3f2f1',
-    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    title: 'HTML Presenter', backgroundColor: '#fbfbfb',
+    ...FRAME,
     webPreferences: webPrefs(),
   });
   win.home.loadURL(PAGE('home.html'));
@@ -261,8 +281,8 @@ function openEditor(i) {
   if (win.editor && !win.editor.isDestroyed()) { if (!OFF) { win.editor.show(); win.editor.focus(); } return; }
   win.editor = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, show: false,
-    title: 'Chỉnh sửa — ' + deck.title, backgroundColor: '#f3f2f1',
-    titleBarStyle: isMac ? 'hiddenInset' : 'default', webPreferences: webPrefs(),
+    title: 'Chỉnh sửa — ' + deck.title, backgroundColor: '#fbfbfb',
+    ...FRAME, webPreferences: webPrefs(),
   });
   win.editor.loadURL(PAGE('editor.html'));
   win.editor.once('ready-to-show', () => { if (!OFF) { win.editor.maximize(); win.editor.show(); } });
@@ -288,7 +308,7 @@ function startShow(from = 0) {
   });
   win.presenter = new BrowserWindow({
     show: false, width: 1400, height: 860, backgroundColor: '#1b1b1b', title: 'Màn người trình bày — ' + deck.title,
-    titleBarStyle: isMac ? 'hiddenInset' : 'default', webPreferences: webPrefs(),
+    ...FRAME, ...(isMac ? {} : { titleBarOverlay: { color: '#1b1b1b', symbolColor: '#ffffff', height: 36 } }), webPreferences: webPrefs(),
   });
   win.presenter.webContents.setAudioMuted(true); // âm thanh chỉ phát ở màn chiếu
   for (const w of [win.audience, win.presenter]) {
@@ -373,7 +393,7 @@ async function tryOpen(p) {
 }
 
 function buildMenu() {
-  const recent = prefs.recent.map(r => ({ label: `${r.title}  (${r.count} slide)`, click: () => tryOpen(r.path) }));
+  const recent = prefs.recent.slice(0, 8).map(r => ({ label: `${r.title}  (${r.count} slide)`, click: () => tryOpen(r.path) }));
   const tpl = [
     ...(isMac ? [{ label: 'HTML Presenter', submenu: [
       { role: 'about', label: 'Giới thiệu HTML Presenter' }, { type: 'separator' },
@@ -471,13 +491,71 @@ async function aiShoot(files) {
 function startAi() {
   ai = new AiService({
     deck: () => deck, editor, dataDir: path.join(app.getPath(OFF ? 'temp' : 'userData'), 'ai'),
-    decksDir: path.join(app.getPath('documents'), 'HTML Presenter'),
+    decksDir: decksDir(),
     send: ev => send('ai', ev), open: openPackage, changed: aiChanged, shoot: aiShoot,
   });
 }
 ipcMain.handle('ai', ed((name, args) => ai.api(name, args)));
 ipcMain.handle('ai:attach', ed(async (name, buf) => ({ file: await ai.attach.add(name, Buffer.from(buf)) })));
-app.on('will-quit', () => ai && ai.dispose());
+app.on('will-quit', () => { if (exporting) exporting.abort(); if (videos) videos.dispose(); if (ai) ai.dispose(); });
+
+// ───────────────────────── Video ─────────────────────────
+let videos = null;
+const decksDir = () => path.join(app.getPath(OFF ? 'temp' : 'documents'), 'HTML Presenter');
+/** Cửa sổ ẩn để quay slide, điều khiển qua DevTools Protocol. */
+async function recordPage({ W, H }) {
+  const w = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, frame: false, webPreferences: { offscreen: true, backgroundThrottling: false, sandbox: true, partition: 'hp-video' } });
+  w.setContentSize(W, H);
+  w.webContents.setAudioMuted(true);
+  const d = w.webContents.debugger, close = () => { if (!w.isDestroyed()) w.destroy(); };
+  try {
+    await w.loadURL('about:blank');
+    d.attach('1.3');
+    await d.sendCommand('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  } catch (e) { close(); throw e; }
+  return { send: (m, p) => (w.isDestroyed() ? Promise.reject(new Error('Cửa sổ quay đã đóng')) : d.sendCommand(m, p || {})), on: f => d.on('message', (_e, m, p) => f(m, p)), close };
+}
+function startVideo() {
+  const dataDir = app.getPath(OFF ? 'temp' : 'userData');
+  videos = new VideoService({
+    deck: () => deck, dir: path.join(decksDir(), 'videos'), blaze: new Blaze(dataDir), openPage: recordPage, canSetKey: true,
+    send: ev => send('video', ev), ask: (m, sys, acc) => ask(ai, m, sys, acc),
+  });
+}
+// ───────────────────────── Xuất file ─────────────────────────
+let exporting = null;
+ipcMain.handle('export', ed(async kind => {
+  if (!deck) throw new Error('Chưa mở bộ slide');
+  if (!Object.hasOwn(EXT, kind)) throw new Error('Không xuất được kiểu này');
+  if (exporting) throw new Error('Đang xuất một file khác');
+  const d = deck, ctl = exporting = new AbortController();
+  try {
+    const r = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() || undefined, { title: 'Xuất ra file', defaultPath: path.join(app.getPath('downloads'), fileName(d, kind)), filters: [{ name: kind.toUpperCase(), extensions: [EXT[kind]] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    send('export', { kind, done: 0, total: d.slides.length });
+    await exportDeck({ kind, deck: d, openPage: recordPage, out: r.filePath, signal: ctl.signal, onProgress: (done, total) => send('export', { kind, done, total }) });
+    return { path: r.filePath, name: path.basename(r.filePath) };
+  } finally { exporting = null; }
+}));
+ipcMain.handle('export:stop', () => { if (exporting) exporting.abort(); });
+ipcMain.handle('export:show', (_e, p) => { if (typeof p === 'string' && Object.values(EXT).includes(path.extname(p).slice(1))) shell.showItemInFolder(p); });
+ipcMain.handle('video', ed((name, args) => videos.api(name, args)));
+ipcMain.handle('video:save', ed(async id => {
+  const m = videos.meta(id), src = videos.file(id, 'video.mp4');
+  if (!src) throw new Error('Video chưa xong');
+  const r = await dialog.showSaveDialog(win.home || undefined, { title: 'Lưu video', defaultPath: path.join(app.getPath('downloads'), m.title.replace(/[\\/:*?"<>|]/g, '-') + '.mp4'), filters: [{ name: 'Video', extensions: ['mp4'] }] });
+  if (r.canceled || !r.filePath) return { canceled: true };
+  fs.copyFileSync(src, r.filePath);
+  return { path: r.filePath };
+}));
+ipcMain.handle('library', () => ({ slides: library(prefs.recent, decksDir()) }));
+ipcMain.handle('remove-deck', (_e, p) => {
+  prefs.recent = prefs.recent.filter(r => r.path !== p); savePrefs();
+  trash(decksDir(), p);
+  if (deck && (deck.root === path.resolve(p) || deck.zip === p)) { deck = null; send('deck', null); }
+  buildMenu();
+  return { slides: library(prefs.recent, decksDir()) };
+});
 
 // ───────────────────────── Khởi động ─────────────────────────
 let pendingOpen = null;
@@ -486,6 +564,7 @@ app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) tryOpen(p
 app.whenReady().then(() => {
   loadPrefs();
   startAi();
+  startVideo();
   protocol.handle('hp', serveApp);
   buildMenu();
   createHome();
@@ -499,4 +578,4 @@ app.whenReady().then(() => {
 app.on('activate', () => { if (!win.home && !st.showing) createHome(); else if (win.home && !st.showing) win.home.show(); });
 app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 
-if (OFF) app.whenReady().then(() => require('./selftest')({ win, st, run, onInput, tryOpen, editor, openEditor, deck: () => deck, get thumbs() { return thumbsArr(); } }));
+if (OFF) app.whenReady().then(() => require('./selftest')({ win, st, run, onInput, tryOpen, editor, openEditor, recordPage, get videos() { return videos; }, deck: () => deck, get thumbs() { return thumbsArr(); } }));

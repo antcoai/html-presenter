@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { readConfig } = require('./configjs');
 const { annotate, applyOp, outerOf, index, mergeStyle, hash, srcInfo } = require('./htmledit');
 const { safeResolve } = require('./deck');
 const BUILTIN = require('./components');
@@ -120,8 +120,7 @@ class DeckEditor {
     }
     const file = path.join(root, 'assets', 'config.js');
     const code = fs.readFileSync(file, 'utf8');
-    const box = { window: {} }; vm.runInNewContext(code, box, { timeout: 500 });
-    return { kind: 'config', code, file, items: box.window.SLIDES.map(s => ({ ...s })), prefix: 'slides/' };
+    return { kind: 'config', code, file, items: readConfig(code).SLIDES.map(s => ({ ...s })), prefix: 'slides/' };
   }
   writeList(L) {
     const root = this.deck.root;
@@ -205,6 +204,17 @@ class DeckEditor {
   exportZip(dest) {
     const { execFileSync } = require('child_process');
     fs.rmSync(dest, { force: true });
+    if (process.platform === 'win32') { // Windows không có lệnh zip
+      const { zip } = require('../export/zip'), files = [];
+      const walk = rel => { for (const e of fs.readdirSync(path.join(this.deck.root, rel), { withFileTypes: true })) {
+        const r = rel ? rel + '/' + e.name : e.name;
+        if (r === '.hp-backup' || e.name === '.DS_Store') continue;
+        if (e.isDirectory()) walk(r); else if (e.isFile() && path.join(this.deck.root, r) !== path.resolve(dest)) files.push([r, fs.readFileSync(path.join(this.deck.root, r))]);
+      } };
+      walk('');
+      fs.writeFileSync(dest, zip(files));
+      return dest;
+    }
     execFileSync('zip', ['-qrX', dest, '.', '-x', '.hp-backup/*', '*.DS_Store'], { cwd: this.deck.root });
     return dest;
   }

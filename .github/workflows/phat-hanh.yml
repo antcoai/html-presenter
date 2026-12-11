@@ -1,0 +1,77 @@
+# Đẩy tag v* → đóng gói macOS + Windows + Linux, chạy thử app vừa đóng gói, rồi tạo bản phát hành.
+# Đẩy nhánh video-va-dang-nhap → chỉ đóng gói và chạy thử.
+name: Phát hành
+on:
+  push:
+    tags: ['v*']
+    branches: [video-va-dang-nhap]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: mac, app: 'dist/mac-arm64/HTML Presenter.app/Contents/MacOS/HTML Presenter' }
+          - { os: windows-latest, name: win, app: 'dist/win-unpacked/HTML Presenter.exe' }
+          - { os: ubuntu-latest, name: linux, app: 'dist/linux-unpacked/html-presenter' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:${{ matrix.name }} -- --publish never
+      - name: Chạy thử app vừa đóng gói (mở gói mẫu, xuất PDF/PPTX/HTML)
+        timeout-minutes: 5
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          export HP_SHOT="$PWD/anh-chup" HP_EXPORTTEST=1
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" --no-sandbox "$PWD/goi-mau" > thu.log 2>&1 &
+          else "./$APP" "$PWD/goi-mau" > thu.log 2>&1 & fi
+          pid=$!
+          for i in $(seq 120); do kill -0 $pid 2>/dev/null || break; sleep 2; done
+          kill $pid 2>/dev/null || true
+          cat thu.log
+          ! grep -q SELFTEST-ERROR thu.log
+          ls -la dist/*/resources/ffmpeg dist/*/*.app/Contents/Resources/ffmpeg 2>/dev/null || true
+          for k in pdf pptx html; do test -s anh-chup/xuat.$k; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goi-${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.AppImage
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: goi-*, merge-multiple: true, path: tai-ve }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > ghi-chu.md <<N
+          | Máy của bạn | Tải file |
+          |---|---|
+          | Windows 10/11 | HTML-Presenter-win-x64.exe |
+          | Mac chip M1 trở lên | HTML-Presenter-mac-arm64.dmg |
+          | Mac chip Intel | HTML-Presenter-mac-x64.dmg |
+          | Linux | HTML-Presenter-linux-x86_64.AppImage |
+
+          App chưa có chữ ký số nên lần đầu mở máy sẽ cảnh báo. Cách mở nằm trong [README](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md).
+          N
+          gh release create "$TAG" tai-ve/* -R "$GITHUB_REPOSITORY" --title "HTML Presenter ${TAG#v}" --notes-file ghi-chu.md

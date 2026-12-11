@@ -1,6 +1,6 @@
 :root{
   --bg:#1b1b1b; --panel:#242424; --panel2:#2d2d2d; --line:#363636; --line2:#444;
-  --txt:#ececec; --mut:#9b9b9b; --acc:#d35230; --acc2:#e8693f; --ok:#4caf7d;
+  --txt:#ececec; --mut:#9b9b9b; --acc:#2563eb; --acc2:#6b9bff; --ok:#4caf7d;
   --r:10px;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
 }

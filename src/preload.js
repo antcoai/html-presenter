@@ -23,6 +23,14 @@ contextBridge.exposeInMainWorld('hp', {
     exportZip: () => ipcRenderer.invoke('edit:exportZip'),
   },
   ai: (name, ...args) => ipcRenderer.invoke('ai', name, args),
+  video: (name, ...args) => ipcRenderer.invoke('video', name, args),
+  saveVideo: id => ipcRenderer.invoke('video:save', id),
+  mediaUrl: (id, f) => `/media/${id}/${f}`,
+  exportFile: kind => ipcRenderer.invoke('export', kind),
+  exportStop: () => ipcRenderer.invoke('export:stop'),
+  exportShow: p => ipcRenderer.invoke('export:show', p),
+  library: () => ipcRenderer.invoke('library'),
+  removeDeck: p => ipcRenderer.invoke('remove-deck', p),
   aiAttach: (name, buf) => ipcRenderer.invoke('ai:attach', name, buf),
   on: (ch, fn) => {
     const h = (_e, ...a) => fn(...a);

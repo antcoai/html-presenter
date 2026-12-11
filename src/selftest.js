@@ -17,6 +17,8 @@ module.exports = async function selftest(h) {
   const key = (w, key) => h.onInput({ preventDefault() {} }, { type: 'keyDown', key });
   if (process.env.HP_PERF) { try { await perfTest(h); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_AITEST) { try { await aiTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
+  if (process.env.HP_EXPORTTEST) { try { await wait(2500); const { exportDeck } = require('./export/service'); for (const kind of ['pdf', 'pptx', 'html']) { const out = path.join(process.env.HP_SHOT, 'xuat.' + kind); await exportDeck({ kind, deck: h.deck(), openPage: h.recordPage, out, signal: new AbortController().signal, onProgress() {} }); console.log('EXPORT', kind, fs.statSync(out).size); } } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
+  if (process.env.HP_VIDEOTEST) { try { await videoTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_EDITTEST2) { try { await editTest2(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_EDITTEST) { try { await editTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   try {
@@ -234,4 +236,22 @@ async function aiTest(h, shot) {
   console.log('NEW', JSON.stringify(await ev(`hp.ai('newDeck', { text: '' })`)));
   await wait(800);
   await shot(w, 'ai-editor');
+}
+
+// HP_VIDEOTEST=1: làm thử video 2 slide đầu (không lời đọc) rồi xem lại trong trang cá nhân.
+async function videoTest(h, shot) {
+  await wait(2500);
+  const w = h.win.home, ev = js => w.webContents.executeJavaScript(js, true);
+  w.setContentSize(1280, 820);
+  const d = (await ev(`hp.video('draft')`));
+  const r = await ev(`hp.video('create', ${JSON.stringify({ title: 'Thử', slides: d.slides.slice(0, 2).map(s => ({ file: s.file, text: '' })) })})`);
+  console.log('CREATE', JSON.stringify(r));
+  let v; const t0 = Date.now();
+  do { await wait(500); v = h.videos.list().find(x => x.id === r.id); } while (['wait', 'run'].includes(v.status) && Date.now() - t0 < 120000);
+  console.log('VIDEO', v.status, v.error || '', v.duration, v.bytes, ((Date.now() - t0) / 1000).toFixed(1) + 's', h.videos.file(r.id, 'video.mp4'));
+  await ev(`document.querySelector('.brand').click(); document.querySelector('[data-lib=videos]').click(); document.querySelector('[data-id="${r.id}"] .pic').click()`);
+  await wait(1500);
+  console.log('PLAY', await ev(`new Promise(r => { vVideo.currentTime = 4; setTimeout(() => r([vVideo.duration, vVideo.currentTime, vVideo.videoWidth, vVideo.error && vVideo.error.message].join()), 1200); })`));
+  await shot(w, 'video-play');
+  if (!process.env.HP_KEEP) await h.videos.api('remove', [r.id]);
 }
