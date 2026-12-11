@@ -34,7 +34,7 @@ test('qrMatrix & qrSvg sinh ma trận QR hợp lệ cho URL LAN ngắn và dài'
     assert.strictEqual(mat[0][mat.length - 1], 1);
     assert.strictEqual(mat[mat.length - 1][0], 1);
     const svg = qrSvg(url);
-    assert.ok(svg.startsWith('<svg ') && svg.includes('<path d="M') && svg.endsWith('</svg>'));
+    assert.ok(svg.startsWith('<svg ') && svg.includes('<path d="M') && svg.includes('stroke:none') && svg.endsWith('</svg>'));
   }
 });
 

@@ -4,6 +4,15 @@ Mọi thay đổi đáng chú ý của **HTML Presenter** được ghi lại t�
 
 ---
 
+## [1.1.1] - 2026-12-11
+
+### Sửa lỗi (Fixed)
+
+- **Sửa lỗi mã QR điều khiển LAN bị trắng/mờ (`src/ui/presenter.css`, `src/lib/qrcode.js`):** quy tắc CSS toàn cục `svg { stroke: currentColor; stroke-width: 1.9 }` trong giao diện màn người trình bày đã vô tình vẽ viền xám đè lên từng ô vuông nhỏ 1×1 của mã QR. Đã đặt `stroke: none; stroke-width: 0` cả trên `.qrBox svg` lẫn inline trong `qrSvg()` và tăng vùng đệm (quiet zone) lên chuẩn 4 ô để điện thoại quét mượt ngay.
+- **Sửa lỗi workflow GitHub Actions (`.github/workflows/build.yml`):** bổ sung `-- --publish never` cho `electron-builder` khi build theo tag `v*`, tránh lỗi thiếu `GH_TOKEN` trước bước upload Release.
+
+---
+
 ## [1.1.0] - 2026-12-11
 
 Phiên bản nâng cấp lớn bổ sung **hỗ trợ hoàn chỉnh cho Windows x64**, loạt tính năng trình chiếu chuyên nghiệp (Xuất PDF, Đếm ngược, Mở từng ý `data-step`, Bút Laser & Vẽ chú thích, Điều khiển điện thoại qua mạng LAN/QR), nâng cấp trình chỉnh sửa kiểu Canva và quy trình build tự động đa nền tảng.

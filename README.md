@@ -7,15 +7,15 @@ App trình chiếu slide HTML đa nền tảng (Windows, macOS, Linux), có **m�
 
 ## Cài trên Windows
 1. Lấy file trong `dist/` (hoặc từ trang **Releases** trên GitHub):
-   - Bộ cài đặt: `HTML Presenter Setup 1.1.0.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
-   - Bản chạy ngay không cần cài: `HTML Presenter-1.1.0-portable.exe`.
+   - Bộ cài đặt: `HTML Presenter Setup 1.1.1.exe` (chọn thư mục cài, tạo shortcut Desktop/Start Menu, liên kết mở file `.hpdeck`).
+   - Bản chạy ngay không cần cài: `HTML Presenter-1.1.1-portable.exe`.
 2. Nếu Windows SmartScreen hiện cảnh báo vì app chưa ký số: bấm **More info → Run anyway**.
 3. Khi cắm máy chiếu, bấm `Win + P` chọn **Extend (Mở rộng)**.
 
 ## Cài trên Mac
 1. Lấy file trong `dist/`:
-   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.1.0-arm64-mac.zip`
-   - Mac chip Intel: `HTML Presenter-1.1.0-mac.zip`
+   - Mac chip Apple (M1/M2/M3/M4): `HTML Presenter-1.1.1-arm64-mac.zip`
+   - Mac chip Intel: `HTML Presenter-1.1.1-mac.zip`
 2. Giải nén, kéo **HTML Presenter.app** vào **Applications**.
 3. App chưa ký số Apple, nên lần đầu mở: **chuột phải → Open → Open**.
    Nếu macOS báo *"bị hỏng, không thể mở"*, chạy trong Terminal:

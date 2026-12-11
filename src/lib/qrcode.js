@@ -249,7 +249,7 @@ function qrMatrix(text) {
   return bestMat;
 }
 
-function qrSvg(text, margin = 2) {
+function qrSvg(text, margin = 4) {
   const mat = qrMatrix(text);
   const n = mat.length;
   const total = n + margin * 2;
@@ -259,7 +259,7 @@ function qrSvg(text, margin = 2) {
       if (mat[r][c]) d += `M${c + margin},${r + margin}h1v1h-1z`;
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" style="stroke:none;stroke-width:0;fill:none"><rect width="${total}" height="${total}" fill="#fff" style="fill:#fff;stroke:none"/><path d="${d}" fill="#000" style="fill:#000;stroke:none"/></svg>`;
 }
 
 module.exports = { qrMatrix, qrSvg };
