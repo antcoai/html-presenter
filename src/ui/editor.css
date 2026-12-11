@@ -30,7 +30,18 @@ body.mac .top{padding-left:84px}
 .tb.primary:hover{background:#fff3ef}
 .banner{padding:8px 16px;background:#fff4ce;border-bottom:1px solid #f1dc9a;color:#5c4a00}
 
-main{display:grid;grid-template-columns:232px 1fr 300px;min-height:0}
+main{display:grid;grid-template-columns:clamp(180px,16vw,232px) minmax(0,1fr) clamp(300px,24vw,340px);min-height:0}
+/* hàng cố định: thanh báo .zip có thể ẩn, không được làm lệch các hàng dưới */
+.top{grid-row:1}.banner{grid-row:2}main{grid-row:3}.status{grid-row:4}
+.mid{display:flex;flex-direction:column;min-width:0;min-height:0}
+.mid .canvas{flex:1;min-height:0}
+.rightCol{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:#fff}
+/* cột phải: 2 tab, bề ngang cố định nên đổi tab không làm slide nhảy */
+.rightCol{min-width:0;overflow:hidden}
+.rightCol .tabs{flex:none;background:var(--bg)}
+.addRow{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 10px 8px}
+.addEl{display:flex;align-items:center;justify-content:center;gap:7px;height:38px;border:1px solid var(--line2);border-radius:7px;background:#fff;font-weight:600}
+.addEl:hover{border-color:var(--acc2);color:var(--acc)}
 
 /* ───── cột trái ───── */
 .left{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--bg)}
@@ -91,7 +102,8 @@ main{display:grid;grid-template-columns:232px 1fr 300px;min-height:0}
 .loading.on{display:block}
 
 /* ───── bảng thuộc tính ───── */
-.right{overflow-y:auto;border-left:1px solid var(--line);background:#fff}
+.right{flex:1;min-height:0;overflow-y:auto;background:#fff}
+[hidden]{display:none!important}
 .sec{padding:14px 16px;border-bottom:1px solid #edebe9}
 .sec h4{margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mut2);display:flex;justify-content:space-between;align-items:center}
 .sec h4 button{border:0;background:none;color:var(--acc);font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;padding:0}
@@ -131,3 +143,16 @@ main{display:grid;grid-template-columns:232px 1fr 300px;min-height:0}
 .toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%) translateY(20px);opacity:0;padding:10px 16px;border-radius:8px;background:#252423;color:#fff;transition:.2s;pointer-events:none;z-index:50;max-width:560px}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .toast.err{background:#a4262c}
+
+/* bảng chọn trên thanh đầu */
+.menu{position:relative}
+.pop{display:none;position:absolute;right:0;top:40px;min-width:190px;padding:5px;border-radius:9px;background:#fff;color:var(--txt);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.18);z-index:30}
+.pop.on{display:block}
+.pop .it{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:6px;background:none;text-align:left}
+.pop .it:hover{background:#f3f2f1}
+.pop small{margin-left:auto;color:var(--mut2)}
+.top{z-index:20}
+.top .doc{opacity:1;font-size:14px;font-weight:600}
+.top .doc::before{content:none!important}
+.tb.ghost:hover:not([disabled]),.tb.ghost[aria-expanded=true]{background:rgba(255,255,255,.18)}
+.brand{flex:1}

@@ -4,22 +4,26 @@
 <meta charset="utf-8">
 <title>HTML Presenter</title>
 <link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="ai.css">
 </head>
 <body>
 <!-- ───── Thanh trên (ribbon gọn) ───── -->
 <header class="top">
   <div class="drag"></div>
-  <div class="brand"><span class="logo">▶</span><b>HTML Presenter</b><span id="docTitle" class="doc"></span></div>
+  <div class="brand"><span class="logo">▶</span><b class="app">HTML Presenter</b><span id="docTitle" class="doc"></span></div>
   <div class="acts">
-    <button class="btn" id="bOpen"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Mở gói…</button>
-    <div class="menu">
-      <button class="btn" id="bScreen" disabled><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span id="screenLbl">Màn chiếu: Tự động</span></button>
-      <div class="pop" id="screenPop"></div>
-    </div>
     <button class="btn" id="bEdit" disabled title="Chỉnh sửa slide (E)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Chỉnh sửa</button>
-    <div class="split">
-      <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (⌘⇧↵ / F5)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu từ đầu</button>
-      <button class="btn primary2" id="bFromCur" disabled title="Trình chiếu từ slide đang chọn (⌘↵)">Từ slide này</button>
+    <button class="btn primary" id="bFromStart" disabled title="Trình chiếu từ đầu (⌘⇧↵ / F5)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button>
+    <div class="menu">
+      <button class="btn more" data-menu title="Khác" aria-label="Khác"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" class="fill"/><circle cx="12" cy="12" r="1.2" class="fill"/><circle cx="19" cy="12" r="1.2" class="fill"/></svg></button>
+      <div class="pop">
+        <button class="it" id="bFromCur" disabled><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu từ slide này</button>
+        <button class="it" id="bScreen" disabled><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span id="screenLbl">Màn chiếu: Tự động</span></button>
+        <div class="sub pop" id="screenPop"></div>
+        <hr>
+        <button class="it" id="bAiNew" hidden><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span>Tạo bằng AI</span></button>
+        <button class="it" id="bOpen"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Mở gói…</button>
+      </div>
     </div>
   </div>
 </header>
@@ -29,6 +33,14 @@
   <div class="startIn">
     <h1>Trình chiếu slide HTML</h1>
     <p class="sub">Mở một gói slide, cắm máy chiếu, bấm <b>Trình chiếu</b>. Slide lên màn chiếu, còn màn này hiện ghi chú, đồng hồ và slide kế tiếp.</p>
+    <form id="aiNew" class="aiNew">
+      <b><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Tạo bài trình bày bằng AI</b>
+      <textarea id="aiText" rows="3" placeholder="Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng"></textarea>
+      <div class="aiFiles" id="aiFiles"></div>
+      <div class="aiRow"><button type="button" class="aiClip" id="aiClip">Đính kèm PDF, Word, PowerPoint, ảnh…</button><select id="aiAcc" title="Tài khoản AI"></select><button class="aiGo" id="aiGo">Tạo slide</button></div>
+      <p class="aiErr" id="aiErr" hidden></p>
+      <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
+    </form>
     <div id="drop" class="drop">
       <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
       <div><b>Kéo thả thư mục gói slide hoặc file .zip vào đây</b><br><span>hoặc <a href="#" id="aOpen">chọn từ máy…</a></span></div>
@@ -72,7 +84,9 @@
   <span id="stRight"></span>
 </footer>
 
+<script src="menu.js"></script>
 <script src="slideview.js"></script>
 <script src="home.js"></script>
+<script src="ai-home.js"></script>
 </body>
 </html>

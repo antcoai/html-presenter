@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { loadDeck, safeResolve } = require('../src/lib/deck');
 const { DeckEditor } = require('../src/lib/deckedit');
+const { AiService } = require('../src/ai/service');
 
 // ───── tham số ─────
 const argv = process.argv.slice(2);
@@ -117,6 +118,54 @@ function run(type, arg) {
   }
 }
 
+// ───── trợ lý AI ─────
+const ai = new AiService({
+  deck: () => deck, editor,
+  dataDir: process.env.HP_AI_DATA || path.join(os.homedir(), '.config', 'html-presenter', 'ai'),
+  decksDir: path.join(ROOT, 'bo-slide-ai'),
+  send: ev => send('ai', ev), open: openPackage,
+  changed: absList => {
+    if (!deck) return;
+    const rels = absList.map(a => path.relative(deck.root, a).split(path.sep).join('/'));
+    const all = rels.some(r => /\.(css|js)$/.test(r));
+    const files = deck.slides.map(s => s.file).filter(f => all || rels.includes(f));
+    files.forEach(f => send('edited', f));
+    send('ai-changed', { files });
+  },
+  shoot: files => shootSlides(files),
+});
+let chromeBin;
+function findChrome() {
+  const list = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    ...['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'].flatMap(n => ['/usr/bin/', '/usr/local/bin/', '/snap/bin/'].map(d => d + n))];
+  return (chromeBin = chromeBin || list.find(p => p && fs.existsSync(p)));
+}
+/** Chụp slide bằng Chrome chạy ẩn (hiệu ứng ở trạng thái cuối). Ảnh thu còn 60%. */
+async function shootSlides(files) {
+  const bin = findChrome();
+  if (!bin) throw new Error('Máy này không có Chrome/Edge để chụp slide. Bỏ qua bước xem lại, chỉ dùng check_deck.');
+  const { execFile } = require('child_process');
+  const [W, H] = deck.size, id = deck.id, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-shot-'));
+  try {
+    const out = [];
+    for (const [i, f] of files.entries()) {
+      const png = path.join(tmp, i + '.png');
+      await new Promise(r => execFile(bin, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(tmp, 'p')}`,
+        '--force-device-scale-factor=0.6', `--window-size=${W},${H + 150}`, '--virtual-time-budget=4500', `--screenshot=${png}`, `http://127.0.0.1:${PORT}/__shot?f=${encodeURIComponent(`/deck/${id}/${encodeURI(f)}`)}`], { timeout: 45000 }, () => r()));
+      out.push(fs.existsSync(png) ? fs.readFileSync(png) : null);
+    }
+    return out;
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); }
+}
+/** Chỉ trang của chính app trên máy này được điều khiển trợ lý (chặn web lạ, máy khác trong mạng). */
+function aiAllowed(req) {
+  const local = h => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(h || '');
+  const o = req.headers.origin;
+  const ip = req.socket.remoteAddress || '';
+  return /^(127\.|::1$|::ffff:127\.)/.test(ip) && local(req.headers.host) && (!o || o === 'http://' + req.headers.host) && !/cross-site|same-site/.test(req.headers['sec-fetch-site'] || '') && req.headers['x-hp'] === '1';
+}
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { ai.dispose(); process.exit(0); });
+
 // ───── tìm gói trong thư mục gốc ─────
 function scanDecks(root, depth = 4) {
   const out = [];
@@ -196,6 +245,17 @@ const server = http.createServer(async (req, res) => {
       try { return json(res, { deck: await openPackage(String(b.path || '')) }); }
       catch (e) { return json(res, { error: e.message }, 400); }
     }
+    if (req.method === 'POST' && p.startsWith('/api/ai/')) {
+      if (!aiAllowed(req)) return json(res, { ok: false, error: 'Không được phép' }, 403);
+      try {
+        if (p === '/api/ai/attach') {
+          const chunks = []; let size = 0;
+          for await (const c of req) { size += c.length; if (size > 41 * 1024 * 1024) throw new Error('File lớn hơn 40 MB'); chunks.push(c); }
+          return json(res, { ok: true, file: await ai.attach.add(u.searchParams.get('name'), Buffer.concat(chunks)) });
+        }
+        return json(res, { ok: true, ...(await ai.api(p.slice('/api/ai/'.length), (await body(req)).args || [])) });
+      } catch (e) { return json(res, { ok: false, error: e.message }); }
+    }
     if (req.method === 'POST' && p === '/api/edit/upload') {
       const chunks = []; for await (const c of req) chunks.push(c);
       try { return json(res, { ok: true, path: editor.upload(u.searchParams.get('file'), u.searchParams.get('name') || 'anh.png', Buffer.concat(chunks)) }); }
@@ -228,6 +288,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && p === '/api/forget') {
       const b = await body(req); prefs.recent = prefs.recent.filter(r => r.path !== b.path); savePrefs(); return json(res, prefs);
+    }
+    if (p === '/__shot') { // trang bọc để chụp slide (cùng nguồn với slide)
+      const f = u.searchParams.get('f') || '';
+      if (!/^\/deck\/[0-9a-f]+\/[^"<>\\]+$/.test(f)) return notFound(res);
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(`<!doctype html><body style="margin:0;background:#000;overflow:hidden"><script>addEventListener('message',e=>{if(e.data&&e.data.deck==='ready')e.source.postMessage({deck:'play'},'*')})</script><iframe src="${f.replace(/&/g, '&amp;')}?final" style="display:block;border:0;width:${deck ? deck.size[0] : 1920}px;height:${deck ? deck.size[1] : 1080}px"></iframe>`);
     }
     if (p.startsWith('/deck/')) {
       const [, , id, ...rest] = p.split('/');

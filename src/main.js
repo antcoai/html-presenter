@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { loadDeck, safeResolve } = require('./lib/deck');
 const { DeckEditor } = require('./lib/deckedit');
+const { AiService } = require('./ai/service');
 const { pickDisplays } = require('./lib/displays');
 const { keyAction } = require('./lib/keys');
 
@@ -138,6 +139,7 @@ async function makeThumbsNow(d, files) {
     show: false, width: W, height: H, useContentSize: true, frame: false,
     webPreferences: { offscreen: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
+  w.setContentSize(W, H); // có nền tảng bỏ qua cỡ lúc tạo cửa sổ ẩn
   w.webContents.setAudioMuted(true);
   w.webContents.setFrameRate(30);
   try {
@@ -438,12 +440,52 @@ ipcMain.handle('edit:exportZip', ed(async () => {
   return { path: r.filePath };
 }));
 
+// ───────────────────────── Trợ lý AI ─────────────────────────
+let ai = null;
+/** File của bộ slide vừa bị trợ lý đổi (đường dẫn tuyệt đối) → báo trình sửa tải lại, chụp lại ảnh nhỏ. */
+function aiChanged(absList) {
+  if (!deck) return;
+  const rels = absList.map(a => path.relative(deck.root, a).split(path.sep).join('/'));
+  const all = rels.some(r => /\.(css|js)$/.test(r));
+  const files = deck.slides.map(s => s.file).filter(f => all || rels.includes(f));
+  files.forEach(retouch);
+  send('ai-changed', { files });
+}
+/** Chụp slide cho trợ lý xem lại: ảnh JPEG rộng 1100px, hiệu ứng ở trạng thái cuối. */
+async function aiShoot(files) {
+  const [W, H] = deck.size, id = deck.id;
+  const w = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, frame: false, webPreferences: { offscreen: true, backgroundThrottling: false, sandbox: true } });
+  w.setContentSize(W, H); // có nền tảng bỏ qua cỡ lúc tạo cửa sổ ẩn
+  w.webContents.setAudioMuted(true);
+  const out = [];
+  try {
+    for (const f of files) {
+      await w.loadURL(`hp://app/deck/${id}/${encodeURI(f)}?final`).catch(() => {});
+      await new Promise(r => setTimeout(r, 1300));
+      const img = await w.webContents.capturePage();
+      out.push(img.isEmpty() ? null : img.resize({ width: 1100, quality: 'good' }).toJPEG(85));
+    }
+  } finally { if (!w.isDestroyed()) w.destroy(); }
+  return out;
+}
+function startAi() {
+  ai = new AiService({
+    deck: () => deck, editor, dataDir: path.join(app.getPath(OFF ? 'temp' : 'userData'), 'ai'),
+    decksDir: path.join(app.getPath('documents'), 'HTML Presenter'),
+    send: ev => send('ai', ev), open: openPackage, changed: aiChanged, shoot: aiShoot,
+  });
+}
+ipcMain.handle('ai', ed((name, args) => ai.api(name, args)));
+ipcMain.handle('ai:attach', ed(async (name, buf) => ({ file: await ai.attach.add(name, Buffer.from(buf)) })));
+app.on('will-quit', () => ai && ai.dispose());
+
 // ───────────────────────── Khởi động ─────────────────────────
 let pendingOpen = null;
 app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) tryOpen(p); else pendingOpen = p; });
 
 app.whenReady().then(() => {
   loadPrefs();
+  startAi();
   protocol.handle('hp', serveApp);
   buildMenu();
   createHome();

@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('hp', {
     insertComponent: (file, stageId, cid, x, y, v) => ipcRenderer.invoke('edit:insertComponent', file, stageId, cid, x, y, v),
     exportZip: () => ipcRenderer.invoke('edit:exportZip'),
   },
+  ai: (name, ...args) => ipcRenderer.invoke('ai', name, args),
+  aiAttach: (name, buf) => ipcRenderer.invoke('ai:attach', name, buf),
   on: (ch, fn) => {
     const h = (_e, ...a) => fn(...a);
     ipcRenderer.on(ch, h);
