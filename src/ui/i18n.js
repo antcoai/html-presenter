@@ -9,6 +9,7 @@
     vi: {
       appName: 'OpenDeck',
       heroPrompt: 'Bạn muốn trình bày điều gì?',
+      heroLead: 'Mô tả ý tưởng hoặc đính kèm tài liệu — dựng slide sắc nét, duyệt dàn ý và trình chiếu tương tác ngay.',
       openZipShort: 'Mở .zip / .hpdeck…',
       newDeck: 'Tạo mới',
       newDeckTitle: 'Tạo bộ slide mới từ mẫu chuẩn',
@@ -88,6 +89,7 @@
     en: {
       appName: 'OpenDeck',
       heroPrompt: 'What would you like to present?',
+      heroLead: 'Describe your idea or attach files — build sharp slides, review the outline, and present live.',
       openZipShort: 'Open .zip / .hpdeck…',
       newDeck: 'New Deck',
       newDeckTitle: 'Create a new slide deck from starter template',

@@ -29,6 +29,10 @@
         <button class="it" id="bOpen"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-i18n="openPack">Mở gói…</span></button>
       </div>
     </div>
+    <div class="menu themeMenu">
+      <button class="btn themeBtn" data-menu id="bTheme" title="Đổi giao diện (Themes)" aria-label="Đổi giao diện"><span class="thDot" id="themeSwatch"></span><span class="thLbl">Giao diện</span></button>
+      <div class="pop themePop" id="themePop"></div>
+    </div>
     <button class="btn langBtn" id="bLang" data-i18n="langSwitch" data-i18n-title="langTitle" title="Switch language">EN</button>
   </div>
 </header>
@@ -37,18 +41,24 @@
 <section id="start" class="start">
   <div class="startIn">
     <div class="hero">
+      <div class="heroBadge"><span class="hbPulse"></span>OpenDeck Studio · 6 phong cách · Đa AI &amp; Offline</div>
       <h1 data-i18n="heroPrompt">Bạn muốn trình bày điều gì?</h1>
+      <p class="heroLead" data-i18n="heroLead">Mô tả ý tưởng hoặc đính kèm tài liệu — dựng slide sắc nét, duyệt dàn ý và trình chiếu tương tác ngay.</p>
       <form id="aiNew" class="aiNew">
         <div class="aiFiles" id="aiFiles"></div>
-        <textarea id="aiText" rows="1" aria-label="Mô tả bài cần làm" placeholder="Mô tả bài bạn cần làm…"></textarea>
+        <textarea id="aiText" rows="2" aria-label="Mô tả bài cần làm" placeholder="Mô tả chủ đề, số slide, đối tượng người nghe hoặc đính kèm tài liệu…"></textarea>
         <div class="aiRow">
-          <button type="button" class="aiClip" id="aiClip" title="Đính kèm tài liệu, ảnh" aria-label="Đính kèm tài liệu, ảnh"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-          <button type="button" class="aiStyle" id="aiStyleBtn" aria-expanded="false" aria-controls="aiStyles"></button>
-          <button type="button" class="aiStyle" id="aiSkill" title="Kỹ năng cho trợ lý (gõ / để chọn nhanh)">Kỹ năng</button>
-          <label class="aiToggle" title="Xem &amp; chỉnh sửa dàn ý trước khi tạo toàn bộ slide"><input type="checkbox" id="aiOutlineMode"><span>Duyệt dàn ý</span></label>
-          <select id="aiAcc" title="Tài khoản AI" aria-label="Tài khoản AI"></select>
-          <button type="button" class="aiGearBtn" id="aiGear" title="Cài đặt &amp; Đăng nhập AI" aria-label="Cài đặt &amp; Đăng nhập AI"><span class="dot" id="aiDot"></span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
-          <button class="aiGo" id="aiGo" title="Tạo slide (Enter)" aria-label="Tạo slide"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          <div class="aiRowLeft">
+            <button type="button" class="aiClip" id="aiClip" title="Đính kèm tài liệu, ảnh" aria-label="Đính kèm tài liệu, ảnh"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button type="button" class="aiStyle" id="aiStyleBtn" aria-expanded="false" aria-controls="aiStyles"></button>
+            <button type="button" class="aiStyle" id="aiSkill" title="Kỹ năng cho trợ lý (gõ / để chọn nhanh)">Kỹ năng</button>
+            <label class="aiToggle" title="Xem &amp; chỉnh sửa dàn ý trước khi tạo toàn bộ slide"><input type="checkbox" id="aiOutlineMode"><span>Duyệt dàn ý</span></label>
+          </div>
+          <div class="aiRowRight">
+            <div class="aiAccWrap" title="Chọn tài khoản AI"><span class="dot" id="aiDot"></span><select id="aiAcc" aria-label="Tài khoản AI"></select></div>
+            <button type="button" class="aiGearBtn" id="aiGear" title="Cài đặt &amp; Đăng nhập AI" aria-label="Cài đặt &amp; Đăng nhập AI"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
+            <button class="aiGo" id="aiGo" title="Tạo slide (Enter)" aria-label="Tạo slide"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          </div>
         </div>
         <div class="styles" id="aiStyles" role="radiogroup" aria-label="Phong cách" hidden></div>
         <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
@@ -66,11 +76,11 @@
       </div>
       <p class="aiErr" id="aiErr" hidden></p>
       <div class="ideas" id="ideas">
-        <button type="button" data-t="Làm 10 slide báo cáo kết quả công việc quý này cho ban lãnh đạo: kết quả nổi bật, số liệu, khó khăn, kế hoạch quý tới.">Báo cáo kết quả</button>
-        <button type="button" data-t="Làm 10 slide gọi vốn: vấn đề, giải pháp, thị trường, mô hình kinh doanh, lợi thế, lộ trình, số vốn cần gọi.">Gọi vốn</button>
-        <button type="button" data-t="Làm 8 slide giới thiệu công ty cho khách hàng mới: chúng tôi là ai, làm gì, khách hàng tiêu biểu, vì sao chọn chúng tôi, liên hệ.">Giới thiệu công ty</button>
-        <button type="button" data-t="Làm 12 slide đào tạo nhân viên mới về chủ đề: ">Bài đào tạo</button>
-        <button type="button" data-t="Làm bài trình bày từ tài liệu đính kèm, khoảng 10 slide, giữ đúng số liệu trong tài liệu.">Từ tài liệu có sẵn</button>
+        <button type="button" data-t="Làm 10 slide báo cáo kết quả công việc quý này cho ban lãnh đạo: kết quả nổi bật, số liệu, khó khăn, kế hoạch quý tới.">📊 Báo cáo kết quả</button>
+        <button type="button" data-t="Làm 10 slide gọi vốn: vấn đề, giải pháp, thị trường, mô hình kinh doanh, lợi thế, lộ trình, số vốn cần gọi.">🚀 Gọi vốn</button>
+        <button type="button" data-t="Làm 8 slide giới thiệu công ty cho khách hàng mới: chúng tôi là ai, làm gì, khách hàng tiêu biểu, vì sao chọn chúng tôi, liên hệ.">🏢 Giới thiệu công ty</button>
+        <button type="button" data-t="Làm 12 slide đào tạo nhân viên mới về chủ đề: ">🎓 Bài đào tạo</button>
+        <button type="button" data-t="Làm bài trình bày từ tài liệu đính kèm, khoảng 10 slide, giữ đúng số liệu trong tài liệu.">📎 Từ tài liệu có sẵn</button>
       </div>
     </div>
     <div id="recentBox" class="recentBox">
@@ -105,6 +115,7 @@
 </footer>
 
 <script src="i18n.js"></script>
+<script src="theme.js"></script>
 <script src="menu.js"></script>
 <script src="slideview.js"></script>
 <script src="home.js"></script>

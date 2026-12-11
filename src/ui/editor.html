@@ -26,6 +26,10 @@
         <button class="it" id="bZip"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-i18n="saveZip">Lưu thành .zip</span></button>
       </div>
     </div>
+    <div class="menu themeMenu">
+      <button class="tb ghost themeBtn" data-menu id="bTheme" title="Đổi giao diện (Themes)" aria-label="Đổi giao diện"><span class="thDot" id="themeSwatch"></span></button>
+      <div class="pop themePop" id="themePop"></div>
+    </div>
     <button class="tb primary" id="bPlay" title="Trình chiếu từ slide này"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" class="fill"/></svg><span data-i18n="presentBtn">Trình chiếu</span></button>
   </div>
 </header>
@@ -89,6 +93,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="i18n.js"></script>
+<script src="theme.js"></script>
 <script src="menu.js"></script>
 <script src="slideview.js"></script>
 <script src="shrink.js"></script>
