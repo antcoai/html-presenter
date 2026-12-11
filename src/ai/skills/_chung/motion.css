@@ -1,0 +1,37 @@
+
+/* =========================================================
+   CHUYỂN ĐỘNG: lò xo (cùng công thức với spring() của Remotion)
+   ========================================================= */
+:root .stage{
+  --spring-soft:linear(0,.028,.095,.182,.277,.37,.459,.54,.612,.675,.729,.776,.815,.848,.876,.899,.918,.933,.946,.956,.965,.972,.977,.982,1);
+  --spring:linear(0,.036,.124,.241,.37,.497,.615,.718,.806,.877,.932,.973,1.002,1.021,1.032,1.037,1.038,1.036,1.033,1.028,1.023,1.018,1.014,1.01,1.007,1.004,1.002,1.001,1);
+  --spring-bounce:linear(0,.053,.188,.369,.565,.753,.916,1.044,1.133,1.185,1.205,1.198,1.174,1.138,1.098,1.059,1.024,.996,.976,.964,.958,.959,.963,.97,.978,.986,.994,1,1.004,1.007,1.008,1.009,1.008,1.007,1.005,1.003,1.002,1);
+}
+[data-a]{transition:opacity .7s ease,transform 1s var(--spring),filter .9s ease,clip-path 1.1s var(--spring-soft);transition-delay:calc(var(--d,0)*90ms + 120ms)}
+.go [data-a=pop]{transition-timing-function:ease,var(--spring-bounce),ease,ease}
+[data-a=rise]{transform:perspective(1400px) translateY(110px) rotateX(24deg) scale(.96);transform-origin:50% 100%}
+[data-a=tilt]{transform:perspective(1400px) rotateY(-28deg) translateX(-60px);transform-origin:0 50%}
+[data-a=drop]{transform:translateY(-120px) rotate(-5deg)}
+.go [data-a=drop]{transition-timing-function:ease,var(--spring-bounce),ease,ease}
+[data-a=mask]{opacity:1;clip-path:inset(100% 0 0 0);transform:translateY(60px)}
+[data-a=iris]{opacity:1;clip-path:circle(0% at 50% 50%)}
+.go [data-a=mask]{clip-path:inset(-20% -5% -20% -5%)}
+.go [data-a=iris]{clip-path:circle(75% at 50% 50%)}
+.go [data-a=rise],.go [data-a=tilt],.go [data-a=drop],.go [data-a=mask]{transform:none}
+
+/* Chữ động theo từng từ: data-a="words" (deck.js tách chữ khi chiếu; trong trình sửa thì hiện cả khối) */
+.w{display:inline-block;padding:.3em .05em .25em;margin:-.3em -.05em -.25em;clip-path:inset(0)}
+.wi{display:inline-block;transform:translateY(115%);transition:transform var(--wt,1s) var(--wease,var(--spring-soft)),opacity .6s ease,filter .8s ease;transition-delay:calc(var(--t0,calc(var(--d,0)*90ms + 120ms)) + var(--i,0)*var(--wstep,55ms))}
+.go .wi{transform:none;opacity:1;filter:none}
+[data-a=words].split{opacity:1!important;transition:none}
+
+/* vẽ nét, lớp nền động */
+[data-a=draw]{opacity:1}
+.draw{transition-duration:1.8s;transition-timing-function:var(--spring-soft)}
+.line[data-a=wipe]{transition-duration:.1s,.1s,.1s,1.8s}
+.l-anhchu .pic img{animation:kb 24s ease-in-out infinite alternate}
+
+/* ảnh chụp, in, giảm chuyển động: hiện ngay trạng thái cuối */
+html.final *,html.final *::before,html.final *::after{transition:none!important;animation:none!important}
+@media (prefers-reduced-motion:reduce){.wi,.fill,.arc{transition-duration:.01s!important;transition-delay:0s!important}.stage::before,.stage::after,.pic img{animation:none!important}}
+@media print{.wi{transform:none!important;opacity:1!important;filter:none!important}.fill{transform:none!important}.donut .arc{stroke-dasharray:var(--v) 100!important}}
