@@ -12,8 +12,10 @@ const { hash } = require('../lib/htmledit');
 const skills = require('./skills');
 const { Library } = require('./library');
 const { SYSTEM, newDeckDir } = require('./prompt');
+const { checkSlide, scan } = require('./guard');
 const { renderDeckToDir, LAYOUTS } = require('./render16');
 const { buildWebPrompt, parseWebResponse } = require('./webprompt');
+const { buildOutlinePrompt, parseOutlineResponse, outlineToDeckSpec, outlineToAiPrompt } = require('./outline');
 
 const rid = () => crypto.randomBytes(6).toString('hex');
 const keyOf = d => (d ? d.zip || d.root : '');
@@ -86,6 +88,10 @@ class AiService {
       case 'skillRemove': this.library.remove(args[0]); return { list: this.library.list() };
       case 'skillImport': { const names = await this.library.import(args[0], Buffer.from(String(args[1] || ''), 'base64')); return { names, list: this.library.list() }; }
       case 'newDeck': return this.newDeckFrom(args[0] || {});
+      case 'planOutline': return this.planOutline(args[0] || {});
+      case 'buildOutlineFast': return this.buildOutlineFast(args[0] || {});
+      case 'buildOutlineAi': return this.buildOutlineAi(args[0] || {});
+      case 'auditDeck': return this.auditDeck();
       case 'createStyledTemplate': return this.createStyledTemplate(args[0] || {});
       case 'buildWebPrompt': return this.buildWebPrompt(args[0] || {});
       case 'previewWebDeck': return this.previewWebDeck(args[0] || {});
@@ -280,6 +286,87 @@ class AiService {
     const res = renderDeckToDir({ spec, parentDir: this.host.decksDir, style });
     await this.host.open(res.dir);
     return { ...res, format };
+  }
+  async planOutline({ text, accountId, files, style, skills: picked }) {
+    await this.accounts.ensureReady();
+    text = String(text || '').trim();
+    if (!text && !(files && files.length)) throw new Error('Mô tả bài trình bày bạn muốn làm');
+    let account = this.accounts.get(accountId) || this.accounts.list()[0];
+    if (!(await this.accounts.status(account)).loggedIn) {
+      let found = null;
+      for (const acc of this.accounts.list()) {
+        if ((await this.accounts.status(acc)).loggedIn) { found = acc; break; }
+      }
+      if (!found) throw Object.assign(new Error('Chưa kết nối tài khoản AI nào. Hãy dán Gemini API Key (miễn phí) hoặc chọn Claude/ChatGPT/Ollama.'), { code: 'NO_AI_ACCOUNT' });
+      account = found;
+    }
+    const skillGuides = [...new Set(Array.isArray(picked) ? picked : [])].slice(0, 6).map(id => {
+      const s = this.library.active(id);
+      return { id: s.id, name: s.name, guide: this.library.guide(id) };
+    });
+    const attachments = (files || []).map(f => {
+      const a = this.attach.get(f.id);
+      return a.kind === 'image' ? { name: a.name, text: '(Ảnh đính kèm)' } : { name: a.name, text: a.text() };
+    });
+    const message = buildOutlinePrompt({ text, style, skillGuides, attachments });
+    const cwd = path.join(this.host.dataDir, 'sandbox');
+    fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
+    const srv = usesNativeApi(account) ? null : await this.mcp();
+    const ac = new AbortController();
+    let rawOut = '';
+    const err = await runAgent({
+      account,
+      env: this.accounts.env(account),
+      cwd,
+      message,
+      system: 'Bạn là trợ lý lập dàn ý slide cho OpenDeck. Chỉ trả về JSON dàn ý theo đúng yêu cầu, không gọi công cụ.',
+      mcpUrl: srv && srv.url,
+      token: srv && srv.token,
+      tools: { list: [], call: async () => [] },
+      signal: ac.signal,
+      onEvent: ev => { if (ev.type === 'text' && ev.text) rawOut += ev.text; },
+    });
+    if (err) throw new Error(err);
+    const outline = parseOutlineResponse(rawOut, text.slice(0, 60) || 'Bài trình bày mới');
+    return { outline, accountLabel: account.label };
+  }
+  async buildOutlineFast({ outline, style }) {
+    const spec = outlineToDeckSpec(outline);
+    const res = renderDeckToDir({ spec, parentDir: this.host.decksDir, style: style || spec.style });
+    await this.host.open(res.dir);
+    return res;
+  }
+  async buildOutlineAi({ outline, style, skills: picked, files, accountId }) {
+    const chosenStyle = style || (outline && outline.recommendedStyle) || '';
+    const text = outlineToAiPrompt(outline, chosenStyle);
+    return this.newDeckFrom({ text, accountId, files, style: chosenStyle, skills: picked });
+  }
+  async auditDeck() {
+    const deck = this.host.deck();
+    if (!deck) throw new Error('Chưa mở bộ slide');
+    const bySlide = deck.slides.map((s, i) => ({ slide: i + 1, title: s.title, messages: [] }));
+    deck.slides.forEach((s, i) => {
+      const html = fs.readFileSync(this.host.editor.abs(s.file), 'utf8');
+      try {
+        const w = checkSlide(html, html, { root: deck.root, rel: s.file });
+        if (w.length) bySlide[i].messages.push(...w);
+      } catch (e) {
+        bySlide[i].messages.push(e.message);
+      }
+      if (scan(html).active.some(a => a.startsWith('tài nguyên ngoài'))) {
+        bySlide[i].messages.push('dùng tài nguyên Internet, mất mạng sẽ hỏng');
+      }
+      if (!s.notes) bySlide[i].messages.push('chưa có ghi chú người nói');
+    });
+    if (this.host.measure) {
+      try {
+        const measured = await this.host.measure(deck.slides.map(s => s.file));
+        measured.forEach((list, i) => {
+          if (Array.isArray(list) && list.length && bySlide[i]) bySlide[i].messages.push(...list);
+        });
+      } catch {}
+    }
+    return { total: deck.slides.length, issues: bySlide.filter(x => x.messages.length) };
   }
   dispose() { if (this.run) this.run.abort.abort(); this.accounts.killAll(); if (this._mcp) this._mcp.close(); }
 }

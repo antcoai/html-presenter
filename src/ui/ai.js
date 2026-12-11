@@ -13,7 +13,7 @@
   pane.innerHTML = `
     <div class="aiLog" id="aiLog"></div>
     <form class="aiBox" id="aiBox">
-      <div class="aiQuick" id="aiQuick"><span class="aiCtx" id="aiCtx"></span><button type="button" class="pin" id="aiPin"></button><button type="button" data-q="Làm đẹp lại slide này, giữ nguyên nội dung.">Làm đẹp</button><button type="button" data-q="Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý.">Rút gọn</button><button type="button" data-q="Viết ghi chú người nói cho slide này.">Viết ghi chú</button><button type="button" data-q="Thêm một slide mới ngay sau slide này, phát triển tiếp ý của nó.">Thêm slide tiếp</button></div>
+      <div class="aiQuick" id="aiQuick"><span class="aiCtx" id="aiCtx"></span><button type="button" class="pin" id="aiPin"></button><button type="button" data-q="Làm đẹp lại slide này, giữ nguyên nội dung.">Làm đẹp</button><button type="button" data-q="Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý.">Rút gọn</button><button type="button" data-q="Viết ghi chú người nói cho slide này.">Viết ghi chú</button><button type="button" data-q="Chia các ý chính trên slide này mở dần từng bước bằng thuộc tính data-step=&quot;1&quot;, data-step=&quot;2&quot;… theo thứ tự thuyết trình hợp lý, giữ nguyên bố cục và màu sắc.">Mở từng bước</button><button type="button" id="aiAudit" title="Quét lỗi tràn chữ, chồng chéo &amp; thiếu ghi chú cả bài">Rà soát cả bài</button><button type="button" data-q="Thêm một slide mới ngay sau slide này, phát triển tiếp ý của nó.">Thêm slide tiếp</button></div>
       <div class="chips" id="aiChips"></div>
       <textarea id="aiText" rows="1" placeholder="Nhờ AI sửa trang này…"></textarea>
       <div class="aiBar">
@@ -122,7 +122,29 @@
     await call('send', { text, skills: sk.ids(), accountId: $('aiAcc').value || localStorage.getItem('hp-ai-account'), files, pages: pages(), slide: E && auto ? E.idx : undefined, selection: !auto ? '' : selection ?? (E ? E.selHtml : '') });
     files = []; pins = []; auto = true; sk.clear(); drawFiles(); showChat();
   }
-  $('aiQuick').onclick = attempt(async e => { const b = e.target.closest('[data-q]'); if (b && !running) { auto = true; pins = []; await ask(b.dataset.q, ''); } });
+  $('aiQuick').onclick = attempt(async e => {
+    const auditBtn = e.target.closest('#aiAudit');
+    if (auditBtn && !running) {
+      auditBtn.disabled = true;
+      const old = auditBtn.textContent;
+      auditBtn.textContent = 'Đang quét…';
+      try {
+        const res = await call('auditDeck');
+        if (!res.issues || !res.issues.length) {
+          return toast(`✓ Đã quét ${res.total} slide: không có lỗi tràn chữ, chồng lấn hay thiếu ghi chú!`);
+        }
+        const summary = res.issues.map(it => `- Slide ${it.slide} (${it.title}): ${it.messages.join(' · ')}`).join('\n');
+        auto = false; pins = [];
+        await ask(`Hãy kiểm tra và sửa giúp tôi CHỈ những slide đang có lỗi sau đây:\n${summary}\n\nSau khi sửa xong nhớ chạy check_deck & view_slides các slide vừa sửa.`, '');
+      } finally {
+        auditBtn.disabled = false;
+        auditBtn.textContent = old;
+      }
+      return;
+    }
+    const b = e.target.closest('[data-q]');
+    if (b && !running) { auto = true; pins = []; await ask(b.dataset.q, ''); }
+  });
   // cho biết trợ lý đang nhắm vào đâu: slide nào, khối nào đang chọn, hoặc đang làm bước nào
   setInterval(() => {
     const E = window.__editor, c = $('aiCtx'); if (!E || !c) return;
@@ -131,7 +153,7 @@
     if (c.textContent !== t) c.textContent = t;
     const key = JSON.stringify([E.idx, E.selName, pins, auto, E.slides.map(s => s.file + s.title)]);
     if (key !== chipKey) { chipKey = key; drawFiles(); }
-    $('aiQuick').querySelectorAll('[data-q]').forEach(b => { b.disabled = running; });
+    $('aiQuick').querySelectorAll('button:not(.pin)').forEach(b => { b.disabled = running; });
   }, 300);
   // ───── trang đính kèm ─────
   let chipKey = '';

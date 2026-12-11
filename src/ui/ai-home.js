@@ -1,8 +1,12 @@
 // Màn chính: gõ mô tả → tạo bộ slide mới và mở trình sửa với trợ lý đang làm.
 (async () => {
   const $ = id => document.getElementById(id);
-  let files = [], style = localStorage.getItem('hp-style') || '', accList = [], stylesList = [];
-  const err = m => { $('aiErr').textContent = m || ''; $('aiErr').hidden = !m; };
+  let files = [], style = localStorage.getItem('hp-style') || '', accList = [], stylesList = [], layoutsList = [];
+  const err = (m, ok) => {
+    $('aiErr').textContent = m || '';
+    $('aiErr').hidden = !m;
+    $('aiErr').className = ok ? 'aiErr ok' : 'aiErr';
+  };
   // trang chủ ↔ bài đang mở
   const bBack = $('bBackDeck'); let title = '';
   const sync = () => { bBack.hidden = !title || document.body.classList.contains('has'); bBack.querySelector('span').textContent = 'Quay lại: ' + title; };
@@ -79,14 +83,54 @@
     if ($('aiDot')) $('aiDot').classList.toggle('on', !!(cur && cur.status && cur.status.loggedIn));
   };
 
+  const outChk = $('aiOutlineMode');
+  outChk.checked = localStorage.getItem('hp-outline-mode') !== '0';
+  outChk.onchange = () => localStorage.setItem('hp-outline-mode', outChk.checked ? '1' : '0');
+
   $('aiNew').onsubmit = async e => {
     e.preventDefault(); err('');
     if (!accList.some(a => a.status && a.status.loggedIn)) {
       err('Bạn chưa kết nối AI nào — hãy dán Gemini API Key (miễn phí) hoặc chọn AI khác.');
       return openSetup('quick');
     }
+    const text = $('aiText').value;
+    const accId = $('aiAcc').value;
+    const pickedSkills = sk.ids();
+
+    if (outChk.checked) {
+      $('aiGo').disabled = true; $('aiGo').classList.add('busy');
+      err('Đang lập dàn ý để bạn duyệt trước…', true);
+      const r = await hp.ai('planOutline', { text, accountId: accId, files, style, skills: pickedSkills });
+      $('aiGo').classList.remove('busy'); grow();
+      if (!r.ok) {
+        err(r.error);
+        if (r.code === 'NO_AI_ACCOUNT') openSetup('quick');
+        return;
+      }
+      err('');
+      OutlineDialog.open({
+        outline: r.outline,
+        style,
+        stylesList,
+        layoutsList,
+        onFastBuild: async (editedOutline, chosenStyle) => {
+          const b = await hp.ai('buildOutlineFast', { outline: editedOutline, style: chosenStyle });
+          if (!b.ok) throw new Error(b.error);
+          $('aiText').value = ''; grow(); files = []; draw(); sk.clear();
+          hp.cmd('edit', 0);
+        },
+        onAiBuild: async (editedOutline, chosenStyle) => {
+          const b = await hp.ai('buildOutlineAi', { outline: editedOutline, style: chosenStyle, skills: pickedSkills, files, accountId: accId });
+          if (!b.ok) throw new Error(b.error);
+          $('aiText').value = ''; grow(); files = []; draw(); sk.clear();
+          hp.cmd('edit', 0);
+        },
+      });
+      return;
+    }
+
     $('aiGo').disabled = true; $('aiGo').classList.add('busy');
-    const r = await hp.ai('newDeck', { text: $('aiText').value, accountId: $('aiAcc').value, files, style, skills: sk.ids() });
+    const r = await hp.ai('newDeck', { text, accountId: accId, files, style, skills: pickedSkills });
     $('aiGo').classList.remove('busy'); grow();
     if (!r.ok) {
       err(r.error);
@@ -103,7 +147,8 @@
   $('aiStyleBtn').onclick = e => { e.stopPropagation(); pop($('aiStyles').hidden); };
   addEventListener('click', e => { if (!e.target.closest('#aiStyles')) pop(false); });
   addEventListener('keydown', e => { if (e.key === 'Escape') pop(false); });
-  const st = await hp.ai('styles');
+  const [st, ly] = await Promise.all([hp.ai('styles'), hp.ai('layouts')]);
+  if (ly.ok) layoutsList = ly.list || [];
   if (st.ok) {
     stylesList = st.list || [];
     if (!st.list.some(s => s.id === style)) style = '';

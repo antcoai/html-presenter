@@ -70,7 +70,8 @@ async function execTool(tools, name, args, onEvent, seq) {
 async function runGeminiLoop({ baseUrl, apiKey, model, message, system, tools, signal, onEvent, maxSteps }) {
   const base = (baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
   const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const declarations = tools.list.map(t => ({
+  const toolList = (tools && Array.isArray(tools.list)) ? tools.list : [];
+  const declarations = toolList.map(t => ({
     name: t.name,
     description: t.description,
     parameters: sanitizeGeminiSchema(t.inputSchema),
@@ -82,14 +83,15 @@ async function runGeminiLoop({ baseUrl, apiKey, model, message, system, tools, s
     if (signal && signal.aborted) return null;
     let res;
     try {
+      const payload = {
+        systemInstruction: { parts: [{ text: system }] },
+        contents,
+      };
+      if (declarations.length) payload.tools = [{ functionDeclarations: declarations }];
       res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-          tools: [{ functionDeclarations: declarations }],
-        }),
+        body: JSON.stringify(payload),
         signal,
       });
     } catch (e) {
@@ -155,7 +157,8 @@ async function runOpenAiLoop({ baseUrl, apiKey, model, label, message, system, t
   if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
   if (/openrouter\.ai/i.test(base)) { headers['HTTP-Referer'] = 'https://opendeck.local'; headers['X-Title'] = 'OpenDeck'; }
 
-  const oaiTools = tools.list.map(t => ({
+  const toolList = (tools && Array.isArray(tools.list)) ? tools.list : [];
+  const oaiTools = toolList.map(t => ({
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.inputSchema },
   }));
@@ -166,12 +169,13 @@ async function runOpenAiLoop({ baseUrl, apiKey, model, label, message, system, t
   let seq = 0;
 
   const post = async body => fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  const reqBody = () => (oaiTools.length ? { model, messages, tools: oaiTools } : { model, messages });
 
   for (let step = 0; step < maxSteps; step++) {
     if (signal && signal.aborted) return null;
     let res;
     try {
-      res = await post({ model, messages, tools: oaiTools });
+      res = await post(reqBody());
     } catch (e) {
       if (signal && signal.aborted) return null;
       return formatNetError(e, label, base);
@@ -184,7 +188,7 @@ async function runOpenAiLoop({ baseUrl, apiKey, model, label, message, system, t
           m.content = m.content.map(c => (c.type === 'image_url' ? '[ảnh slide]' : c.text || '')).join('\n');
         }
       }
-      try { res = await post({ model, messages, tools: oaiTools }); } catch (e) {
+      try { res = await post(reqBody()); } catch (e) {
         if (signal && signal.aborted) return null;
         return formatNetError(e, label, base);
       }
@@ -238,7 +242,8 @@ async function runOpenAiLoop({ baseUrl, apiKey, model, label, message, system, t
 async function runAnthropicLoop({ baseUrl, apiKey, model, message, system, tools, signal, onEvent, maxSteps }) {
   const base = (baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
   const url = `${base}/v1/messages`;
-  const antTools = tools.list.map(t => ({
+  const toolList = (tools && Array.isArray(tools.list)) ? tools.list : [];
+  const antTools = toolList.map(t => ({
     name: t.name,
     description: t.description,
     input_schema: t.inputSchema,
@@ -250,6 +255,8 @@ async function runAnthropicLoop({ baseUrl, apiKey, model, message, system, tools
     if (signal && signal.aborted) return null;
     let res;
     try {
+      const payload = { model, max_tokens: 8192, system, messages };
+      if (antTools.length) payload.tools = antTools;
       res = await fetch(url, {
         method: 'POST',
         headers: {
@@ -257,7 +264,7 @@ async function runAnthropicLoop({ baseUrl, apiKey, model, message, system, tools
           'x-api-key': apiKey,
           'anthropic-version': '2023-06-01',
         },
-        body: JSON.stringify({ model, max_tokens: 8192, system, messages, tools: antTools }),
+        body: JSON.stringify(payload),
         signal,
       });
     } catch (e) {
