@@ -125,3 +125,27 @@ async fn blocks_other_addresses() {
     c.close().await;
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome"]
+async fn parallel_pages_run_animation_frames() {
+    // chữ chỉ hiện khi requestAnimationFrame chạy: trang chụp song song nào cũng phải được vẽ
+    let (c, d) = launch("raf").await;
+    let root = d.join("deck");
+    std::fs::create_dir_all(root.join("slides")).unwrap();
+    let n = 7;
+    let list: Vec<String> = (0..n).map(|i| format!(r#"{{"file":"slides/s{i}.html"}}"#)).collect();
+    std::fs::write(root.join("deck.json"), format!(r#"{{"title":"rAF","size":[640,360],"slides":[{}]}}"#, list.join(","))).unwrap();
+    for i in 0..n {
+        std::fs::write(root.join(format!("slides/s{i}.html")), format!("<!doctype html><body><p id=p style='opacity:0;font:30px sans-serif'>Trang {i}</p><script>requestAnimationFrame(()=>p.style.opacity=1)</script></body>")).unwrap();
+    }
+    let dk = deck::load(&root).unwrap();
+    let shots = c.capture_export(&dk, false, &Cancel::new(), &|_, _| {}).await.unwrap();
+    for (i, s) in shots.iter().enumerate() {
+        assert_eq!(s.text.boxes.len(), 1, "slide {i}: rAF không chạy");
+        assert_eq!(s.text.boxes[0].text(), format!("Trang {i}"));
+        assert_eq!((s.w, s.h), (960, 540));
+    }
+    c.close().await;
+    let _ = std::fs::remove_dir_all(d);
+}

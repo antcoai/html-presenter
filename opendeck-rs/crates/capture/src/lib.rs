@@ -13,7 +13,8 @@ mod server;
 pub use chrome::find_chrome;
 pub use server::{encode_component, DeckServer};
 
-use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
+use chromiumoxide::cdp::browser_protocol::emulation::{SetDeviceMetricsOverrideParams, SetFocusEmulationEnabledParams};
+use chromiumoxide::cdp::browser_protocol::target::CreateTargetParams;
 use chromiumoxide::cdp::browser_protocol::fetch::{self, ContinueRequestParams, EventRequestPaused, FailRequestParams, RequestPattern};
 use chromiumoxide::cdp::browser_protocol::network::ErrorReason;
 use chromiumoxide::cdp::browser_protocol::page::{CaptureScreenshotFormat, CaptureScreenshotParams, EventLoadEventFired, NavigateParams, Viewport};
@@ -267,9 +268,13 @@ impl Capturer {
     }
 
     async fn stage(&self, srv: &DeckServer, size: (u32, u32)) -> Result<Stage> {
-        let page = self.browser.new_page("about:blank").await.map_err(cdp)?;
+        // mỗi trang một cửa sổ riêng: tab nằm sau không được vẽ, requestAnimationFrame không chạy
+        // (slide dùng rAF để bắt đầu hiệu ứng, chụp sẽ ra trang trống)
+        let target = CreateTargetParams::builder().url("about:blank").new_window(true).build().map_err(CaptureError::Cdp)?;
+        let page = self.browser.new_page(target).await.map_err(cdp)?;
         let st = Stage { page, guard: None };
         st.page.execute(SetDeviceMetricsOverrideParams::new(size.0 as i64, size.1 as i64, 1.0, false)).await.map_err(cdp)?;
+        st.page.execute(SetFocusEmulationEnabledParams::new(true)).await.map_err(cdp)?;
         // chỉ cho tải file của chính bộ slide
         let mut paused = st.page.event_listener::<EventRequestPaused>().await.map_err(cdp)?;
         let page = st.page.clone();
