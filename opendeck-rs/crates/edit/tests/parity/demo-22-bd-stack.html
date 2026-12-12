@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biểu đồ stack</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+.ph{position:absolute;border-radius:var(--r);background:linear-gradient(135deg,var(--mint-soft),var(--sky-soft));display:grid;place-items:center;color:var(--muted);font-size:20px;font-weight:600;overflow:hidden}
+.ph::after{content:"Ảnh"}
+.num{position:absolute;left:140px;top:240px;font-size:300px;font-weight:800;line-height:1;letter-spacing:-.06em;color:var(--mint)}.num small{font-size:120px}.cap{position:absolute;left:140px;top:600px;width:1100px;font-size:46px;font-weight:700;line-height:1.25;color:var(--ink)}
+</style>
+<style id="bieu-do-css">.bd{position:absolute}:where(.bd){--c1:#1f8a70;--c2:#c6612a;--c3:#3b7dd8;--c4:#d9a335;--c5:#6a5cb8;--bd-mute:#cfd6d2}
+.bd svg{overflow:visible;display:block}.bd text{font-family:var(--font)}.bd-grid{stroke:var(--line);stroke-width:1}.bd-base{stroke:var(--muted);stroke-width:2}
+.bd-ax{font-size:20px;fill:var(--muted)}.bd-ax.x{font-size:21px;fill:var(--body)}.bd-lb{font-size:24px;fill:var(--body);font-weight:600}
+.bd-v{font-size:24px;font-weight:800;fill:var(--ink)}.bd-v.m{fill:var(--muted);font-weight:600}.bd-nm{font-weight:600;fill:var(--body)}.bd-big{font-size:64px;font-weight:800;fill:var(--ink)}
+.bd-bar{transform-box:fill-box}.bd-ln{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.bd-dn{fill:none}.bd-hit{fill:transparent}
+.bd rect:hover{filter:brightness(1.1)}.bd-lg{display:flex;gap:30px;font-size:21px;color:var(--body);height:56px}.bd-lg i{display:inline-block;width:18px;height:18px;border-radius:5px;margin-right:10px;vertical-align:-2px}
+:where(.dark .bd){--bd-mute:rgba(255,255,255,.22)}.dark .bd-v{fill:#fff}.dark .bd-ax,.dark .bd-lb,.dark .bd-nm{fill:rgba(255,255,255,.75)}.dark .bd-big{fill:#fff}</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Biểu đồ</div>
+  <div class="head"><h2 class="h2">Biểu đồ stack</h2></div>
+  <div class="bd" id="bd-ffydv" style="left:140px;top:300px;width:1640px;height:640px" role="img" aria-label="Biểu đồ"><div class="bd-lg"><span><i style="background:var(--c1)"></i>Trực tuyến</span><span><i style="background:var(--c2)"></i>Tại quầy</span></div><svg width="1640" height="584" viewBox="0 56 1640 584"><line class="bd-grid" x1="70" x2="1640" y1="584" y2="584"/><text class="bd-ax" x="56" y="591" text-anchor="end">0</text><line class="bd-grid" x1="70" x2="1640" y1="408" y2="408"/><text class="bd-ax" x="56" y="415" text-anchor="end">50</text><line class="bd-grid" x1="70" x2="1640" y1="232" y2="232"/><text class="bd-ax" x="56" y="239" text-anchor="end">100</text><line class="bd-grid" x1="70" x2="1640" y1="56" y2="56"/><text class="bd-ax" x="56" y="63" text-anchor="end">150</text><rect class="bd-bar" data-a="grow" style="--d:2" x="211.25" y="478.4" width="110" height="105.60000000000001" rx="0" fill="var(--c1)"><title>Q1 · Trực tuyến: 30</title></rect><rect class="bd-bar" data-a="grow" style="--d:2" x="211.25" y="302.4" width="110" height="174" rx="4" fill="var(--c2)"><title>Q1 · Tại quầy: 50</title></rect><text class="bd-v" data-a="fade" style="--d:4" x="266.25" y="290.4" text-anchor="middle">80</text><text class="bd-ax x" x="266.25" y="622" text-anchor="middle">Q1</text><rect class="bd-bar" data-a="grow" style="--d:3" x="603.75" y="436.15999999999997" width="110" height="147.84" rx="0" fill="var(--c1)"><title>Q2 · Trực tuyến: 42</title></rect><rect class="bd-bar" data-a="grow" style="--d:3" x="603.75" y="274.24" width="110" height="159.92" rx="4" fill="var(--c2)"><title>Q2 · Tại quầy: 46</title></rect><text class="bd-v" data-a="fade" style="--d:5" x="658.75" y="262.24" text-anchor="middle">88</text><text class="bd-ax x" x="658.75" y="622" text-anchor="middle">Q2</text><rect class="bd-bar" data-a="grow" style="--d:4" x="996.25" y="390.4" width="110" height="193.6" rx="0" fill="var(--c1)"><title>Q3 · Trực tuyến: 55</title></rect><rect class="bd-bar" data-a="grow" style="--d:4" x="996.25" y="249.60000000000002" width="110" height="138.8" rx="4" fill="var(--c2)"><title>Q3 · Tại quầy: 40</title></rect><text class="bd-v" data-a="fade" style="--d:6" x="1051.25" y="237.60000000000002" text-anchor="middle">95</text><text class="bd-ax x" x="1051.25" y="622" text-anchor="middle">Q3</text><rect class="bd-bar" data-a="grow" style="--d:5" x="1388.75" y="337.6" width="110" height="246.4" rx="0" fill="var(--c1)"><title>Q4 · Trực tuyến: 70</title></rect><rect class="bd-bar" data-a="grow" style="--d:5" x="1388.75" y="217.91999999999996" width="110" height="117.67999999999999" rx="4" fill="var(--c2)"><title>Q4 · Tại quầy: 34</title></rect><text class="bd-v" data-a="fade" style="--d:7" x="1443.75" y="205.91999999999996" text-anchor="middle">104</text><text class="bd-ax x" x="1443.75" y="622" text-anchor="middle">Q4</text><line class="bd-base" x1="70" x2="1640" y1="584" y2="584"/></svg></div>
+</section></div>
+</body>
+</html>

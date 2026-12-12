@@ -1,0 +1,13 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Ghi chú trong slide</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;background:#f6f5f3;color:#222}
+.w{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 160px}
+h1{font-size:120px;margin:0;opacity:0;transform:translateY(40px)}
+p{font-size:44px;opacity:0;transform:translateY(30px)}
+.go h1,.go p{opacity:1;transform:none;transition:all .8s cubic-bezier(.2,.8,.2,1)}
+.go p{transition-delay:.25s}
+</style><script src="_khung.js"></script></head>
+<body><div class="w"><h1>Ghi chú trong slide</h1><p>Thẻ aside.notes không hiện trên màn chiếu</p></div>
+<aside class="notes">Ghi chú này viết ngay trong file slide (thẻ aside class="notes").
+• Gạch đầu dòng giữ nguyên.</aside>
+</body></html>

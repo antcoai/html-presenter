@@ -6,6 +6,8 @@ use std::path::{Component, Path, PathBuf};
 
 mod literal;
 mod package;
+mod text;
+pub use text::{extract_notes, extract_title, html_to_text};
 pub mod recent;
 pub use literal::parse_literal;
 pub use package::{extract_zip, is_package_file, open_package, MAX_BYTES, MAX_FILES};
@@ -23,6 +25,10 @@ pub struct Slide {
     pub file: String,
     pub title: String,
     pub notes: String,
+    /// Hiệu ứng chuyển slide riêng (deck.json/config.js: "transition").
+    pub transition: Option<String>,
+    /// Thời lượng hiệu ứng (giây, 0 < d ≤ 5).
+    pub transition_duration: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +53,22 @@ fn s(v: Option<&Value>) -> String {
 fn slide_of(v: &Value) -> Slide {
     match v {
         Value::String(f) => Slide { file: f.clone(), ..Default::default() },
-        Value::Object(o) => Slide { file: s(o.get("file")), title: s(o.get("title")), notes: s(o.get("notes")) },
+        Value::Object(o) => Slide {
+            file: s(o.get("file")),
+            title: s(o.get("title")),
+            notes: s(o.get("notes")),
+            transition: match o.get("transition") {
+                Some(Value::String(t)) if !t.is_empty() => Some(t.clone()),
+                Some(Value::Number(n)) => Some(n.to_string()),
+                Some(Value::Bool(true)) => Some("true".into()),
+                _ => None,
+            },
+            transition_duration: o
+                .get("transitionDuration")
+                .and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse().ok())))
+                .filter(|d| *d > 0.0)
+                .map(|d| d.min(5.0)),
+        },
         _ => Slide::default(),
     }
 }
@@ -94,6 +115,13 @@ fn read(p: &Path) -> Result<String, DeckError> {
     std::fs::read_to_string(p).map_err(|e| DeckError::Io(p.display().to_string(), e))
 }
 
+impl Deck {
+    /// Danh sách slide nằm trong assets/config.js (không có deck.json).
+    pub fn uses_config_js(&self) -> bool {
+        !self.root.join("deck.json").is_file()
+    }
+}
+
 pub fn load(dir: &Path) -> Result<Deck, DeckError> {
     let root = find_root(dir).ok_or_else(|| DeckError::Bad("Không thấy deck.json hay assets/config.js trong gói.".into()))?;
     let (title, size, slides) = if root.join("deck.json").is_file() {
@@ -109,7 +137,27 @@ pub fn load(dir: &Path) -> Result<Deck, DeckError> {
     if slides.is_empty() || slides.iter().any(|s| s.file.is_empty()) {
         return Err(DeckError::Bad("Gói slide phải có danh sách slide, mỗi slide có file.".into()));
     }
+    let mut slides = slides;
+    for (i, s) in slides.iter_mut().enumerate() {
+        // tiêu đề/ghi chú thiếu thì lấy từ chính file slide (<title>, <aside class="notes">)
+        let need_title = s.title.trim().is_empty();
+        let need_notes = s.notes.trim().is_empty();
+        let html = if need_title || need_notes {
+            resolve(&root, &s.file).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        s.title = if need_title {
+            let t = extract_title(&html);
+            if t.is_empty() { format!("Slide {}", i + 1) } else { t }
+        } else {
+            s.title.trim().to_string()
+        };
+        s.notes = if need_notes { extract_notes(&html) } else { s.notes.trim().to_string() };
+    }
+    let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let title = title.unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    let size = size.filter(|(w, h)| *w > 0 && *h > 0);
     Ok(Deck { root, title, size: size.unwrap_or((1920, 1080)), slides })
 }
 

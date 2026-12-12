@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>So sánh hai cột</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+.ph{position:absolute;border-radius:var(--r);background:linear-gradient(135deg,var(--mint-soft),var(--sky-soft));display:grid;place-items:center;color:var(--muted);font-size:20px;font-weight:600;overflow:hidden}
+.ph::after{content:"Ảnh"}
+.c{position:absolute;top:340px;height:470px;width:790px;padding:48px 52px}.c h3{font-size:36px;margin:0 0 34px}.c .ticks{gap:24px}.c .ticks li{font-size:26px}.a{left:140px}.b{right:140px;background:var(--navy);color:#fff;border-color:transparent}.b h3{color:var(--mint-2)}.b .ticks li{color:rgba(255,255,255,.85)}.a .ticks li::before{filter:grayscale(1);opacity:.45}.vs{position:absolute;left:910px;top:525px;width:100px;height:100px;border-radius:50%;background:var(--mint);color:#fff;font-weight:800;font-size:30px;display:grid;place-items:center;z-index:2}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">So sánh</div>
+  <div class="head">
+    <h2 class="h2" data-a="up">Cách mới <em>nhanh gấp 4 lần</em></h2>
+  </div>
+  <div class="card c a" data-a="left" style="--d:1"><h3>Trước đây</h3><ul class="ticks"><li>Làm thủ công, 4 ngày</li><li>Dễ sai sót, khó tra cứu</li><li>Không có số liệu tổng hợp</li></ul></div>
+  <div class="vs" data-a="pop" style="--d:3">VS</div>
+  <div class="card c b" data-a="right" style="--d:2"><h3>Bây giờ</h3><ul class="ticks"><li>Tự động, 1 ngày</li><li>Kiểm tra lỗi tức thì</li><li>Báo cáo theo thời gian thực</li></ul></div>
+</section></div>
+</body>
+</html>
