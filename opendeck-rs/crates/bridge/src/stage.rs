@@ -6,6 +6,7 @@
 //! gọi bằng `evaluate_script("__od.show(...)")`. Sân khấu báo về app qua `window.ipc.postMessage`:
 //! `{"kind":"stage-ready"}`, `{"kind":"steps","n"}`, `{"kind":"nav","delta"}`, `{"kind":"key",..}`,
 //! `{"kind":"click","button"}`, `{"kind":"dblclick"}`, `{"kind":"shown","file","ms"}`.
+//! Lớp phủ (QR, cảm xúc, bình chọn, laser, bút vẽ) nằm ở `overlay.rs`.
 
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
@@ -522,10 +523,14 @@ pub fn boot(search: &str) -> Result<(), JsValue> {
 
     // lớp phủ trong suốt: nhận bấm chuột thay iframe, giữ phím ở trang sân khấu
     if let Some(cover) = d.get_element_by_id("cover") {
-        let click = Closure::<dyn FnMut(MouseEvent)>::new(|e: MouseEvent| post(&format!(r#"{{"kind":"click","button":{}}}"#, e.button())));
+        let click = Closure::<dyn FnMut(MouseEvent)>::new(|e: MouseEvent| {
+            // đang cầm bút laser / bút vẽ: nhấp trái là nét vẽ, không phải "slide sau"
+            if !crate::overlay::click_allowed(if crate::overlay::drawing() { "on" } else { "" }, e.button()) { return }
+            post(&format!(r#"{{"kind":"click","button":{}}}"#, e.button()))
+        });
         cover.add_event_listener_with_callback("mousedown", click.as_ref().unchecked_ref())?;
         click.forget();
-        let dbl = Closure::<dyn FnMut(MouseEvent)>::new(|_| post(r#"{"kind":"dblclick"}"#));
+        let dbl = Closure::<dyn FnMut(MouseEvent)>::new(|_| if !crate::overlay::drawing() { post(r#"{"kind":"dblclick"}"#) });
         cover.add_event_listener_with_callback("dblclick", dbl.as_ref().unchecked_ref())?;
         dbl.forget();
         let ctx = Closure::<dyn FnMut(MouseEvent)>::new(|e: MouseEvent| e.prevent_default());
@@ -539,6 +544,8 @@ pub fn boot(search: &str) -> Result<(), JsValue> {
     });
     w.add_event_listener_with_callback_and_bool("keydown", keys.as_ref().unchecked_ref(), true)?;
     keys.forget();
+
+    crate::overlay::boot(&o.look, o.w, o.h);
 
     // "stage-ready" gửi từ ready(), sau khi đoạn nạp đã gắn window.__od
     Ok(())

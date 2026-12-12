@@ -6,6 +6,7 @@
 //! Mọi chế độ: phím → {"kind":"key","key","mods"} và chặn không cho trang tự xử lý
 //! (deck.js trong gói tự chuyển trang bằng mũi tên, sẽ giành quyền với app).
 
+pub mod overlay;
 pub mod stage;
 
 use wasm_bindgen::prelude::*;
