@@ -1,0 +1,25 @@
+[package]
+name = "remote"
+version = "0.0.0"
+edition.workspace = true
+description = "Máy chủ cho điện thoại: diễn giả điều khiển, khán giả xem qua QR (LAN + Cloudflare Quick Tunnel)."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "fs", "process", "io-util"] }
+tokio-util = { version = "0.7", features = ["io"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bytes = "1"
+qrcode = { version = "0.14", default-features = false }
+rand = "0.8"
+percent-encoding = "2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+if-addrs = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
