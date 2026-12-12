@@ -294,10 +294,14 @@ fn pick(s: Option<&Account>, b: &mut Account) {
 
 impl Accounts {
     pub fn new(data_dir: &Path) -> Self {
+        Self::with_home(data_dir, home())
+    }
+    /// `home`: nơi tìm các thư mục ~/.claude-* đã đăng nhập sẵn, và cài CLI vào ~/.local.
+    pub fn with_home(data_dir: &Path, home: PathBuf) -> Self {
         Accounts {
             dir: data_dir.to_path_buf(),
             file: data_dir.join("accounts.json"),
-            home: home(),
+            home,
             bins: Mutex::new(HashMap::new()),
             logins: Mutex::new(HashMap::new()),
             installs: Arc::new(Mutex::new(HashMap::new())),

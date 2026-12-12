@@ -33,6 +33,8 @@ pub struct AiConfig {
     pub can_install: bool,
     /// gốc API Gemini (None = Google / biến HP_GEMINI_URL)
     pub gemini_base: Option<String>,
+    /// thư mục nhà (None = $HOME): tìm ~/.claude-* có sẵn
+    pub home_dir: Option<PathBuf>,
 }
 
 /// Một tin đang chờ (gửi lúc trợ lý đang làm).
@@ -451,7 +453,10 @@ impl AiService {
         let inner = Arc::new_cyclic(|w: &Weak<Inner>| {
             let attach = Attachments::new(&cfg.data_dir);
             Inner {
-                accounts: Arc::new(Accounts::new(&cfg.data_dir)),
+                accounts: Arc::new(match &cfg.home_dir {
+                    Some(h) => Accounts::with_home(&cfg.data_dir, h.clone()),
+                    None => Accounts::new(&cfg.data_dir),
+                }),
                 tools: Tools { ops: ops.clone(), shots, attach: attach.clone(), env: Arc::new(Env(w.clone())) },
                 attach,
                 cfg,
