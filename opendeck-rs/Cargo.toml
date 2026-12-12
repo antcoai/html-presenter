@@ -15,3 +15,10 @@ thiserror = "2"
 strip = true
 lto = "thin"
 codegen-units = 4
+
+# đĩa gần đầy: bản dev không kèm thông tin gỡ lỗi (nhỏ hơn nhiều)
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+debug = 0

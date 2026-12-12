@@ -30,7 +30,7 @@ fn small_icon<'a>(src: &'static str, tip: &'a str, m: Msg) -> Element<'a, Msg> {
 fn slide_list(a: &App) -> Element<'_, Msg> {
     let d = a.deck.as_ref().unwrap();
     let w = layout::edit_left(a.size.width);
-    let tw = w - 16.0 - 26.0 - 12.0;
+    let tw = (w - 16.0 - 18.0 - 12.0 - 30.0).max(60.0);
     let mut list = Column::new().spacing(6).padding([8, 8]);
     for i in 0..d.slides.len() {
         let cur = i == a.idx;
@@ -108,7 +108,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     } else {
         row![
             column![container(Space::new()).width(Length::Fill).height(EDIT_TABS).style(fill(STAGE)), container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(STAGE)), container(notes(a)).style(fill(STAGE))].width(Length::Fill),
-            column![right_tabs(), container(super::ai::panel(a)).width(rw).height(Length::Fill).style(fill(Color::WHITE))].width(rw),
+            column![right_tabs(), container(super::ai::chat(a)).width(rw).height(Length::Fill).style(fill(Color::WHITE))].width(rw),
         ].into()
     };
     let saved = a.ed.saved.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();

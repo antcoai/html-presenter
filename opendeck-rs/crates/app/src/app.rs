@@ -63,6 +63,11 @@ pub enum XState { Running, Failed, Done(PathBuf) }
 
 pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML" } }
 
+/// Sự kiện trợ lý AI (bọc cho gọn Debug).
+#[derive(Clone)]
+pub struct Ai(pub ai::AiEvent);
+impl std::fmt::Debug for Ai { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("AiEvent") } }
+
 /// Máy chủ đang chạy (bọc để `Msg` in được bằng Debug).
 #[derive(Clone)]
 pub struct Srv(pub Arc<remote::RemoteServer>);
@@ -125,6 +130,8 @@ pub struct App {
     pub export: Option<ExportPanel>,
     pub remote: Remote,
     pub ed: EditState,
+    pub ai: crate::aictl::AiUi,
+    pub shift: bool,
     pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
@@ -153,6 +160,7 @@ pub enum Msg {
     CloseAudience(window::Id),
     Tick,
     Key(keyboard::Key, keyboard::Modifiers),
+    Mods(bool),
     Dropped(PathBuf),
     Ignore,
     // trang chủ, thư viện
@@ -192,6 +200,25 @@ pub enum Msg {
     ExportStop,
     ExportClose,
     ExportShow(PathBuf),
+    // trợ lý AI
+    AiEv(Ai),
+    AiAccounts(serde_json::Value),
+    AiInput(text_editor::Action),
+    AiSend,
+    AiStop,
+    AiQuick(String),
+    AiFiles,
+    AiFilesPicked(Vec<PathBuf>),
+    AiUnfile(usize),
+    AiUndo(String),
+    AiChatOpen(String),
+    AiChatNew,
+    AiChatDel,
+    AiAccount(String),
+    AiBriefToggle,
+    AiBriefRm(String),
+    AiUnqueue(String, bool),
+    AiDone(Result<serde_json::Value, String>),
     // màn sửa slide
     EditOpen,
     EditLeft(LeftTab),
@@ -257,6 +284,7 @@ impl App {
         }
         let dirs = Dirs::detect();
         let bin_dir = dirs.data.join("bin");
+        let (ai_data, ai_decks) = (dirs.data.clone(), dirs.decks.clone());
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
         let (tx, rx) = mpsc::channel();
         let (jobs_tx, jobs_rx) = mpsc::channel();
@@ -274,10 +302,24 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
+        // sự kiện của trợ lý AI
+        let rx = app.ai.svc.events();
+        t.push(Task::run(futures::stream::unfold(rx, |mut rx| async move {
+            loop {
+                match rx.recv().await {
+                    Ok(e) => return Some((Msg::AiEv(Ai(e)), rx)),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return None,
+                }
+            }
+        }), |m| m));
+        let svc = app.ai.svc.clone();
+        t.push(Task::perform(async move { svc.accounts_view(true).await }, Msg::AiAccounts));
+        app.ai.refresh();
         if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
         (app, Task::batch(t))
     }
@@ -414,6 +456,8 @@ impl App {
                 self.start_thumbs(&d);
                 self.engage = remotectl::read_engage(&d.root);
                 if let Ok(mut g) = web::EDITOR.lock() { *g = None }
+                if let Err(e) = self.ai.deck.inner.open_dir(&d.root) { eprintln!("AI: {e}") }
+                self.ai.refresh();
                 self.ed.loaded = None;
                 self.ed.notes_file = None;
                 if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
@@ -580,6 +624,50 @@ impl App {
             }
         }
         args
+    }
+
+    fn ai_call(&self, name: &'static str, args: Vec<serde_json::Value>) -> Task<Msg> {
+        let svc = self.ai.svc.clone();
+        Task::perform(async move { svc.api(name, args).await.map_err(|e| e.to_string()) }, Msg::AiDone)
+    }
+
+    /// Gửi yêu cầu cho trợ lý (ask() của ai.js). `fresh` = tạo bộ slide mới (trang chủ).
+    fn ai_send(&mut self, text: String, fresh: bool) -> Task<Msg> {
+        if text.trim().is_empty() && self.ai.files.is_empty() { return Task::none() }
+        if self.ai.uploading > 0 { self.toast("Đang tải file lên, chờ một chút"); return Task::none() }
+        if !self.ai.account_ok() && !self.ai.accounts.is_empty() { self.toast("Tài khoản AI chưa kết nối. Mở Cài đặt AI để đăng nhập."); }
+        let mut args = serde_json::json!({"text": text.trim(), "accountId": self.ai.account, "files": self.ai.files});
+        if !fresh && self.page == Page::Edit && self.ai.auto {
+            args["slide"] = serde_json::json!(self.idx);
+            args["pages"] = serde_json::json!([self.idx]);
+        }
+        self.ai.files.clear();
+        self.ai.input = text_editor::Content::new();
+        self.ai_call(if fresh { "newDeck" } else { "send" }, vec![args])
+    }
+
+    fn ai_event(&mut self, e: ai::AiEvent) -> Task<Msg> {
+        match e {
+            ai::AiEvent::Ui(u) => { if let Some(t) = self.ai.on_ui(&u) { self.toast(t) } Task::none() }
+            ai::AiEvent::Changed(_files) => {
+                // trợ lý đã sửa file: đọc lại bộ slide, ảnh nhỏ, khung sửa
+                let Some(d) = self.deck.clone() else { return Task::none() };
+                if let Ok(mut g) = web::EDITOR.lock() { if let Some(e) = g.as_mut() { let _ = e.reload(); } }
+                if web::EDITOR.lock().map(|g| g.is_some()).unwrap_or(false) { self.deck_from_editor() }
+                else if let Ok(nd) = deck::load(&d.root) {
+                    let nd = Arc::new(nd);
+                    *self.current.write().unwrap() = Some(nd.clone());
+                    self.thumbs = vec![None; nd.slides.len()];
+                    self.start_thumbs(&nd);
+                    self.idx = self.idx.min(nd.slides.len().saturating_sub(1));
+                    self.deck = Some(nd);
+                    if let Some(st) = self.views.get_mut(&Slot::Preview) { st.file = None; st.prefetch = None; }
+                }
+                self.ed.notes_file = None;
+                let t = if self.page == Page::Edit { self.edit_load("") } else { Task::none() };
+                Task::batch([t, self.sync()])
+            }
+        }
     }
 
     fn remote_start(&mut self) -> Task<Msg> {
@@ -864,7 +952,17 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
-            Msg::AiGo => { self.toast("Chưa kết nối AI. Mở Cài đặt AI để kết nối."); Task::none() }
+            Msg::AiGo => {
+                let t = self.ai_text.text();
+                self.ai.files = self.ai_files.iter().filter_map(|p| {
+                    let name = p.file_name()?.to_string_lossy().into_owned();
+                    let b = std::fs::read(p).ok()?;
+                    self.ai.svc.attach(&name, &b).ok().map(|i| serde_json::to_value(i).unwrap_or_default())
+                }).collect();
+                self.ai_files.clear();
+                self.ai_text = text_editor::Content::new();
+                self.ai_send(t, true)
+            }
             Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
             Msg::DrawColor(c) => { if let Some(s) = self.showing.as_mut() { s.show.draw_color = c } self.sync() }
             Msg::Toast(t) => { self.toast(t); Task::none() }
@@ -918,6 +1016,74 @@ impl App {
                 if let Err(e) = open::that_detached(&dir) { self.toast(format!("Không mở được thư mục: {e}")) }
                 Task::none()
             }
+            Msg::Mods(sh) => { self.shift = sh; Task::none() }
+            Msg::AiEv(Ai(e)) => self.ai_event(e),
+            Msg::AiAccounts(v) => {
+                let list = v["list"].as_array().cloned().unwrap_or_default();
+                let want = self.prefs.ai_account();
+                self.ai.set_accounts(list, want);
+                // lần đầu đọc nhanh, rồi đọc đủ (kiểm tra đăng nhập)
+                if v["quick"].as_bool() != Some(false) && !v.get("full").is_some() {
+                    let svc = self.ai.svc.clone();
+                    return Task::perform(async move { let mut v = svc.accounts_view(false).await; v["full"] = serde_json::json!(true); v }, Msg::AiAccounts);
+                }
+                Task::none()
+            }
+            Msg::AiInput(a) => {
+                // Enter gửi, Shift+Enter xuống dòng
+                if let text_editor::Action::Edit(text_editor::Edit::Enter) = &a {
+                    if !self.shift { let t = self.ai.input.text(); return self.ai_send(t, false) }
+                }
+                self.ai.input.perform(a);
+                Task::none()
+            }
+            Msg::AiSend => {
+                let t = self.ai.input.text();
+                if self.ai.running && t.trim().is_empty() && self.ai.files.is_empty() { self.ai.svc.stop(); return Task::none() }
+                self.ai_send(t, false)
+            }
+            Msg::AiStop => { self.ai.svc.stop(); Task::none() }
+            Msg::AiQuick(q) => { self.ai.auto = true; self.ai_send(q, false) }
+            Msg::AiFiles => Task::perform(async {
+                rfd::AsyncFileDialog::new().set_title("Đính kèm").add_filter("Tài liệu, ảnh", &["pdf", "docx", "pptx", "xlsx", "txt", "md", "csv", "png", "jpg", "jpeg", "webp", "gif"])
+                    .pick_files().await.map(|v| v.into_iter().map(|h| h.path().to_path_buf()).collect()).unwrap_or_default()
+            }, Msg::AiFilesPicked),
+            Msg::AiFilesPicked(v) => {
+                for p in v {
+                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.ai.svc.attach(&name, &b).map_err(|e| e.to_string())) {
+                        Ok(info) => self.ai.files.push(serde_json::to_value(info).unwrap_or_default()),
+                        Err(e) => self.toast(e),
+                    }
+                }
+                Task::none()
+            }
+            Msg::AiUnfile(i) => { if i < self.ai.files.len() { self.ai.files.remove(i); } Task::none() }
+            Msg::AiUndo(id) => { self.toast("Đã hoàn tác lượt của trợ lý"); self.ai_call("undo", vec![id.into()]) }
+            Msg::AiChatOpen(id) => self.ai_call("chatOpen", vec![id.into()]),
+            Msg::AiChatNew => self.ai_call("chatNew", vec![]),
+            Msg::AiChatDel => {
+                if !self.ai.del_sure { self.ai.del_sure = true; self.toast("Bấm lần nữa để xoá cuộc trò chuyện này"); return Task::none() }
+                self.ai.del_sure = false;
+                let id = self.ai.chat.clone();
+                self.ai_call("chatRemove", vec![id.into()])
+            }
+            Msg::AiAccount(id) => { self.ai.account = id.clone(); self.prefs.set_ai_account(&id); self.save_prefs(); Task::none() }
+            Msg::AiBriefToggle => { self.ai.brief_open = !self.ai.brief_open; Task::none() }
+            Msg::AiBriefRm(v) => self.ai_call("briefRemove", vec![v.into()]),
+            Msg::AiUnqueue(id, edit) => {
+                if let Some(item) = self.ai.svc.unqueue(&id) {
+                    if edit {
+                        let cur = self.ai.input.text().trim().to_string();
+                        let joined = [item.text.clone(), cur].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
+                        self.ai.input = text_editor::Content::with_text(&joined);
+                        for f in item.files { if !self.ai.files.iter().any(|g| g["id"] == f["id"]) { self.ai.files.push(f) } }
+                    }
+                }
+                Task::none()
+            }
+            Msg::AiDone(Ok(_)) => { self.ai.refresh_brief(); Task::none() }
+            Msg::AiDone(Err(e)) => { self.toast(e); Task::none() }
             Msg::EditOpen => {
                 if self.deck.is_none() || !self.ensure_editor() { return Task::none() }
                 self.menu = None;
@@ -1100,6 +1266,12 @@ impl App {
         while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
         while let Ok(e) = self.jobs_rx.try_recv() { self.job_event(e); }
         self.remote_tick();
+        while let Ok(p) = self.ai.opened_rx.try_recv() {
+            // trợ lý vừa tạo bộ slide mới: mở nó ở màn sửa, thẻ Trợ lý AI
+            t.push(self.open(p));
+            self.ed.right = RightTab::Ai;
+            t.push(self.update(Msg::EditOpen));
+        }
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây
@@ -1155,7 +1327,16 @@ impl App {
             1460 => self.key("ArrowRight", false),
             1520 => { mark("end"); Task::none() }
             1560 => self.key("Escape", false),
-            1620 => { mark(&format!("ended {}", self.showing.is_none())); self.update(Msg::CloseRequested(self.main)) }
+            1620 => { mark(&format!("ended {}", self.showing.is_none())); Task::none() }
+            // màn sửa slide + thẻ Trợ lý AI + bảng chọn AI ở trang chủ
+            1640 => self.update(Msg::EditOpen),
+            1760 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); Task::none() }
+            1840 => self.update(Msg::EditRight(RightTab::Ai)),
+            1920 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
+            2000 => Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::Page(Page::Start))]),
+            2040 => self.update(Msg::Menu(Some(Menu::Ai))),
+            2100 => { mark("aimenu"); Task::none() }
+            2180 => { self.menu = None; self.update(Msg::CloseRequested(self.main)) }
             _ => Task::none(),
         }
     }
@@ -1169,6 +1350,7 @@ impl App {
             window::events().map(|(_, e)| match e { window::Event::FileDropped(p) => Msg::Dropped(p), _ => Msg::Ignore }),
             keyboard::listen().map(|e| match e {
                 keyboard::Event::KeyPressed { key, modifiers, .. } => Msg::Key(key, modifiers),
+                keyboard::Event::ModifiersChanged(m) => Msg::Mods(m.shift()),
                 _ => Msg::Ignore,
             }),
         ])

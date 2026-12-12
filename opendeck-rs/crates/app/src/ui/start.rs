@@ -26,6 +26,51 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         .width(Length::Fill).height(Length::Fill).style(fill(iced::Color::WHITE)).into()
 }
 
+/// Màu và tên của từng nhà cung cấp (ai-home.js PV).
+pub fn provider(p: &str) -> (&'static str, iced::Color) {
+    match p {
+        "claude" => ("Claude", rgb(0xd97757)),
+        "codex" => ("ChatGPT", rgb(0x10a37f)),
+        "gemini" => ("Gemini", rgb(0x4285f4)),
+        "gamma" => ("Gamma", rgb(0x7c3aed)),
+        _ => ("AI", rgb(0x888888)),
+    }
+}
+
+pub fn model_name(m: &str) -> String {
+    match m { "opus" => "Opus".into(), "sonnet" => "Sonnet".into(), "haiku" => "Haiku".into(), _ => m.to_string() }
+}
+
+/// Phần trong ngoặc của nhãn tài khoản, vd "Claude (máy này)" → "máy này".
+pub fn paren(label: &str) -> Option<&str> {
+    let a = label.find('(')?;
+    let b = label[a..].find(')')? + a;
+    Some(&label[a + 1..b])
+}
+
+pub fn badge<'a>(p: &str) -> Element<'a, Msg> {
+    let (n, c) = provider(p);
+    container(text(n.chars().next().unwrap_or('?').to_string()).size(11).font(BOLD).color(iced::Color::WHITE)).center(18).style(panel(c, 5.0, None)).into()
+}
+
+fn ai_picker(a: &App) -> Element<'_, Msg> {
+    let cur = a.ai.accounts.iter().find(|x| x["id"].as_str() == Some(a.ai.account.as_str()));
+    let (p, sub, on) = match cur {
+        Some(x) => {
+            let p = x["provider"].as_str().unwrap_or("");
+            let sub = x["model"].as_str().filter(|m| !m.is_empty()).map(model_name)
+                .or_else(|| paren(x["label"].as_str().unwrap_or("")).map(str::to_string)).unwrap_or_default();
+            (p.to_string(), sub, x["status"]["loggedIn"].as_bool().unwrap_or(false))
+        }
+        None => ("claude".to_string(), String::new(), false),
+    };
+    let name = provider(&p).0;
+    let mut r = row![badge(&p), text(name).size(14).font(SEMI).color(if on { INK } else { MUTED })].spacing(6).align_y(Alignment::Center);
+    if !sub.is_empty() { r = r.push(text(sub).size(12).color(MUTED2)) }
+    r = r.push(icon(ic::CHEV, 14.0, ICO));
+    button(r).padding([6, 10]).style(flat).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into()
+}
+
 fn ai_box(a: &App) -> Element<'_, Msg> {
     let editor = text_editor(&a.ai_text)
         .placeholder("Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng")
@@ -36,12 +81,7 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
         files = files.push(container(row![text(name).size(12).color(INK), button(text("×").size(12).color(MUTED)).padding([0, 4]).style(flat).on_press(Msg::AiUnattach(i))].spacing(4).align_y(Alignment::Center))
             .padding([3, 8]).style(panel(HOV, 999.0, Some(LINE))));
     }
-    let picker = button(row![
-        container(text("C").size(11).font(BOLD).color(iced::Color::WHITE)).center(18).style(panel(rgb(0xd97757), 5.0, None)),
-        text("Claude").size(14).font(SEMI).color(INK),
-        text("máy này").size(12).color(MUTED2),
-        text("⌄").size(13).color(ICO),
-    ].spacing(6).align_y(Alignment::Center)).padding([6, 10]).style(flat).on_press(Msg::Soon("Chọn AI"));
+    let picker = ai_picker(a);
     let go = button(text("Tạo slide").size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
     let go = if a.ai_text.text().trim().is_empty() { go } else { go.on_press(Msg::AiGo) };
     let bar = row![

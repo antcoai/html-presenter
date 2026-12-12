@@ -87,6 +87,8 @@ impl Prefs {
         (g("x"), g("y"))
     }
     pub fn set_qr_pos(&mut self, x: f64, y: f64) { self.raw.insert("audienceQrPos".into(), json!({"x": x.clamp(0.05, 0.95), "y": y.clamp(0.05, 0.95)})); }
+    pub fn ai_account(&self) -> Option<String> { self.raw.get("aiAccount").and_then(Value::as_str).map(str::to_string) }
+    pub fn set_ai_account(&mut self, id: &str) { self.raw.insert("aiAccount".into(), json!(id)); }
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
 }

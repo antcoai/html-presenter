@@ -130,7 +130,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             c = c.push(sep()).push(item(Some(ic::BADDUP), "Tải lên từ máy…", None, Msg::PickFile));
             (440.0, c)
         }
-        Menu::Ai => return None,
+        Menu::Ai => return ai_menu(a),
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
             sep(),
@@ -148,6 +148,38 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let boxed = container(body.spacing(2).width(280)).padding(6).style(pop(iced::Color::WHITE, LINE));
     let layer = column![Space::new().height(HEADER + 2.0), row![Space::new().width(x), boxed]];
     // nền trong suốt bắt bấm chuột để đóng menu
+    Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
+}
+
+/// Bảng chọn AI ở trang chủ (ai-home.js .amMenu), mở ngay dưới nút chọn.
+fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
+    use super::start::{badge, model_name, paren, provider};
+    let hd = |t: &'static str| container(text(t).size(11.5).font(BOLD).color(MUTED2)).padding([6, 10]);
+    let mut c = column![hd("AI viết slide trong app")].spacing(2);
+    for x in &a.ai.accounts {
+        let id = x["id"].as_str().unwrap_or("").to_string();
+        let p = x["provider"].as_str().unwrap_or("");
+        let on = x["status"]["loggedIn"].as_bool().unwrap_or(false);
+        let pending = x["status"]["pending"].as_bool().unwrap_or(false);
+        let label = x["label"].as_str().unwrap_or("");
+        let model = x["model"].as_str().filter(|m| !m.is_empty()).map(|m| format!("Mô hình {}", model_name(m))).unwrap_or_else(|| "Mô hình mặc định".into());
+        let desc = [Some(model), paren(label).map(str::to_string)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let (st, col) = if on { ("Sẵn sàng", rgb(0x15803d)) } else if pending { ("Đang kiểm tra", MUTED2) } else { ("Chưa kết nối", rgb(0xb42318)) };
+        let chosen = id == a.ai.account;
+        let r = row![
+            badge(p),
+            column![text(provider(p).0).size(14).font(SEMI).color(INK), text(desc).size(12).color(MUTED2)].width(Length::Fill),
+            text(st).size(11.5).color(col),
+            container(if chosen { Element::from(icon(ic::CHECK, 15.0, INK)) } else { Space::new().into() }).width(18),
+        ].spacing(10).align_y(Alignment::Center);
+        c = c.push(button(r).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::AiAccount(id)));
+    }
+    c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Soon("Cài đặt AI")));
+    let avail = a.size.width - RAIL;
+    let left = RAIL + ((avail - 760.0) / 2.0).max(24.0) + 8.0 + 112.0;
+    let top = HEADER + 56.0 + 38.0 + 24.0 + 8.0 + 92.0 + 6.0 + 40.0 + if a.error.is_some() { 60.0 } else { 0.0 };
+    let boxed = container(c.width(360)).padding(6).style(pop(iced::Color::WHITE, LINE));
+    let layer = column![Space::new().height(top), row![Space::new().width(left.min(a.size.width - 370.0).max(8.0)), boxed]];
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
 }
 
