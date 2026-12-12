@@ -78,6 +78,7 @@ pub struct AiUi {
     pub del_sure: bool,
     /// tự gửi kèm trang đang mở
     pub auto: bool,
+    pub conn: crate::app::Connect,
 }
 
 impl AiUi {
@@ -87,7 +88,7 @@ impl AiUi {
         let svc = AiService::new(AiConfig { data_dir: data_dir.join("ai"), decks_dir: decks_dir.to_path_buf(), can_install: true, gemini_base: None, home_dir: None }, deck.clone(), Arc::new(Shots));
         AiUi {
             svc, deck, opened_rx: rx, key: String::new(), chat: String::new(), chats: vec![], msgs: vec![], running: false, queue: vec![], accounts: vec![],
-            account: String::new(), files: vec![], uploading: 0, input: iced::widget::text_editor::Content::new(), brief: vec![], brief_open: false, del_sure: false, auto: true,
+            account: String::new(), files: vec![], uploading: 0, input: iced::widget::text_editor::Content::new(), brief: vec![], brief_open: false, del_sure: false, auto: true, conn: Default::default(),
         }
     }
 

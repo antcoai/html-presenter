@@ -1,5 +1,8 @@
 //! Trạng thái và xử lý của app (thay `main.js` của bản Electron).
 
+mod connect;
+pub use connect::{Ac, Connect};
+
 use crate::layout::{self, R};
 use crate::library::{self, DeckItem, VideoItem};
 use crate::prefs::{Dirs, Prefs, RecentItem};
@@ -219,6 +222,8 @@ pub enum Msg {
     AiBriefRm(String),
     AiUnqueue(String, bool),
     AiDone(Result<serde_json::Value, String>),
+    Ac(Ac),
+    OpenUrl(String),
     // màn sửa slide
     EditOpen,
     EditLeft(LeftTab),
@@ -342,7 +347,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -635,7 +640,10 @@ impl App {
     fn ai_send(&mut self, text: String, fresh: bool) -> Task<Msg> {
         if text.trim().is_empty() && self.ai.files.is_empty() { return Task::none() }
         if self.ai.uploading > 0 { self.toast("Đang tải file lên, chờ một chút"); return Task::none() }
-        if !self.ai.account_ok() && !self.ai.accounts.is_empty() { self.toast("Tài khoản AI chưa kết nối. Mở Cài đặt AI để đăng nhập."); }
+        // AiConnect.need(): chưa có tài khoản nào dùng được (và không còn cái nào đang kiểm tra) thì mở hộp kết nối
+        let any = self.ai.accounts.iter().any(|a| self.ai.conn.usable(a));
+        let pending = self.ai.accounts.iter().any(|a| a["status"]["pending"].as_bool().unwrap_or(false));
+        if !any && !pending && !self.ai.accounts.is_empty() { return self.update(Msg::Ac(Ac::Open)) }
         let mut args = serde_json::json!({"text": text.trim(), "accountId": self.ai.account, "files": self.ai.files});
         if !fresh && self.page == Page::Edit && self.ai.auto {
             args["slide"] = serde_json::json!(self.idx);
@@ -1027,7 +1035,16 @@ impl App {
                     let svc = self.ai.svc.clone();
                     return Task::perform(async move { let mut v = svc.accounts_view(false).await; v["full"] = serde_json::json!(true); v }, Msg::AiAccounts);
                 }
-                Task::none()
+                // mở app (AiConnect.boot): chưa nối AI nào thì hiện hộp kết nối; nối rồi thì hỏi thử (6 giờ một lần)
+                if self.selftest.is_some() || self.ai.conn.booted { return Task::none() }
+                self.ai.conn.booted = true;
+                self.ai.conn.can_install = v["canInstall"].as_bool().unwrap_or(false);
+                self.ai.conn.loaded = true;
+                let on: Vec<String> = self.ai.accounts.iter().filter(|a| a["status"]["loggedIn"].as_bool().unwrap_or(false)).filter_map(|a| a["id"].as_str().map(str::to_string)).collect();
+                if on.is_empty() { return self.update(Msg::Ac(Ac::Open)) }
+                let cur = if on.contains(&self.ai.account) { self.ai.account.clone() } else { on[0].clone() };
+                if self.prefs.ai_ok_recent(&cur) { return Task::none() }
+                self.update(Msg::Ac(Ac::Check(cur)))
             }
             Msg::AiInput(a) => {
                 // Enter gửi, Shift+Enter xuống dòng
@@ -1082,6 +1099,8 @@ impl App {
                 }
                 Task::none()
             }
+            Msg::Ac(m) => self.connect_update(m),
+            Msg::OpenUrl(u) => { if let Err(e) = open::that_detached(&u) { self.toast(format!("Không mở được trình duyệt: {e}")) } Task::none() }
             Msg::AiDone(Ok(_)) => { self.ai.refresh_brief(); Task::none() }
             Msg::AiDone(Err(e)) => { self.toast(e); Task::none() }
             Msg::EditOpen => {
@@ -1272,6 +1291,7 @@ impl App {
             self.ed.right = RightTab::Ai;
             t.push(self.update(Msg::EditOpen));
         }
+        t.push(self.ac_poll());
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây
@@ -1336,7 +1356,9 @@ impl App {
             2000 => Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::Page(Page::Start))]),
             2040 => self.update(Msg::Menu(Some(Menu::Ai))),
             2100 => { mark("aimenu"); Task::none() }
-            2180 => { self.menu = None; self.update(Msg::CloseRequested(self.main)) }
+            2140 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
+            2260 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
+            2340 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

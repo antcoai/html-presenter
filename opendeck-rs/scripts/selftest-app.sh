@@ -9,7 +9,7 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
   echo "$a $b $rest"
   # máy chủ QR: trang khán giả phải trả 200
   if [[ $a == MARK && $b == url && -n $rest ]]; then echo "HTTP $(curl -s -o /dev/null -w '%{http_code}' "$rest")"; fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|overlay|timerpop|grid|black|end|edit|editai|aimenu)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|overlay|timerpop|grid|black|end|edit|editai|aimenu|connect)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

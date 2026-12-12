@@ -1,6 +1,7 @@
 //! Giao diện Iced, chia theo màn như bản Electron.
 
 pub mod ai;
+pub mod connect;
 pub mod deckview;
 pub mod editview;
 pub mod engage;
@@ -32,6 +33,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(iced::Color::WHITE))];
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
     if let Some(x) = shell::export_layer(a) { st = st.push(x); }
+    if let Some(c) = connect::layer(a) { st = st.push(c); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     st.into()
 }

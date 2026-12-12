@@ -174,7 +174,7 @@ fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
         ].spacing(10).align_y(Alignment::Center);
         c = c.push(button(r).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::AiAccount(id)));
     }
-    c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Soon("Cài đặt AI")));
+    c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Ac(crate::app::Ac::Open)));
     let avail = a.size.width - RAIL;
     let left = RAIL + ((avail - 760.0) / 2.0).max(24.0) + 8.0 + 112.0;
     let top = HEADER + 56.0 + 38.0 + 24.0 + 8.0 + 92.0 + 6.0 + 40.0 + if a.error.is_some() { 60.0 } else { 0.0 };

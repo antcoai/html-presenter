@@ -98,7 +98,7 @@ fn message<'a>(m: &Value) -> Element<'a, Msg> {
     if m["state"] == "run" && !last_tool_running { c = c.push(text("Đang làm…").size(12.5).color(MUTED2)) }
     if let Some(e) = m["error"].as_str().filter(|s| !s.is_empty()) {
         let mut er = column![text(e.to_string()).size(12.5).color(BAD)].spacing(6);
-        if crate::aictl::needs_login(e) { er = er.push(button(text("Kết nối tài khoản AI").size(12.5)).padding([4, 10]).style(small).on_press(Msg::Soon("Kết nối tài khoản AI"))) }
+        if crate::aictl::needs_login(e) { er = er.push(button(text("Kết nối tài khoản AI").size(12.5)).padding([4, 10]).style(small).on_press(Msg::Ac(crate::app::Ac::Open))) }
         c = c.push(container(er).padding([6, 10]).style(panel(rgb(0xfef3f2), 8.0, Some(rgb(0xfecdca)))));
     }
     let mut end = Row::new().spacing(10).align_y(Alignment::Center);
@@ -227,7 +227,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         dot,
         pick_list(opts, cur, |o: Opt| Msg::AiAccount(o.id)).text_size(12).padding([3, 4]).width(Length::Fill).placeholder("Tài khoản AI")
             .style(|t, s| { let mut st = pick_list::default(t, s); st.border.width = 0.0; st.background = Color::TRANSPARENT.into(); st.text_color = MUTED; st }),
-        ib(ic::AIGEAR, "Tài khoản AI", Some(Msg::Soon("Tài khoản AI"))),
+        ib(ic::AIGEAR, "Tài khoản AI", Some(Msg::Ac(crate::app::Ac::Open))),
         ib(ic::AIFRESH, "Cuộc trò chuyện mới (cuộc cũ vẫn được giữ)", Some(Msg::AiChatNew)),
         tip(go, if stop { "Dừng (Esc)" } else if ai.running { "Gửi tiếp: chờ trợ lý làm xong lượt này rồi gửi (Enter)" } else { "Gửi (Enter)" }),
     ].spacing(4).align_y(Alignment::Center);

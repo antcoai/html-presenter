@@ -89,6 +89,16 @@ impl Prefs {
     pub fn set_qr_pos(&mut self, x: f64, y: f64) { self.raw.insert("audienceQrPos".into(), json!({"x": x.clamp(0.05, 0.95), "y": y.clamp(0.05, 0.95)})); }
     pub fn ai_account(&self) -> Option<String> { self.raw.get("aiAccount").and_then(Value::as_str).map(str::to_string) }
     pub fn set_ai_account(&mut self, id: &str) { self.raw.insert("aiAccount".into(), json!(id)); }
+    /// Lần hỏi thử AI gần nhất trả lời được (hp-ai-ok): còn trong 6 giờ?
+    pub fn ai_ok_recent(&self, id: &str) -> bool {
+        let v = self.raw.get("aiOk");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0);
+        v.and_then(|v| v.get("id")).and_then(Value::as_str) == Some(id) && v.and_then(|v| v.get("at")).and_then(Value::as_f64).is_some_and(|at| now - at < 6.0 * 3600e3)
+    }
+    pub fn set_ai_ok(&mut self, id: &str) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        self.raw.insert("aiOk".into(), json!({"id": id, "at": now}));
+    }
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
 }
