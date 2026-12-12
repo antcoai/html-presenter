@@ -86,6 +86,9 @@ impl App {
     fn boot() -> (Self, Task<Msg>) {
         let dir = std::env::args().nth(1).unwrap_or_else(|| "/tmp/claude-1000/s/369824198760/scratchpad/bc/demo".into());
         let deck = Arc::new(load(std::path::Path::new(&dir)).expect("không mở được gói slide"));
+        // WebKitGTK dựng bằng DMA-BUF thì đụng bộ bắt lỗi X11 của winit (GLXBadWindow) → tắt riêng chế độ đó
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1"); }
         #[cfg(target_os = "linux")]
         gtk::init().expect("gtk");
         let (tx, rx) = mpsc::channel();

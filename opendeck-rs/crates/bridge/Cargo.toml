@@ -8,7 +8,7 @@ description = "Chạy trong webview của slide (Rust → WASM): bắt thao tác
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-wasm-bindgen = "=0.2.106"
+wasm-bindgen = "0.2"
 serde_json.workspace = true
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "EventTarget", "MouseEvent", "Event", "DomRect", "CssStyleDeclaration"] }
 js-sys = "0.3"

@@ -43,37 +43,37 @@ Slide được phục vụ qua custom protocol `deck://` của wry, đọc file 
 - `pub fn resolve(root: &Path, url_path: &str) -> Option<PathBuf>`: trả None nếu đường dẫn thoát ra ngoài root.
 - `pub fn mime(path: &Path) -> &'static str`
 
-- [ ] Test `loads_demo`: `load(demo)` cho 22 slide, `size == (1920,1080)`, `slides[0].file` kết thúc bằng `.html`.
-- [ ] Test `resolve_blocks_traversal`: `resolve(root, "../etc/passwd")` là None; `resolve(root, "assets/deck.css")` là Some.
-- [ ] Test `config_js_parse`: chuỗi `window.SLIDES = [{file:"a.html", title:"Bìa", notes:"dòng 1\ndòng \"2\""}]` đọc đúng tiêu đề và ghi chú.
-- [ ] Viết code. Đọc `config.js` bằng cách cắt phần mảng sau `window.SLIDES =` rồi chuyển literal JS sang JSON: đặt nháy cho khoá, bỏ dấu phẩy thừa. Dùng `json5` nếu đủ.
-- [ ] `cargo test -p deck-mini` đạt → commit.
+- [x] Test `loads_demo`: `load(demo)` cho 22 slide, `size == (1920,1080)`, `slides[0].file` kết thúc bằng `.html`.
+- [x] Test `resolve_blocks_traversal`: `resolve(root, "../etc/passwd")` là None; `resolve(root, "assets/deck.css")` là Some.
+- [x] Test `config_js_parse`: chuỗi `window.SLIDES = [{file:"a.html", title:"Bìa", notes:"dòng 1\ndòng \"2\""}]` đọc đúng tiêu đề và ghi chú.
+- [x] Viết code. Đọc `config.js` bằng cách cắt phần mảng sau `window.SLIDES =` rồi chuyển literal JS sang JSON: đặt nháy cho khoá, bỏ dấu phẩy thừa. Dùng `json5` nếu đủ.
+- [x] `cargo test -p deck-mini` đạt → commit.
 
 ### Task 2: bridge (WASM): báo phần tử được bấm
 **Files:** Create `opendeck-rs/crates/bridge/{Cargo.toml,src/lib.rs}`, `opendeck-rs/scripts/build-bridge.sh`
 **Interfaces (Produces):** `#[wasm_bindgen(start)] fn start()`: gắn listener `click` lên document. Khi có click, gửi `window.ipc.postMessage(JSON {"kind":"pick","tag","text"(tối đa 80 ký tự),"x","y","w","h"})` và tô viền phần tử vừa chọn. Script build ra `opendeck-rs/target/bridge/{bridge.js,bridge_bg.wasm}` (wasm-bindgen `--target web`).
-- [ ] `rustup target add wasm32-unknown-unknown`; cài `wasm-bindgen-cli` cùng phiên bản với crate.
-- [ ] Viết code; `scripts/build-bridge.sh` chạy ra hai file → commit.
+- [x] `rustup target add wasm32-unknown-unknown`; cài `wasm-bindgen-cli` cùng phiên bản với crate.
+- [x] Viết code; `scripts/build-bridge.sh` chạy ra hai file → commit.
 
 ### Task 3: iced-view
 **Files:** Create `opendeck-rs/spike/iced-view/{Cargo.toml,src/main.rs}`
-- [ ] Cửa sổ 1280×800. Cột trái rộng 280 px gồm:
+- [x] Cửa sổ 1280×800. Cột trái rộng 280 px gồm:
   - tiêu đề bộ slide;
   - danh sách slide (bấm để chuyển);
   - nút "Chiếu";
   - ô "Vừa chọn: …".
-- [ ] Webview con dùng `wry::WebViewBuilder::build_as_child(&window_handle)`. Bounds = phần còn lại, slide 16:9 căn giữa. Cập nhật bounds khi cửa sổ đổi cỡ.
-- [ ] Phục vụ `deck://localhost/<path>` qua `resolve` + `mime`. Khi tải trang slide, tiêm `<script type=module>` nạp `bridge.js` từ `deck://localhost/__bridge/`.
-- [ ] Nhận IPC `pick` → cập nhật ô "Vừa chọn".
-- [ ] "Chiếu": mở cửa sổ thứ hai toàn màn hình (màn thứ hai nếu có) với webview chiếm hết. Phím ←/→ chuyển slide, Esc thoát.
-- [ ] Chạy với demo, chụp `iced-1.png` (cỡ 1280×800) và `iced-2.png` (cỡ 1000×700) → commit.
+- [x] Webview con dùng `wry::WebViewBuilder::build_as_child(&window_handle)`. Bounds = phần còn lại, slide 16:9 căn giữa. Cập nhật bounds khi cửa sổ đổi cỡ.
+- [x] Phục vụ `deck://localhost/<path>` qua `resolve` + `mime`. Khi tải trang slide, tiêm `<script type=module>` nạp `bridge.js` từ `deck://localhost/__bridge/`.
+- [x] Nhận IPC `pick` → cập nhật ô "Vừa chọn".
+- [x] "Chiếu": mở cửa sổ thứ hai toàn màn hình (màn thứ hai nếu có) với webview chiếm hết. Phím ←/→ chuyển slide, Esc thoát.
+- [x] Chạy với demo, chụp `iced-1.png` (cỡ 1280×800) và `iced-2.png` (cỡ 1000×700) → commit.
 
 ### Task 4: slint-view
 Giống Task 3 nhưng dùng Slint: `.slint` inline qua `slint::slint!`, lấy handle cửa sổ bằng `window().window_handle()`. Chụp `slint-1.png` và `slint-2.png` → commit.
 
 ### Task 5: Đánh giá và chọn
 **Files:** Create `opendeck-rs/spike/KET-QUA.md`
-- [ ] Bảng so sánh Iced và Slint theo các tiêu chí:
+- [x] Bảng so sánh Iced và Slint theo các tiêu chí:
   - nhúng webview được không (X11; Wayland nếu thử được);
   - đổi cỡ có bám đúng không;
   - chữ tiếng Việt trong giao diện gốc;
@@ -82,4 +82,4 @@ Giống Task 3 nhưng dùng Slint: `.slint` inline qua `slint::slint!`, lấy ha
   - thời gian build;
   - dung lượng file chạy (bản release);
   - RAM lúc chạy.
-- [ ] Kết luận chọn một bên, kèm lý do → commit.
+- [x] Kết luận chọn một bên, kèm lý do → commit.
