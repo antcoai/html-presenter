@@ -569,7 +569,11 @@ impl App {
         let Some(f) = self.file(self.idx) else { return Task::none() };
         self.ed.loaded = Some((f.clone(), self.idx));
         self.fill_notes();
-        self.edit_js(web::call("edit_load", &[f.into(), (self.idx as u32).into(), select.into()]))
+        let meta = self.deck.as_ref().and_then(|d| d.slides.get(self.idx).map(|sl| {
+            let config = !d.root.join("deck.json").exists() && d.root.join("assets/config.js").exists();
+            serde_json::json!({"title": sl.title, "transition": sl.transition, "transitionDuration": sl.transition_duration, "config": config}).to_string()
+        })).unwrap_or_default();
+        self.edit_js(web::call("edit_load", &[f.into(), (self.idx as u32).into(), select.into(), meta.into()]))
     }
 
     /// Đồng bộ bộ slide từ trình sửa (tiêu đề, ghi chú, thứ tự slide đổi).
@@ -628,6 +632,13 @@ impl App {
             }
             "edit-loaded" => { Task::none() }
             "edit-sel" => { self.ed.sel_label = v["label"].as_str().unwrap_or("").to_string(); Task::none() }
+            "status" => { self.ed.sel_label = v["text"].as_str().unwrap_or("").to_string(); Task::none() }
+            "component-saved" => {
+                self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default();
+                self.toast("Đã lưu thành component (tab Thành phần)");
+                Task::none()
+            }
+            "tab" if v["tab"] == "ai" => self.update(Msg::EditRight(RightTab::Ai)),
             "edit-saved" => { self.ed.saved = Some((format!("✓ Đã lưu vào {}", v["file"].as_str().unwrap_or("")), Instant::now())); Task::none() }
             "edit-history" => { self.ed.undo = v["undo"].as_bool().unwrap_or(false); self.ed.redo = v["redo"].as_bool().unwrap_or(false); Task::none() }
             "toast" => { self.toast(v["text"].as_str().unwrap_or("").to_string()); Task::none() }
@@ -636,7 +647,21 @@ impl App {
                 let mode = v["for"].as_str().unwrap_or("add").to_string();
                 Task::perform(async { rfd::AsyncFileDialog::new().set_title("Chọn ảnh").add_filter("Ảnh", &["png", "jpg", "jpeg", "webp", "gif", "svg"]).pick_file().await.map(|h| h.path().to_path_buf()) }, move |p| Msg::ImagePicked(mode.clone(), p))
             }
-            "key" => self.key(v["key"].as_str().unwrap_or(""), v["mods"].as_bool().unwrap_or(false)),
+            "key" => {
+                let k = v["key"].as_str().unwrap_or("").to_string();
+                let mods = v["mods"].as_bool().unwrap_or(false);
+                if let Some(t) = self.app_shortcut(&k, mods, self.shift) { return t }
+                // không chọn gì: mũi tên / PageUp / PageDown đổi slide
+                if !mods {
+                    let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
+                    match k.as_str() {
+                        "ArrowDown" | "ArrowRight" | "PageDown" => return self.update(Msg::Select((self.idx + 1).min(last))),
+                        "ArrowUp" | "ArrowLeft" | "PageUp" => return self.update(Msg::Select(self.idx.saturating_sub(1))),
+                        _ => {}
+                    }
+                }
+                self.key(&k, mods)
+            }
             _ => Task::none(),
         }
     }
@@ -1465,6 +1490,9 @@ impl App {
             // màn sửa slide + thẻ Trợ lý AI + bảng chọn AI ở trang chủ
             1640 => self.update(Msg::EditOpen),
             1760 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); Task::none() }
+            // bấm chọn tiêu đề trên slide (sự kiện chuột giả, trong iframe của trang sửa)
+            1780 => self.edit_js(r#"(()=>{const f=document.querySelector('iframe');const d=f&&f.contentDocument;const e=d&&d.querySelector('h1[data-hp],h2[data-hp],p[data-hp]');if(!e)return;const r=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,view:f.contentWindow};e.dispatchEvent(new f.contentWindow.MouseEvent('mousedown',o));e.dispatchEvent(new f.contentWindow.MouseEvent('mouseup',o));e.dispatchEvent(new f.contentWindow.MouseEvent('click',o));})()"#.to_string()),
+            1820 => { mark(&format!("editsel label={:?}", self.ed.sel_label)); Task::none() }
             1840 => self.update(Msg::EditRight(RightTab::Ai)),
             1920 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
             2000 => Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::Page(Page::Start))]),

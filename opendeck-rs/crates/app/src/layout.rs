@@ -41,7 +41,9 @@ pub const EDIT_STATUS: f32 = 26.0;
 pub fn edit_view(win_w: f32, win_h: f32, side: bool, with_inspector: bool) -> R {
     let x = if side { edit_left(win_w) } else { 0.0 };
     let right = if with_inspector { 0.0 } else { edit_right(win_w) };
-    R { x, y: HEADER + EDIT_TABS, w: (win_w - x - right).max(1.0), h: (win_h - HEADER - EDIT_TABS - EDIT_NOTES - EDIT_STATUS).max(1.0) }
+    // có bảng thuộc tính: trang sửa tự vẽ hàng thẻ "Thuộc tính | Trợ lý AI" → phủ cả hàng thẻ
+    let top = if with_inspector { HEADER } else { HEADER + EDIT_TABS };
+    R { x, y: top, w: (win_w - x - right).max(1.0), h: (win_h - top - EDIT_NOTES - EDIT_STATUS).max(1.0) }
 }
 
 // ── màn người trình bày (presenter.css) ──

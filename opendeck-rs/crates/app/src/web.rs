@@ -80,7 +80,7 @@ fn serve(current: &Current, path: &str, query: Option<&str>) -> http::Response<C
     }
     let deck = current.read().ok().and_then(|d| d.clone());
     let Some(deck) = deck else { return respond(404, "text/plain", Cow::Borrowed(b"")) };
-    if query.is_some_and(|q| q.split('&').any(|p| p == "hpedit")) && (path.ends_with(".html") || path.ends_with(".htm")) {
+    if query.is_some_and(|q| q.split('&').any(|p| p == "hpedit" || p.starts_with("hpedit="))) && (path.ends_with(".html") || path.ends_with(".htm")) {
         let rel = percent_decode(path.trim_start_matches('/'));
         if let Ok(g) = EDITOR.lock() {
             if let Some(ed) = g.as_ref() {

@@ -144,9 +144,10 @@ fn nav(f: &HtmlIFrameElement, url: &str) {
 
 fn each_media(f: &HtmlIFrameElement, mut cb: impl FnMut(&HtmlElement)) {
     let Some(d) = frame_doc(f) else { return };
+    // phần tử trong iframe thuộc "realm" khác: instanceof (dyn_into) luôn sai, nên ép kiểu thẳng
     let Ok(list) = d.query_selector_all("video,audio") else { return };
     for i in 0..list.length() {
-        if let Some(m) = list.item(i).and_then(|n| n.dyn_into::<HtmlElement>().ok()) { cb(&m) }
+        if let Some(m) = list.item(i).map(|n| n.unchecked_into::<HtmlElement>()) { cb(&m) }
     }
 }
 
