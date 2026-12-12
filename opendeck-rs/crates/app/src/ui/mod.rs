@@ -1,6 +1,8 @@
 //! Giao diện Iced, chia theo màn như bản Electron.
 
+pub mod ai;
 pub mod deckview;
+pub mod editview;
 pub mod engage;
 pub mod icons;
 pub mod presenter;
@@ -18,6 +20,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if a.showing.is_some() { return presenter::view(a) }
     let page: Element<Msg> = match a.page {
         Page::Deck if a.deck.is_some() => deckview::view(a),
+        Page::Edit if a.deck.is_some() => editview::view(a),
         _ => start::view(a),
     };
     let base = column![shell::header(a), row![shell::rail(a), container(page).width(Length::Fill).height(Length::Fill)]];

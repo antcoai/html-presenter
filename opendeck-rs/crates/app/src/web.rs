@@ -27,6 +27,8 @@ pub enum Slot {
     Next,
     /// cửa sổ khán giả
     Audience,
+    /// màn sửa slide (`__od/edit.html`: khung sửa + bảng thuộc tính)
+    Edit,
 }
 
 impl Slot {
@@ -37,6 +39,7 @@ impl Slot {
             Slot::Cur => "look=presenter&fadems=350",
             Slot::Next => "look=next&mode=final&fade=0&freeze=1",
             Slot::Audience => "look=audience&fadems=350",
+            Slot::Edit => "",
         };
         format!("?w={w}&h={h}&{extra}")
     }
@@ -45,6 +48,9 @@ impl Slot {
 thread_local! {
     static VIEWS: RefCell<HashMap<Slot, WebView>> = RefCell::new(HashMap::new());
 }
+
+/// Trình sửa của bộ slide đang mở (crate `edit`); `?hpedit` phục vụ trang có đánh số phần tử.
+pub static EDITOR: std::sync::Mutex<Option<edit::Editor>> = std::sync::Mutex::new(None);
 
 /// Bộ slide đang mở: giao thức deck:// đọc từ đây (đổi bộ slide không cần tạo lại webview).
 pub type Current = Arc<RwLock<Option<Arc<Deck>>>>;
@@ -63,7 +69,7 @@ fn respond(status: u16, ctype: &str, body: Cow<'static, [u8]>) -> http::Response
     http::Response::builder().status(status).header("content-type", ctype).header("cache-control", "no-store").body(body).unwrap()
 }
 
-fn serve(current: &Current, path: &str) -> http::Response<Cow<'static, [u8]>> {
+fn serve(current: &Current, path: &str, query: Option<&str>) -> http::Response<Cow<'static, [u8]>> {
     match path {
         "/__od/bridge.js" => return respond(200, "text/javascript", Cow::Borrowed(BRIDGE_JS)),
         "/__od/bridge_bg.wasm" => return respond(200, "application/wasm", Cow::Borrowed(BRIDGE_WASM)),
@@ -72,22 +78,52 @@ fn serve(current: &Current, path: &str) -> http::Response<Cow<'static, [u8]>> {
     }
     let deck = current.read().ok().and_then(|d| d.clone());
     let Some(deck) = deck else { return respond(404, "text/plain", Cow::Borrowed(b"")) };
+    if query.is_some_and(|q| q.split('&').any(|p| p == "hpedit")) && (path.ends_with(".html") || path.ends_with(".htm")) {
+        let rel = percent_decode(path.trim_start_matches('/'));
+        if let Ok(g) = EDITOR.lock() {
+            if let Some(ed) = g.as_ref() {
+                return match edit::serve_slide(ed, &rel, true) {
+                    Ok(html) => respond(200, "text/html; charset=utf-8", Cow::Owned(html.into_bytes())),
+                    Err(e) => respond(404, "text/plain; charset=utf-8", Cow::Owned(e.to_string().into_bytes())),
+                };
+            }
+        }
+    }
     match resolve(&deck.root, path).and_then(|f| std::fs::read(&f).ok().map(|b| (f, b))) {
         Some((f, body)) => respond(200, mime(&f), Cow::Owned(body)),
         None => respond(404, "text/plain", Cow::Borrowed(b"")),
     }
 }
 
+/// Giải mã %XX trong đường dẫn (UTF-8).
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = |c: u8| (c as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) { out.push((h * 16 + l) as u8); i += 3; continue }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Tạo webview sân khấu cho `slot` trong cửa sổ `id`.
 pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, tx: mpsc::Sender<(Slot, String)>, size: (u32, u32), r: R, visible: bool, done: M) -> Task<M> {
-    let url = format!("deck://localhost/__od/stage.html{}", slot.stage_query(size.0, size.1));
+    let url = match slot {
+        Slot::Edit => format!("deck://localhost/__od/edit.html?w={}&h={}", size.0, size.1),
+        _ => format!("deck://localhost/__od/stage.html{}", slot.stage_query(size.0, size.1)),
+    };
     window::run(id, move |w| {
         let v = WebViewBuilder::new()
-            .with_custom_protocol("deck".into(), move |_id, req| serve(&current, req.uri().path()))
+            .with_custom_protocol("deck".into(), move |_id, req| serve(&current, req.uri().path(), req.uri().query()))
             // đoạn nối tối thiểu để nạp gói WASM do wasm-bindgen sinh; không chứa logic
             .with_initialization_script("import('deck://localhost/__od/bridge.js').then(async m => { await m.default(); window.__od = m; m.ready(); })")
             .with_ipc_handler(move |req| { let _ = tx.send((slot, req.body().clone())); })
-            .with_background_color(match slot { Slot::Preview => (0xec, 0xee, 0xf1, 255), Slot::Audience => (0, 0, 0, 255), _ => (0x1b, 0x1b, 0x1b, 255) })
+            .with_background_color(match slot { Slot::Preview => (0xec, 0xee, 0xf1, 255), Slot::Audience => (0, 0, 0, 255), Slot::Edit => (0xec, 0xee, 0xf1, 255), _ => (0x1b, 0x1b, 0x1b, 255) })
             .with_url(url)
             .with_bounds(rect(r))
             .with_visible(visible)
@@ -136,6 +172,12 @@ fn flush() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_percent() {
+        assert_eq!(percent_decode("slides/01%20b%C3%ACa.html"), "slides/01 bìa.html");
+        assert_eq!(percent_decode("a%2"), "a%2");
+    }
     #[test]
     fn call_escapes_args() {
         assert_eq!(call("show", &["slides/a\"b.html".into(), "fade".into(), 0.5.into()]), r#"window.__od && __od.show("slides/a\"b.html","fade",0.5)"#);

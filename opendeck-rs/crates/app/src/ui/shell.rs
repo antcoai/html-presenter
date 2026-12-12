@@ -5,6 +5,8 @@ use super::style::*;
 use crate::app::{App, Menu, Msg, Page, XState};
 use crate::layout::{HEADER, RAIL};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, tooltip, Column, Space};
+#[allow(unused_imports)]
+use serde_json;
 use iced::{Alignment, Element, Length, Padding};
 
 fn icon_btn<'a>(src: &'static str, tip: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
@@ -17,8 +19,36 @@ fn menu_btn<'a>(label: &'a str, m: Msg, on: bool) -> Element<'a, Msg> {
     button(text(label).size(14).color(if on { INK } else { MUTED })).padding([4, 9]).style(if on { rail_on } else { flat }).on_press(m).into()
 }
 
+/// Thanh trên ở màn sửa slide (editor.html .top).
+fn edit_header(a: &App) -> Element<'_, Msg> {
+    let title = a.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default();
+    let left = row![
+        text("OpenDeck").size(14).font(BOLD).color(INK), Space::new().width(10),
+        icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide)),
+        icon_btn(ic::BBACK, "Về màn chính", Some(Msg::Page(Page::Deck))),
+        Space::new().width(14),
+        menu_btn("Tệp", Msg::Menu(Some(Menu::EFile)), a.menu == Some(Menu::EFile)),
+        menu_btn("Sửa", Msg::Menu(Some(Menu::EEdit)), a.menu == Some(Menu::EEdit)),
+        menu_btn("Xem", Msg::Menu(Some(Menu::EView)), a.menu == Some(Menu::EView)),
+        menu_btn("Xuất", Msg::Menu(Some(Menu::Export)), a.menu == Some(Menu::Export)),
+    ].spacing(6).align_y(Alignment::Center);
+    let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
+    let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
+    let right = row![undo, redo, Space::new().width(6),
+        button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
+    ].spacing(4).align_y(Alignment::Center);
+    column![
+        container(stack![
+            container(text(title).size(14).color(MUTED)).center_x(Length::Fill).center_y(HEADER - 1.0),
+            row![left, Space::new().width(Length::Fill), right, Space::new().width(120)].align_y(Alignment::Center).height(HEADER - 1.0),
+        ]).padding(Padding { left: 12.0, right: 8.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).width(Length::Fill).style(fill(BG)),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
+    ].into()
+}
+
 /// Thanh trên của cửa sổ chính.
 pub fn header(a: &App) -> Element<'_, Msg> {
+    if a.page == Page::Edit && a.deck.is_some() { return edit_header(a) }
     let has = a.deck.is_some();
     let in_deck = a.page == Page::Deck && has;
     let mut left = row![text("OpenDeck").size(14).font(BOLD).color(INK)].spacing(6).align_y(Alignment::Center);
@@ -29,7 +59,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     if in_deck {
         left = left.push(Space::new().width(14));
         left = left.push(menu_btn("Tệp", Msg::Menu(Some(Menu::File)), a.menu == Some(Menu::File)));
-        left = left.push(menu_btn("Chỉnh sửa", Msg::Soon("Chỉnh sửa"), false));
+        left = left.push(menu_btn("Chỉnh sửa", Msg::EditOpen, false));
         left = left.push(menu_btn("Tạo video", Msg::Soon("Tạo video"), false));
         left = left.push(menu_btn("Xuất", Msg::Menu(Some(Menu::Export)), a.menu == Some(Menu::Export)));
         left = left.push(button(icon(ic::BADD, 18.0, ICO)).padding([5, 7]).style(if a.menu == Some(Menu::Add) { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::Add))));
@@ -101,6 +131,19 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             (440.0, c)
         }
         Menu::Ai => return None,
+        Menu::EFile => (190.0, column![
+            item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
+            sep(),
+            item(Some(ic::MHOME), "Về màn chính", None, Msg::Page(Page::Deck)),
+        ]),
+        Menu::EEdit => (240.0, column![
+            item(Some(ic::BUNDO), "Hoàn tác", Some("Ctrl Z"), Msg::EditCmd("undo", serde_json::Value::Null)),
+            item(Some(ic::BREDO), "Làm lại", Some("Ctrl Shift Z"), Msg::EditCmd("redo", serde_json::Value::Null)),
+        ]),
+        Menu::EView => (285.0, column![
+            item(Some(ic::BPREVIEW), "Xem hiệu ứng", Some("P"), Msg::EditCmd("preview", serde_json::Value::Null)),
+            item(Some(ic::BSIDE), "Ẩn/hiện cột slide", None, Msg::ToggleSide),
+        ]),
     };
     let boxed = container(body.spacing(2).width(280)).padding(6).style(pop(iced::Color::WHITE, LINE));
     let layer = column![Space::new().height(HEADER + 2.0), row![Space::new().width(x), boxed]];

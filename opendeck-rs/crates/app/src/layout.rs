@@ -26,6 +26,24 @@ pub fn deck_preview(win_w: f32, win_h: f32, side_shown: bool) -> R {
     R { x, y: HEADER, w: (win_w - x).max(1.0), h: (win_h - HEADER - NOTES).max(1.0) }
 }
 
+// ── màn sửa slide (editor.css) ──
+/// cột trái: clamp(180px, 16vw, 232px)
+pub fn edit_left(win_w: f32) -> f32 { (win_w * 0.16).clamp(180.0, 232.0) }
+/// cột phải: clamp(300px, 24vw, 340px)
+pub fn edit_right(win_w: f32) -> f32 { (win_w * 0.24).clamp(300.0, 340.0) }
+/// hàng thẻ "Thuộc tính | Trợ lý AI"
+pub const EDIT_TABS: f32 = 40.0;
+/// khung lời đọc (150px + lề dưới 14px)
+pub const EDIT_NOTES: f32 = 164.0;
+pub const EDIT_STATUS: f32 = 26.0;
+
+/// Webview màn sửa: khung slide (+ bảng thuộc tính khi `with_inspector`).
+pub fn edit_view(win_w: f32, win_h: f32, side: bool, with_inspector: bool) -> R {
+    let x = if side { edit_left(win_w) } else { 0.0 };
+    let right = if with_inspector { 0.0 } else { edit_right(win_w) };
+    R { x, y: HEADER + EDIT_TABS, w: (win_w - x - right).max(1.0), h: (win_h - HEADER - EDIT_TABS - EDIT_NOTES - EDIT_STATUS).max(1.0) }
+}
+
 // ── màn người trình bày (presenter.css) ──
 pub const P_TOP: f32 = 52.0;
 pub const P_STRIP: f32 = 112.0;

@@ -17,17 +17,39 @@ use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page { Start, Slides, Videos, Deck }
+pub enum Page { Start, Slides, Videos, Deck, Edit }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Menu { File, Export, Add, Ai }
+pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PPop { Timer, Engage, Remote, Display }
 
 /// Bảng nhỏ góc phải khi xuất file (export.js).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftTab { Slides, Comps }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RightTab { Props, Ai }
+
+/// Trạng thái màn sửa slide.
+pub struct EditState {
+    pub left: LeftTab,
+    pub right: RightTab,
+    pub undo: bool,
+    pub redo: bool,
+    pub ready: bool,
+    pub loaded: Option<(String, usize)>,
+    pub sel_label: String,
+    pub saved: Option<(String, Instant)>,
+    pub notes: text_editor::Content,
+    pub notes_file: Option<String>,
+    pub notes_at: Option<Instant>,
+    pub notes_state: String,
+    pub comps: Vec<edit::Component>,
+}
+
 pub struct ExportPanel {
     pub kind: export::Kind,
     pub text: String,
@@ -102,6 +124,7 @@ pub struct App {
     pub notes_size: f32,
     pub export: Option<ExportPanel>,
     pub remote: Remote,
+    pub ed: EditState,
     pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
@@ -169,6 +192,19 @@ pub enum Msg {
     ExportStop,
     ExportClose,
     ExportShow(PathBuf),
+    // màn sửa slide
+    EditOpen,
+    EditLeft(LeftTab),
+    EditRight(RightTab),
+    EditCmd(&'static str, serde_json::Value),
+    SlideAct(&'static str, usize),
+    NotesEdit(text_editor::Action),
+    InsertComp(String),
+    DeleteComp(String),
+    AddImage,
+    ImagePicked(String, Option<PathBuf>),
+    SaveZip,
+    ZipPicked(Option<PathBuf>),
     // điện thoại / QR / tương tác
     RemoteStarted(Result<Srv, String>),
     RemoteEv(remote::RemoteEvent),
@@ -238,7 +274,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -276,6 +312,8 @@ impl App {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
                 v.push((Slot::Preview, self.main, layout::deck_preview(w, h, self.side), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered();
+                v.push((Slot::Edit, self.main, layout::edit_view(w, h, self.side, self.ed.right == RightTab::Props), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
             }
             Some(s) => {
@@ -290,6 +328,7 @@ impl App {
                 };
                 let jump = sh.typed.map(|n| format!("Tới slide {n} ↵")).unwrap_or_default();
                 v.push((Slot::Preview, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new()));
+                v.push((Slot::Edit, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new()));
                 v.push((Slot::Cur, self.main, cur, calm, self.file(sh.index), self.file(sh.index + 1), sh.step, cover.clone(), jump));
                 v.push((Slot::Next, self.main, next, calm && sh.next_index().is_some(), sh.next_index().and_then(|n| self.file(n)), None, 0, none(), String::new()));
                 if s.audience_ready {
@@ -325,7 +364,7 @@ impl App {
             st.rect = Some(r);
             let visible = (st.visible != Some(vis)).then_some(vis);
             st.visible = Some(vis);
-            if st.ready {
+            if st.ready && slot != Slot::Edit {
                 if file != st.file {
                     if let Some(f) = &file { js.push(web::call("show", &[f.clone().into(), "".into(), 0.into()])) }
                     st.file = file.clone(); st.step = Some(0);
@@ -374,6 +413,9 @@ impl App {
                 self.thumbs = vec![None; d.slides.len()];
                 self.start_thumbs(&d);
                 self.engage = remotectl::read_engage(&d.root);
+                if let Ok(mut g) = web::EDITOR.lock() { *g = None }
+                self.ed.loaded = None;
+                self.ed.notes_file = None;
                 if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
                 self.deck = Some(d);
                 self.deck_path = Some(p);
@@ -435,6 +477,109 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Trình sửa cho bộ slide đang mở (tạo khi cần).
+    fn ensure_editor(&mut self) -> bool {
+        let Some(d) = self.deck.clone() else { return false };
+        let Ok(mut g) = web::EDITOR.lock() else { return false };
+        if g.as_ref().is_none_or(|e| e.deck().root != d.root) {
+            *g = Some(edit::Editor::new((*d).clone(), self.dirs.data.join("components.json")));
+        }
+        true
+    }
+
+    fn edit_js(&self, js: String) -> Task<Msg> { web::with(self.main, Slot::Edit, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }) }
+
+    /// Nạp slide đang chọn vào khung sửa.
+    fn edit_load(&mut self, select: &str) -> Task<Msg> {
+        if !self.ed.ready { return Task::none() }
+        let Some(f) = self.file(self.idx) else { return Task::none() };
+        self.ed.loaded = Some((f.clone(), self.idx));
+        self.fill_notes();
+        self.edit_js(web::call("edit_load", &[f.into(), (self.idx as u32).into(), select.into()]))
+    }
+
+    /// Đồng bộ bộ slide từ trình sửa (tiêu đề, ghi chú, thứ tự slide đổi).
+    fn deck_from_editor(&mut self) {
+        let d = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.deck().clone()));
+        let Some(d) = d else { return };
+        let d = Arc::new(d);
+        *self.current.write().unwrap() = Some(d.clone());
+        let n = d.slides.len();
+        self.thumbs.resize(n, None);
+        self.thumbs.iter_mut().for_each(|t| *t = None);
+        self.idx = self.idx.min(n.saturating_sub(1));
+        self.start_thumbs(&d);
+        self.deck = Some(d);
+        // màn xem trước phải nạp lại slide
+        if let Some(st) = self.views.get_mut(&Slot::Preview) { st.file = None; st.prefetch = None; }
+    }
+
+    fn fill_notes(&mut self) {
+        let Some(s) = self.deck.as_ref().and_then(|d| d.slides.get(self.idx)).cloned() else { return };
+        if self.ed.notes_file.as_deref() == Some(s.file.as_str()) { return }
+        self.save_notes();
+        self.ed.notes_file = Some(s.file.clone());
+        self.ed.notes = text_editor::Content::with_text(&s.notes);
+        self.ed.notes_state.clear();
+    }
+
+    fn save_notes(&mut self) {
+        self.ed.notes_at = None;
+        let Some(file) = self.ed.notes_file.clone() else { return };
+        let Some(d) = self.deck.clone() else { return };
+        let Some(i) = d.slides.iter().position(|s| s.file == file) else { return };
+        let v = self.ed.notes.text().trim().to_string();
+        if v == d.slides[i].notes.trim() { return }
+        let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call("edit:slides", &[serde_json::json!("meta"), serde_json::json!({"i": i, "notes": v})])));
+        match r {
+            Some(r) if r["ok"].as_bool() == Some(true) => { self.ed.notes_state = "Đã lưu".into(); self.deck_from_editor(); self.ed.notes_file = Some(file); }
+            Some(r) => { let e = r["error"].as_str().unwrap_or("Không lưu được ghi chú").to_string(); self.toast(e) }
+            None => {}
+        }
+    }
+
+    fn edit_msg(&mut self, v: &serde_json::Value) -> Task<Msg> {
+        match v["kind"].as_str().unwrap_or("") {
+            "edit-ready" => { self.ed.ready = true; self.edit_load("") }
+            "rpc" => {
+                let id = v["id"].as_u64().unwrap_or(0) as u32;
+                let name = v["name"].as_str().unwrap_or("").to_string();
+                let args: Vec<serde_json::Value> = v["args"].as_array().cloned().unwrap_or_default();
+                let args = self.rpc_args(&name, args);
+                let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call(&name, &args)))
+                    .unwrap_or_else(|| serde_json::json!({"ok": false, "error": "Chưa mở trình sửa"}));
+                if r["ok"].as_bool() == Some(true) && matches!(name.as_str(), "edit:slides" | "edit:setDeck" | "edit:undo" | "edit:redo") { self.deck_from_editor() }
+                if name == "edit:slides" { if let Some(i) = r["select"].as_u64() { self.idx = i as usize } }
+                self.edit_js(web::call("rpc_reply", &[id.into(), r.to_string().into()]))
+            }
+            "edit-loaded" => { Task::none() }
+            "edit-sel" => { self.ed.sel_label = v["label"].as_str().unwrap_or("").to_string(); Task::none() }
+            "edit-saved" => { self.ed.saved = Some((format!("✓ Đã lưu vào {}", v["file"].as_str().unwrap_or("")), Instant::now())); Task::none() }
+            "edit-history" => { self.ed.undo = v["undo"].as_bool().unwrap_or(false); self.ed.redo = v["redo"].as_bool().unwrap_or(false); Task::none() }
+            "toast" => { self.toast(v["text"].as_str().unwrap_or("").to_string()); Task::none() }
+            "edit-changed" => { self.deck_from_editor(); Task::none() }
+            "pick-image" => {
+                let mode = v["for"].as_str().unwrap_or("add").to_string();
+                Task::perform(async { rfd::AsyncFileDialog::new().set_title("Chọn ảnh").add_filter("Ảnh", &["png", "jpg", "jpeg", "webp", "gif", "svg"]).pick_file().await.map(|h| h.path().to_path_buf()) }, move |p| Msg::ImagePicked(mode.clone(), p))
+            }
+            "key" => self.key(v["key"].as_str().unwrap_or(""), v["mods"].as_bool().unwrap_or(false)),
+            _ => Task::none(),
+        }
+    }
+
+    /// edit:upload: trang gửi nội dung file dạng base64 → đổi sang mảng byte cho crate edit.
+    fn rpc_args(&self, name: &str, mut args: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+        use base64::Engine;
+        if name == "edit:upload" {
+            if let Some(b64) = args.get(2).and_then(|v| v.as_str()).map(str::to_string) {
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                    args[2] = serde_json::Value::Array(bytes.into_iter().map(serde_json::Value::from).collect());
+                }
+            }
+        }
+        args
     }
 
     fn remote_start(&mut self) -> Task<Msg> {
@@ -623,6 +768,7 @@ impl App {
 
     fn stage_msg(&mut self, slot: Slot, s: &str) -> Task<Msg> {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(s) else { return Task::none() };
+        if slot == Slot::Edit { return self.edit_msg(&v) }
         match v["kind"].as_str() {
             Some("stage-ready") => {
                 let st = self.views.entry(slot).or_default();
@@ -685,6 +831,7 @@ impl App {
             Msg::Dropped(p) | Msg::Open(p) => self.open(p),
             Msg::Page(p) => {
                 if p == Page::Deck && self.deck.is_none() { return Task::none() }
+                if self.page == Page::Edit { self.save_notes() }
                 self.page = p; self.menu = None; self.confirm_remove = None;
                 if p != Page::Deck { self.refresh_library() }
                 self.sync()
@@ -725,6 +872,7 @@ impl App {
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
                 self.idx = i.min(last);
+                if self.page == Page::Edit { return Task::batch([self.edit_load(""), self.sync()]) }
                 self.sync()
             }
             Msg::Start(i) => self.start(i),
@@ -768,6 +916,93 @@ impl App {
             Msg::ExportShow(p) => {
                 let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or(p);
                 if let Err(e) = open::that_detached(&dir) { self.toast(format!("Không mở được thư mục: {e}")) }
+                Task::none()
+            }
+            Msg::EditOpen => {
+                if self.deck.is_none() || !self.ensure_editor() { return Task::none() }
+                self.menu = None;
+                self.page = Page::Edit;
+                self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default();
+                let t = self.edit_load("");
+                Task::batch([t, self.sync()])
+            }
+            Msg::EditLeft(t) => { self.ed.left = t; Task::none() }
+            Msg::EditRight(t) => {
+                self.ed.right = t;
+                let show = t == RightTab::Props;
+                Task::batch([self.edit_js(web::call("edit_cmd", &["inspector".into(), serde_json::json!({"show": show}).to_string().into()])), self.sync()])
+            }
+            Msg::EditCmd(name, arg) => { self.menu = None; Task::batch([self.sync(), self.edit_js(web::call("edit_cmd", &[name.into(), arg.to_string().into()]))]) }
+            Msg::SlideAct(act, i) => {
+                self.save_notes();
+                let (action, arg) = match act {
+                    "dup" => ("duplicate", serde_json::json!({"i": i})),
+                    "del" => {
+                        if self.deck.as_ref().is_some_and(|d| d.slides.len() <= 1) { self.toast("Bộ slide phải còn ít nhất 1 slide"); return Task::none() }
+                        ("delete", serde_json::json!({"i": i}))
+                    }
+                    "up" => ("move", serde_json::json!({"from": i, "to": i.saturating_sub(1)})),
+                    "down" => ("move", serde_json::json!({"from": i, "to": i + 1})),
+                    _ => ("add", serde_json::json!({"after": i})),
+                };
+                let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call("edit:slides", &[action.into(), arg])));
+                match r {
+                    Some(r) if r["ok"].as_bool() == Some(true) => {
+                        if act == "del" { self.toast("Đã xoá slide (bản gốc nằm trong .hp-backup)") }
+                        self.deck_from_editor();
+                        if let Some(i) = r["select"].as_u64() { self.idx = i as usize }
+                        self.ed.notes_file = None;
+                        self.edit_load("")
+                    }
+                    Some(r) => { self.toast(r["error"].as_str().unwrap_or("Không làm được").to_string()); Task::none() }
+                    None => Task::none(),
+                }
+            }
+            Msg::NotesEdit(a) => {
+                let edit = a.is_edit();
+                self.ed.notes.perform(a);
+                if edit { self.ed.notes_at = Some(Instant::now()); self.ed.notes_state.clear(); }
+                Task::none()
+            }
+            Msg::InsertComp(id) => self.edit_js(web::call("edit_cmd", &["insertComponent".into(), serde_json::json!({"id": id}).to_string().into()])),
+            Msg::DeleteComp(id) => {
+                let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call("edit:deleteComponent", &[id.into()])));
+                if r.is_some_and(|r| r["ok"].as_bool() == Some(true)) { self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default(); }
+                Task::none()
+            }
+            Msg::AddImage => Task::perform(async { rfd::AsyncFileDialog::new().set_title("Chọn ảnh").add_filter("Ảnh", &["png", "jpg", "jpeg", "webp", "gif", "svg"]).pick_file().await.map(|h| h.path().to_path_buf()) }, |p| Msg::ImagePicked("add".into(), p)),
+            Msg::ImagePicked(_, None) => Task::none(),
+            Msg::ImagePicked(mode, Some(p)) => {
+                let Some((file, _)) = self.ed.loaded.clone() else { return Task::none() };
+                let Ok(bytes) = std::fs::read(&p) else { self.toast("Không đọc được ảnh"); return Task::none() };
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "anh.png".into());
+                let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call("edit:upload", &[file.into(), name.into(), serde_json::Value::Array(bytes.into_iter().map(serde_json::Value::from).collect())])));
+                match r {
+                    Some(r) if r["ok"].as_bool() == Some(true) => {
+                        let path = r["path"].as_str().unwrap_or("").to_string();
+                        if mode == "add" { self.edit_js(web::call("edit_cmd", &["addImage".into(), serde_json::json!({"path": path}).to_string().into()])) }
+                        else { self.edit_js(web::call("edit_image_picked", &[path.into()])) }
+                    }
+                    Some(r) => { self.toast(r["error"].as_str().unwrap_or("Không tải ảnh lên được").to_string()); Task::none() }
+                    None => Task::none(),
+                }
+            }
+            Msg::SaveZip => {
+                self.menu = None;
+                let Some(d) = &self.deck else { return Task::none() };
+                let def = export::default_zip_path(&d.root, self.deck_path.as_deref());
+                let name = def.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "bo-slide.zip".into());
+                let dir = def.parent().map(|p| p.to_path_buf());
+                Task::batch([self.sync(), Task::perform(async move {
+                    let mut f = rfd::AsyncFileDialog::new().set_title("Lưu gói .zip").set_file_name(name).add_filter("Gói slide", &["zip"]);
+                    if let Some(d) = dir { f = f.set_directory(d) }
+                    f.save_file().await.map(|h| h.path().to_path_buf())
+                }, Msg::ZipPicked)])
+            }
+            Msg::ZipPicked(None) => Task::none(),
+            Msg::ZipPicked(Some(p)) => {
+                let r = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.export_zip(&p).map_err(|e| e.to_string())));
+                match r { Some(Ok(p)) => self.toast(format!("Đã lưu {}", p.display())), Some(Err(e)) => self.toast(format!("Không lưu được: {e}")), None => {} }
                 Task::none()
             }
             Msg::RemoteStarted(Ok(Srv(srv))) => {
@@ -865,6 +1100,8 @@ impl App {
         while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
         while let Ok(e) = self.jobs_rx.try_recv() { self.job_event(e); }
         self.remote_tick();
+        if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
+        if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây
         if self.export.as_ref().is_some_and(|x| matches!(x.state, XState::Done(_)) && x.shown_at.elapsed() > Duration::from_secs(12)) { self.export = None }
         if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(3200)) { self.toast = None }
