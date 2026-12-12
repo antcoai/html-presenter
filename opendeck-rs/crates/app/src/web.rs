@@ -15,6 +15,7 @@ use wry::{dpi, http, Rect, WebView, WebViewBuilder};
 static BRIDGE_JS: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/bridge/bridge.js"));
 static BRIDGE_WASM: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/bridge/bridge_bg.wasm"));
 static STAGE_HTML: &str = include_str!("../assets/stage.html");
+static EDIT_HTML: &str = include_str!("../assets/edit.html");
 
 /// Chỗ đặt webview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -74,6 +75,7 @@ fn serve(current: &Current, path: &str, query: Option<&str>) -> http::Response<C
         "/__od/bridge.js" => return respond(200, "text/javascript", Cow::Borrowed(BRIDGE_JS)),
         "/__od/bridge_bg.wasm" => return respond(200, "application/wasm", Cow::Borrowed(BRIDGE_WASM)),
         "/__od/stage.html" => return respond(200, "text/html; charset=utf-8", Cow::Borrowed(STAGE_HTML.as_bytes())),
+        "/__od/edit.html" => return respond(200, "text/html; charset=utf-8", Cow::Borrowed(EDIT_HTML.as_bytes())),
         _ => {}
     }
     let deck = current.read().ok().and_then(|d| d.clone());

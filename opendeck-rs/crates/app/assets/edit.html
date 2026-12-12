@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Chỉnh sửa slide</title>
+<!-- Trình sửa slide: khung slide + cột Thuộc tính. Mọi xử lý nằm trong bridge (Rust → WASM, module editor);
+     trang này chỉ có CSS và khung HTML (chép từ src/ui/editor.css, editor.html, scale.css của bản Electron). -->
+<style>
+:root{
+  --acc:#1a1c1f; --acc2:#2563eb; --acc3:#eef3fe; --sel:#2563eb;
+  --bg:#f6f6f7; --card:#fff; --line:#e6e7e9; --line2:#d3d5d9; --txt:#1a1c1f; --mut:#5a5e66; --mut2:#6f737b;
+  --right:clamp(320px,23.5vw,340px);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;font-size:13px}
+body{display:grid;grid-template-columns:minmax(0,1fr) var(--right);user-select:none;-webkit-user-select:none}
+body.noinsp{grid-template-columns:minmax(0,1fr)}
+body.noinsp .rightCol{display:none}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:text}
+[hidden]{display:none!important}
+
+/* ───── canvas ───── */
+.canvas{position:relative;overflow:hidden;background:#eceef1;min-width:0;min-height:0}
+.stageWrap{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 6px rgba(0,0,0,.1),0 14px 40px rgba(0,0,0,.14);background:#fff}
+#frame{display:block;border:0;background:#fff}
+.overlay{position:absolute;inset:0;pointer-events:none}
+.hover,.sel{position:absolute;display:none;pointer-events:none}
+.hover{outline:calc(1.5px * var(--k,1)) solid rgba(47,111,237,.55)}
+.sel{outline:calc(2px * var(--k,1)) solid var(--sel)}
+.sel.editing{outline-style:dashed}
+.sel .tag{position:absolute;left:0;top:calc(-24px * var(--k,1));font-size:calc(11px * var(--k,1));line-height:calc(20px * var(--k,1));padding:0 calc(7px * var(--k,1));border-radius:calc(4px * var(--k,1));background:var(--sel);color:#fff;white-space:nowrap;font-weight:600}
+.sel .h{position:absolute;width:calc(11px * var(--k,1));height:calc(11px * var(--k,1));background:#fff;border:calc(2px * var(--k,1)) solid var(--sel);border-radius:2px;pointer-events:auto}
+.sel.editing .h,.sel.group .h{display:none}
+.sel.group{outline-style:dashed;outline-width:calc(1.5px * var(--k,1))}
+.sel.multi{display:block;outline-width:calc(2px * var(--k,1))}
+.h.nw{left:0;top:0;transform:translate(-50%,-50%);cursor:nwse-resize}
+.h.ne{right:0;top:0;transform:translate(50%,-50%);cursor:nesw-resize}
+.h.sw{left:0;bottom:0;transform:translate(-50%,50%);cursor:nesw-resize}
+.h.se{right:0;bottom:0;transform:translate(50%,50%);cursor:nwse-resize}
+.h.e{right:0;top:50%;transform:translate(50%,-50%);cursor:ew-resize}
+.h.s{left:50%;bottom:0;transform:translate(-50%,50%);cursor:ns-resize}
+/* đường gióng & khoảng cách đều (kiểu Canva) */
+#guides{position:absolute;inset:0;pointer-events:none;z-index:3}
+.gl{position:absolute;background:#ff2d87}
+.gl.v{width:calc(1px * var(--k,1));margin-left:calc(-.5px * var(--k,1))}
+.gl.h{height:calc(1px * var(--k,1));margin-top:calc(-.5px * var(--k,1))}
+.gl.pg{background:#c026d3}
+.gs{position:absolute;display:flex;align-items:center;justify-content:center}
+.gs.x{height:0;border-top:calc(1px * var(--k,1)) solid #ff2d87}
+.gs.y{width:0;border-left:calc(1px * var(--k,1)) solid #ff2d87;flex-direction:column}
+.gs.x::before,.gs.x::after,.gs.y::before,.gs.y::after{content:'';position:absolute;background:#ff2d87}
+.gs.x::before,.gs.x::after{top:calc(-5px * var(--k,1));width:calc(1px * var(--k,1));height:calc(9px * var(--k,1))}
+.gs.x::before{left:0}.gs.x::after{right:0}
+.gs.y::before,.gs.y::after{left:calc(-5px * var(--k,1));height:calc(1px * var(--k,1));width:calc(9px * var(--k,1))}
+.gs.y::before{top:0}.gs.y::after{bottom:0}
+.gs b{position:relative;font:600 calc(10px * var(--k,1))/1 system-ui,sans-serif;color:#fff;background:#ff2d87;padding:calc(2px * var(--k,1)) calc(5px * var(--k,1));border-radius:calc(8px * var(--k,1));white-space:nowrap}
+.gs.x b{top:calc(-12px * var(--k,1))}
+.gs.y b{left:calc(14px * var(--k,1))}
+.loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:8px;background:rgba(0,0,0,.7);color:#fff;display:none}
+.loading.on{display:block}
+/* khối dùng chung (data-shared) */
+.sel.shared{outline-color:#7c3aed}
+.sel.shared .tag{background:#7c3aed}
+.sel.shared .h{border-color:#7c3aed}
+
+/* ───── cột phải: Thuộc tính ───── */
+.rightCol{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-left:1px solid var(--line);background:#fff;font-size:14px}
+.tabs{flex:none;display:flex;padding:8px 8px 0;gap:4px;border-bottom:1px solid var(--line);background:var(--bg)}
+.tab{flex:1;height:32px;border:0;background:none;border-bottom:2px solid transparent;font-weight:600;color:var(--mut)}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc)}
+.right{flex:1;min-height:0;overflow-y:auto;background:#fff}
+.sec{padding:14px 16px;border-bottom:1px solid #eeeff1}
+.sec h4{margin:0 0 10px;font-size:14px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mut2);display:flex;justify-content:space-between;align-items:center}
+.sec h4 button{border:0;background:none;color:var(--acc);font-size:12.5px;font-weight:600;text-transform:none;letter-spacing:0;padding:0}
+.head1{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.head1 b{font-size:16px}
+.head1 code{font:12px ui-monospace,Menlo,monospace;color:var(--mut);background:#f6f6f7;padding:2px 6px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;background:#fff;font-weight:500}
+.btn:hover{border-color:var(--acc2);color:var(--acc)}
+.btn.danger:hover{border-color:#b42318;color:#b42318}
+.btn.wide{width:100%;justify-content:center}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.acc:hover{background:#3a3c40;color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld > span{font-size:13px;color:var(--mut)}
+.fld input[type=text],.fld input[type=number],.fld select,.fld textarea{width:100%;height:30px;padding:0 8px;border:1px solid var(--line2);border-radius:6px;background:#fff}
+.fld textarea{height:auto;min-height:90px;padding:7px 8px;line-height:1.45;resize:vertical}
+.fld textarea.code{font:12px/1.45 ui-monospace,Menlo,monospace;min-height:64px}
+.fld input:focus,.fld select:focus,.fld textarea:focus{outline:2px solid rgba(37,99,235,.25);border-color:var(--acc2)}
+.full{grid-column:1/-1}
+.seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.seg button{flex:1;height:28px;border:0;background:#fff;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--acc3);color:var(--acc);font-weight:700}
+.colors{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.sw{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.15);cursor:pointer;padding:0}
+.sw.none{background:linear-gradient(135deg,#fff 45%,#d13438 45%,#d13438 55%,#fff 55%)}
+.colors input[type=color]{width:26px;height:24px;border:0;padding:0;background:none;cursor:pointer}
+.tip{font-size:13px;color:var(--mut);line-height:1.45;margin:0}
+.tip b{color:var(--txt)}
+.check{display:flex;align-items:center;gap:8px;margin-top:4px}
+.empty{padding:20px 16px;color:var(--mut);line-height:1.5}
+/* nút căn chỉnh */
+.alignRow{display:flex;gap:3px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.alignRow .ab{width:30px;height:28px;display:grid;place-items:center;border:1px solid var(--line,#dfe2e6);background:#fff;border-radius:6px;cursor:pointer;padding:0;color:inherit}
+.alignRow .ab:hover{background:#f1f4f8;border-color:var(--sel)}
+.alignRow .ab svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.alignRow .sepv{width:1px;height:20px;background:var(--line,#dfe2e6);margin:0 4px}
+.shared-sec h4 code{font:600 11px ui-monospace,Menlo,monospace;text-transform:none;letter-spacing:0;color:#7c3aed;background:#f3eefe;padding:1px 6px;border-radius:4px}
+.shared-sec .warn{color:#b45309}
+.shsug{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px}
+.shsug span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shsug i{color:var(--mut);font-style:normal}
+</style></head>
+<body class="ed">
+<section class="canvas" id="canvas">
+  <div class="stageWrap" id="stageWrap">
+    <iframe id="frame" title="slide"></iframe>
+    <div class="overlay" id="overlay">
+      <div class="hover" id="hoverBox"></div>
+      <div id="multiBox"></div>
+      <div id="guides"></div>
+      <div class="sel" id="selBox">
+        <span class="tag" id="selTag"></span>
+        <i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>
+        <i class="h e" data-h="e"></i><i class="h s" data-h="s"></i>
+      </div>
+    </div>
+  </div>
+  <div class="loading" id="loading">Đang tải slide…</div>
+</section>
+<div class="rightCol" id="rightCol">
+  <div class="tabs">
+    <button class="tab on" data-rtab="props">Thuộc tính</button>
+    <button class="tab" data-rtab="ai" id="tabAi">Trợ lý AI</button>
+  </div>
+  <aside class="right" id="inspector"></aside>
+</div>
+</body></html>

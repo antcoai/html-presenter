@@ -649,9 +649,11 @@ dependencies = [
 name = "bridge"
 version = "0.0.0"
 dependencies = [
+ "edit",
  "js-sys",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -785,6 +787,7 @@ dependencies = [
  "base64 0.22.1",
  "chromiumoxide",
  "deck",
+ "edit",
  "futures",
  "rand 0.9.5",
  "serde",

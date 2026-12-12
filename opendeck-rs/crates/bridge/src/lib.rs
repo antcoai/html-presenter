@@ -5,7 +5,9 @@
 //! - còn lại (`view`): chỉ chuyển phím.
 //! Mọi chế độ: phím → {"kind":"key","key","mods"} và chặn không cho trang tự xử lý
 //! (deck.js trong gói tự chuyển trang bằng mũi tên, sẽ giành quyền với app).
+//! Trang `/__od/edit.html`: trình sửa slide (module `editor`).
 
+pub mod editor;
 pub mod overlay;
 pub mod stage;
 
@@ -72,6 +74,7 @@ fn outline(el: Option<HtmlElement>) {
 pub fn ready() {
     let path = web_sys::window().and_then(|w| w.location().pathname().ok()).unwrap_or_default();
     if path == "/__od/stage.html" { post(r#"{"kind":"stage-ready"}"#) }
+    if path == "/__od/edit.html" { post(r#"{"kind":"edit-ready"}"#) }
 }
 
 #[wasm_bindgen(start)]
@@ -79,7 +82,11 @@ pub fn start() -> Result<(), JsValue> {
     let win = web_sys::window().ok_or("không có window")?;
     let doc = win.document().ok_or("không có document")?;
     let search = win.location().search().unwrap_or_default();
-    if win.location().pathname().unwrap_or_default() == "/__od/stage.html" { return stage::boot(&search) }
+    let path = win.location().pathname().unwrap_or_default();
+    if path == "/__od/stage.html" { return stage::boot(&search) }
+    if path == "/__od/edit.html" { return editor::boot(&search) }
+    // slide trong khung của trình sửa (?hpedit): trang edit.html lo hết sự kiện
+    if search.contains("hpedit") { return Ok(()) }
     let mode = mode_from_query(&search);
 
     let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
