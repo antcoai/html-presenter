@@ -5,6 +5,14 @@
 // (prefetch) — bấm next là đổi ngay, không chờ tải/giải mã font/ảnh.
 (function () {
   const views = new Set();
+  /** Kiểu chuyển slide: [khung mới, khung cũ] */
+  const MOVES = {
+    slide: [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(-30%)', opacity: 0 }]],
+    zoom: [[{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }]],
+    push: [[{ transform: 'translateY(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateY(-40%) scale(.94)', opacity: .4 }]],
+    wipe: [[{ clipPath: 'polygon(0 0,0 0,-25% 100%,-25% 100%)' }, { clipPath: 'polygon(0 0,125% 0,100% 100%,-25% 100%)' }], [{ transform: 'none' }, { transform: 'scale(1.06)' }]],
+    iris: [[{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], [{ transform: 'none' }, { transform: 'scale(.96)' }]],
+  };
   const doc = f => { try { return f.contentDocument; } catch { return null; } };
 
   /** Dừng hẳn một slide (ảnh xem trước): hiệu ứng CSS, video, hẹn giờ, vòng lặp rAF. */
@@ -64,6 +72,7 @@
       this.front = this.a; this.back = this.b;
       host.appendChild(this.stage);
       this.file = null; this.pending = null; this.want = null; this.busy = false;
+      this._step = this.o.mode === 'final' ? 9999 : 0;
       this.ro = new ResizeObserver(() => this.fit());
       this.ro.observe(host);
       this.fit();
@@ -80,14 +89,14 @@
         if (f === this.back) holdMedia(f);
         // Slide không theo giao thức "ready": coi là sẵn sàng sau khi tải xong + chờ font.
         clearTimeout(f._lt);
-        f._lt = setTimeout(() => this.isReady(f), 900);
+        f._lt = setTimeout(() => this.isReady(f), 300);
       });
       this.stage.appendChild(f);
       return f;
     }
     load(f, file) {
       clearTimeout(f._lt);
-      f._file = file; f._ready = false; f._frozen = false;
+      f._file = file; f._ready = false; f._frozen = false; f._steps = 0;
       const url = this.o.base + encodeURI(file);
       navFrame(f, url);
     }
@@ -101,6 +110,7 @@
     /** Hiện slide. transition: ''|'fade'|'slide'|'zoom'|'none'; dur: giây (tuỳ chọn). */
     show(file, transition, dur) {
       if (file === (this.pending ?? this.file)) return;
+      if (this.done) this.done();
       this.pending = file; this.trans = transition || ''; this.dur = +dur || 0; this.t0 = performance.now();
       clearTimeout(this.timer);
       if (this.back._file === file && !this.busy) {
@@ -117,6 +127,8 @@
       if (!file || this.busy || this.pending !== null) return;
       if (this.back._file !== file || this.back._frozen) this.load(this.back, file);
     }
+    /** Gỡ hẳn (trước khi dựng khung khác): không để khung cũ chạy ngầm. */
+    destroy() { clearTimeout(this.timer); this.ro.disconnect(); views.delete(this); this.stage.remove(); }
     clear() {
       this.pending = null; this.file = null; this.want = null;
       for (const f of [this.a, this.b]) { navFrame(f, ''); f._file = null; f._ready = false; f.classList.remove('on'); }
@@ -135,49 +147,72 @@
       this.file = this.pending; this.pending = null;
       (window.__svLog = window.__svLog || []).push({ file: this.file, ms: Math.round(performance.now() - this.t0) });
       const old = this.front, nu = this.back;
-      const t = this.o.fade ? this.trans : 'none', ms = Math.round((this.dur || (t === 'slide' || t === 'zoom' ? 0.6 : 0)) * 1000);
+      const t = this.o.fade ? this.trans : 'none', ms = Math.round((this.dur || (MOVES[t] ? 0.7 : 0)) * 1000);
       releaseMedia(nu);
       holdMedia(old);
       this.busy = true;
-      if ((t === 'slide' || t === 'zoom') && nu.animate) {
+      if (MOVES[t] && nu.animate) {
         nu.style.transition = old.style.transition = 'none';
         nu.classList.add('on');
         const E = { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' };
-        const K = t === 'slide'
-          ? [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(-30%)', opacity: 0 }]]
-          : [[{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }]];
+        const K = MOVES[t];
         old.style.zIndex = 0; nu.style.zIndex = 1;
         nu.animate(K[0], E);
-        old.animate(K[1], E).onfinish = () => old.classList.remove('on');
+        old.animate(K[1], { ...E, fill: 'forwards' });
       } else if (t === 'none') {
         nu.style.transition = old.style.transition = 'none';
         nu.classList.add('on'); old.classList.remove('on');
       } else {
-        if (ms) nu.style.transition = old.style.transition = `opacity ${ms}ms ease`;
-        nu.classList.add('on'); old.classList.remove('on');
+        // slide mới mờ dần hiện lên TRÊN slide cũ (cũ giữ nguyên tới khi bị che hết) — không bị tối đi giữa chừng
+        if (ms) nu.style.transition = `opacity ${ms}ms ease`;
+        old.style.zIndex = 0; nu.style.zIndex = 1;
+        nu.classList.add('on');
       }
+      // kết thúc chuyển cảnh: gọi khi hết giờ, hoặc ngay khi người dùng bấm tiếp giữa chừng
+      const timer = setTimeout(() => this.done && this.done(), Math.max(ms, t === 'none' ? 0 : 500) + 40);
+      this.done = () => {
+        this.done = null; clearTimeout(timer);
+        nu.style.transition = old.style.transition = 'none';
+        for (const f of [nu, old]) if (f.getAnimations) f.getAnimations().forEach(a => a.cancel());
+        nu.classList.add('on'); old.classList.remove('on');
+        void nu.offsetWidth;
+        nu.style.transition = old.style.transition = ''; nu.style.zIndex = old.style.zIndex = '';
+      };
       [this.front, this.back] = [this.back, this.front];
+      this._step = this.o.mode === 'final' ? 9999 : 0;
+      if (this.o.onSteps) this.o.onSteps(nu._steps || 0);
       this.play();
       if (this.o.freeze) { const f = nu; setTimeout(() => { if (this.front === f) freezeFrame(f); }, 3500); }
       const wait = Math.max(ms, 450) + 250;
       setTimeout(() => {
-        nu.style.transition = old.style.transition = ''; nu.style.zIndex = old.style.zIndex = '';
         if (this.back !== old || this.pending !== null) return;
         this.busy = false;
         if (this.want && this.want !== this.file) this.prefetch(this.want);
         else if (this.want !== this.file) { old.removeAttribute('src'); old._file = null; old._ready = false; }
       }, wait);
     }
-    post(f) { try { f.contentWindow.postMessage({ deck: 'play' }, '*'); } catch {} }
+    post(f) {
+      try {
+        f.contentWindow.postMessage({ deck: 'play' }, '*');
+        f.contentWindow.postMessage({ deck: 'step', step: this._step }, '*');
+      } catch {}
+    }
     play() { this.post(this.front); }
+    setStep(step) {
+      this._step = this.o.mode === 'final' ? 9999 : Math.max(0, Number(step) || 0);
+      try { this.front.contentWindow.postMessage({ deck: 'step', step: this._step }, '*'); } catch {}
+    }
     owns(src) { return src === this.a.contentWindow ? this.a : src === this.b.contentWindow ? this.b : null; }
     onMessage(e) {
       const f = this.owns(e.source);
       if (!f) return false;
       const d = e.data || {};
       if (d.deck === 'ready') {
-        if (f === this.front && this.pending === null) this.play();
-        else this.isReady(f);
+        f._steps = Math.max(0, Number(d.steps) || 0);
+        if (f === this.front && this.pending === null) {
+          if (this.o.onSteps) this.o.onSteps(f._steps);
+          this.play();
+        } else this.isReady(f);
       } else if (d.deck === 'nav' && this.o.onNav && f === this.front) this.o.onNav(d.delta);
       return true;
     }

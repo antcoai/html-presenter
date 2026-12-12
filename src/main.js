@@ -16,6 +16,8 @@ const { Gamma } = require('./gamma');
 const { library, trash } = require('./lib/library');
 const { pickDisplays } = require('./lib/displays');
 const { keyAction } = require('./lib/keys');
+const { RemoteServer, exportQaMarkdown } = require('./lib/remote');
+const { TunnelManager } = require('./lib/tunnel');
 
 const isMac = process.platform === 'darwin';
 const OFF = !!process.env.HP_SHOT; // chế độ tự kiểm tra: vẽ ngoài màn hình, chụp ảnh
@@ -39,22 +41,54 @@ const editor = new DeckEditor({
 });
 const st = {
   index: 0, screen: null, showing: false, single: false, view: 'audience', // view: màn đang hiện khi chỉ có 1 màn
-  timer: { running: false, startedAt: 0, acc: 0 },
+  timer: { running: false, startedAt: 0, acc: 0, targetMs: 0 },
+  step: 0, stepTotal: 0, draw: { mode: null, color: '#ff3b30' },
+  // Khán giả (từ PR #1 của duchieutrinh): QR trên màn chiếu, hỏi đáp, cảm xúc, bình chọn
+  maxReached: 0, audienceQr: 'hidden', // 'hidden' | 'pill' | 'card'
+  qaOpen: true, reactionsOn: true, qaList: [], poll: null,
 };
+let pollVoters = new Set();
 let digits = '', digitsTimer = null, gridOpen = false;
 let win = { home: null, editor: null, audience: null, presenter: null };
 
 // ───────────────────────── Tuỳ chọn ─────────────────────────
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
-let prefs = { recent: [], audienceDisplayId: null, swapped: false, notesSize: 22 };
+let prefs = { recent: [], audienceDisplayId: null, swapped: false, notesSize: 22, audienceQrPos: { x: 0.92, y: 0.88 } };
 function loadPrefs() { try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {} }
 function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 2)); } catch {} }
 
 // ───────────────────────── Gửi trạng thái ─────────────────────────
 function allWins() { return Object.values(win).filter(w => w && !w.isDestroyed()); }
 function send(ch, ...a) { allWins().forEach(w => w.webContents.send(ch, ...a)); }
-function snapshot() { return { ...st, timer: { ...st.timer }, total: deck ? deck.slides.length : 0, digits }; }
-function broadcast() { send('state', snapshot()); }
+function snapshot() {
+  return {
+    ...st, timer: { ...st.timer }, draw: { ...st.draw }, total: deck ? deck.slides.length : 0, digits, lang: 'vi',
+    qaList: st.qaList.map(q => ({ ...q })), poll: st.poll ? { ...st.poll, options: st.poll.options.map(o => ({ ...o })) } : null,
+  };
+}
+function broadcast() { st.maxReached = Math.max(st.maxReached, st.index); send('state', snapshot()); remote.broadcast(); }
+// ───── Khán giả xem qua QR: máy chủ trong mạng LAN (+ đường hầm Cloudflare nếu muốn ra Internet) ─────
+const remote = new RemoteServer({
+  getDeck: () => deck,
+  getState: () => snapshot(),
+  onCmd: (type, arg) => run(type, arg),
+  onReaction: r => { if (st.showing && st.reactionsOn) send('reaction', r); },
+  onQaSubmit: q => {
+    st.qaList.unshift({ id: crypto.randomBytes(4).toString('hex'), author: q.author, text: q.text, at: Date.now(), answered: false, spotlight: false });
+    if (st.qaList.length > 200) st.qaList.length = 200;
+    broadcast();
+  },
+  onPollVote: (i, voter) => {
+    if (!st.poll || !st.poll.open || !Number.isInteger(i) || i < 0 || i >= st.poll.options.length || pollVoters.has(voter)) return false;
+    pollVoters.add(voter); st.poll.options[i].votes++; broadcast(); return true;
+  },
+  onClientsChange: info => send('remote', info),
+});
+const tunnel = new TunnelManager({
+  userDataDir: app.getPath(OFF ? 'temp' : 'userData'),
+  onStatus: info => { remote.setPublicBase(info.url || null); send('tunnel', info); send('remote', remote.status()); },
+});
+async function ensureRemote() { if (!remote.server) { const info = await remote.start(); send('remote', info); return info; } return remote.status(); }
 function deckInfo() {
   if (!deck) return null;
   const { root, title, size, slides, source, id, zip } = deck;
@@ -82,7 +116,7 @@ async function openPackage(p) {
   if (dir !== p) d.zip = p;
   deck = d;
   thumbMap.clear();
-  st.index = 0; st.screen = null;
+  st.index = 0; st.maxReached = 0; st.screen = null;
   prefs.recent = [{ path: p, title: d.title, count: d.slides.length },
     ...prefs.recent.filter(r => r.path !== p)].slice(0, 60);
   savePrefs();
@@ -183,7 +217,9 @@ async function makeThumbsNow(d, files) {
 function go(n) {
   if (!deck) return;
   const total = deck.slides.length;
-  st.index = Math.max(0, Math.min(total - 1, n));
+  const to = Math.max(0, Math.min(total - 1, n));
+  if (to !== st.index) { st.step = 0; st.stepTotal = 0; }
+  st.index = to;
   st.screen = null;
   if (st.showing && !st.timer.running && st.timer.acc === 0) timerStart();
   broadcast();
@@ -197,10 +233,18 @@ function run(type, arg) {
     case 'next':
       if (st.screen === 'end') endShow();
       else if (st.screen) { st.screen = null; broadcast(); }
+      else if (st.showing && st.step < st.stepTotal) { st.step++; broadcast(); }
       else if (st.showing && st.index === deck.slides.length - 1) { st.screen = 'end'; broadcast(); }
       else go(st.index + 1);
       break;
-    case 'prev': if (st.screen) { st.screen = null; broadcast(); } else go(st.index - 1); break;
+    case 'prev': if (st.screen) { st.screen = null; broadcast(); } else if (st.showing && st.step > 0) { st.step--; broadcast(); } else go(st.index - 1); break;
+    // hiện từng bước trong slide (data-step), màn chiếu báo số bước của slide đang hiện
+    case 'stepTotal': st.stepTotal = Math.max(0, Number(arg) || 0); if (st.step > st.stepTotal) st.step = st.stepTotal; broadcast(); break;
+    case 'timerTarget': st.timer.targetMs = Math.max(0, Number(arg) || 0); broadcast(); break;
+    case 'laser': st.draw.mode = st.draw.mode === 'laser' ? null : 'laser'; broadcast(); break;
+    case 'pen': st.draw.mode = st.draw.mode === 'pen' ? null : 'pen'; broadcast(); break;
+    case 'drawColor': st.draw.color = String(arg || '#ff3b30').slice(0, 20); broadcast(); break;
+    case 'clearInk': { const c = { type: 'clear' }; send('draw-event', c); remote.broadcastDraw(c); break; }
     case 'goto': go(Number(arg)); break;
     case 'first': go(0); break;
     case 'last': go(deck.slides.length - 1); break;
@@ -215,7 +259,24 @@ function run(type, arg) {
     case 'edit': openEditor(arg); break;
     case 'end': endShow(); break;
     case 'timerToggle': st.timer.running ? timerPause() : timerStart(); broadcast(); break;
-    case 'timerReset': st.timer = { running: st.timer.running, startedAt: Date.now(), acc: 0 }; broadcast(); break;
+    case 'timerReset': st.timer = { ...st.timer, startedAt: Date.now(), acc: 0 }; broadcast(); break;
+    case 'audienceQrMode': st.audienceQr = ['hidden', 'pill', 'card'].includes(arg) ? arg : 'hidden'; if (st.audienceQr !== 'hidden') ensureRemote(); broadcast(); break;
+    case 'audienceQrCycle': st.audienceQr = { hidden: 'card', card: 'pill', pill: 'hidden' }[st.audienceQr] || 'hidden'; if (st.audienceQr !== 'hidden') ensureRemote(); broadcast(); break;
+    case 'qaToggle': st.qaOpen = !st.qaOpen; broadcast(); break;
+    case 'reactionsToggle': st.reactionsOn = !st.reactionsOn; broadcast(); break;
+    case 'qaAnswer': { const q = st.qaList.find(x => x.id === arg); if (q) { q.answered = !q.answered; if (q.answered) q.spotlight = false; broadcast(); } break; }
+    case 'qaSpotlight': { const t = st.qaList.find(x => x.id === arg), on = t ? !t.spotlight : false; st.qaList.forEach(x => { x.spotlight = x.id === arg ? on : false; }); broadcast(); break; }
+    case 'qaDelete': st.qaList = st.qaList.filter(x => x.id !== arg); broadcast(); break;
+    case 'pollCreate': {
+      const question = String(arg && arg.question || '').trim();
+      const opts = (Array.isArray(arg && arg.options) ? arg.options : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 4);
+      if (!question || opts.length < 2) break;
+      pollVoters.clear(); st.poll = { id: crypto.randomBytes(4).toString('hex'), question, options: opts.map(text => ({ text, votes: 0 })), open: true, showOnAudience: true };
+      broadcast(); break;
+    }
+    case 'pollToggleShow': if (st.poll) { st.poll.showOnAudience = !st.poll.showOnAudience; broadcast(); } break;
+    case 'pollClose': if (st.poll) { st.poll.open = false; broadcast(); } break;
+    case 'pollClear': pollVoters.clear(); st.poll = null; broadcast(); break;
     case 'notesSize': prefs.notesSize = Math.max(14, Math.min(48, Number(arg))); savePrefs(); send('prefs', prefs); break;
   }
 }
@@ -300,7 +361,9 @@ function startShow(from = 0) {
   if (!deck) return;
   if (st.showing) { go(from); return; }
   st.showing = true; st.view = 'audience';
-  st.timer = { running: false, startedAt: 0, acc: 0 };
+  st.timer = { running: false, startedAt: 0, acc: 0, targetMs: st.timer.targetMs || 0 };
+  st.step = 0; st.stepTotal = 0; st.draw = { mode: null, color: st.draw.color || '#ff3b30' };
+  st.maxReached = 0; st.audienceQr = 'hidden'; if (st.poll) st.poll.showOnAudience = false;
   st.index = Math.max(0, Math.min(deck.slides.length - 1, from)); st.screen = null;
 
   win.audience = new BrowserWindow({
@@ -364,6 +427,7 @@ function swapDisplays() {
 function endShow() {
   if (!st.showing) return;
   st.showing = false; gridOpen = false; timerPause();
+  st.audienceQr = 'hidden'; tunnel.stop(); remote.stop().then(info => send('remote', info));
   for (const k of ['audience', 'presenter']) {
     const w = win[k]; win[k] = null;
     if (w && !w.isDestroyed()) { if (isMac) w.setSimpleFullScreen(false); w.destroy(); }
@@ -427,7 +491,27 @@ function buildMenu() {
 }
 
 // ───────────────────────── IPC ─────────────────────────
-ipcMain.handle('init', () => ({ deck: deckInfo(), state: snapshot(), thumbs: thumbsArr(), displays: displaysInfo(), prefs, platform: process.platform }));
+ipcMain.handle('init', () => ({ deck: deckInfo(), state: snapshot(), thumbs: thumbsArr(), displays: displaysInfo(), prefs, platform: process.platform, remote: remote.status(), tunnel: tunnel.status() }));
+ipcMain.handle('set-qr-pos', (_e, pos) => {
+  if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) { prefs.audienceQrPos = { x: Math.max(0.05, Math.min(0.95, pos.x)), y: Math.max(0.05, Math.min(0.95, pos.y)) }; savePrefs(); send('prefs', prefs); }
+  return prefs;
+});
+ipcMain.handle('export-qa', async () => {
+  if (!st.qaList.length) return { ok: false, error: 'Chưa có câu hỏi nào' };
+  const r = await dialog.showSaveDialog(win.presenter || win.home, { defaultPath: (deck ? path.basename(deck.root) : 'qa') + '-hoi-dap.md', filters: [{ name: 'Markdown', extensions: ['md'] }] });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  fs.writeFileSync(r.filePath, exportQaMarkdown(st.qaList, deck && deck.title, 'vi'), 'utf8');
+  return { ok: true, path: r.filePath, count: st.qaList.length };
+});
+ipcMain.handle('remote-info', () => remote.status());
+ipcMain.handle('remote-toggle', async () => {
+  if (remote.server) { tunnel.stop(); st.audienceQr = 'hidden'; const info = await remote.stop(); send('remote', info); broadcast(); return info; }
+  const info = await remote.start(); send('remote', info); return info;
+});
+ipcMain.handle('tunnel-info', () => tunnel.status());
+ipcMain.handle('tunnel-download', () => tunnel.download());
+ipcMain.handle('tunnel-toggle', async () => { if (tunnel.state.running || tunnel.state.starting) return tunnel.stop(); const r = await ensureRemote(); return tunnel.start(r.port); });
+ipcMain.handle('tunnel-custom', async (_e, url) => { if (String(url || '').trim()) await ensureRemote(); return tunnel.setCustomUrl(url); });
 ipcMain.handle('open-dialog', () => openDialog());
 ipcMain.handle('open-path', (_e, p) => tryOpen(p));
 ipcMain.handle('forget-recent', (_e, p) => { prefs.recent = prefs.recent.filter(r => r.path !== p); savePrefs(); buildMenu(); return prefs; });
@@ -440,6 +524,7 @@ ipcMain.on('dim-frame', (e, on) => {
     else w.setTitleBarOverlay(on ? { color: '#797e88', symbolColor: '#141925' } : { color: '#fbfbfb', symbolColor: '#1a1c1f' });
   } catch {}
 });
+ipcMain.on('draw-event', (_e, ev) => { send('draw-event', ev); remote.broadcastDraw(ev); });
 ipcMain.on('select', (_e, i) => { if (deck && !st.showing) { st.index = Math.max(0, Math.min(deck.slides.length - 1, i)); broadcast(); } });
 
 // ───────────────────────── Chỉnh sửa ─────────────────────────
@@ -557,6 +642,21 @@ ipcMain.handle('video', ed((name, args) => videos.api(name, args)));
 // ───────────────────────── Gamma (thử): tạo slide bằng API Gamma ─────────────────────────
 let gamma = null;
 const gammaOf = () => gamma || (gamma = new Gamma({ dataDir: app.getPath(OFF ? 'temp' : 'userData'), outDir: path.join(decksDir(), 'gamma') }));
+ipcMain.handle('gamma', ed(async (name, [a] = []) => {
+  const g = gammaOf();
+  switch (name) {
+    case 'state': return { hasKey: !!g.key(), prefs: g.prefs() };
+    case 'setPrefs': return { prefs: g.setPrefs(a || {}) };
+    case 'setKey': g.setKey(a); if (a) await g.me(); return { hasKey: !!g.key() };
+    case 'themes': return { list: await g.themes(a || '') };
+    case 'generate': return { job: await g.generate(a || {}, v => send('gamma', v)) };
+    case 'cancel': g.cancel(a); return {};
+    case 'open': if (!g.owns(a)) throw new Error('Không mở được link này'); shell.openExternal(a); return {};
+    case 'openFile': if (!g.owns(a)) throw new Error('Không mở được file này'); { const e = await shell.openPath(a); if (e) throw new Error(e); } return {};
+    case 'show': if (!g.owns(a)) throw new Error('Không mở được file này'); shell.showItemInFolder(a); return {};
+    default: throw new Error('Không có lệnh ' + name);
+  }
+}));
 ipcMain.handle('video:save', ed(async id => {
   const m = videos.meta(id), src = videos.file(id, 'video.mp4');
   if (!src) throw new Error('Video chưa xong');

@@ -20,6 +20,7 @@ module.exports = async function selftest(h) {
   if (process.env.HP_EXPORTTEST) { try { await wait(2500); const { exportDeck } = require('./export/service'); for (const kind of ['pdf', 'pptx', 'html']) { const out = path.join(process.env.HP_SHOT, 'xuat.' + kind); await exportDeck({ kind, deck: h.deck(), openPage: h.recordPage, out, signal: new AbortController().signal, onProgress() {} }); console.log('EXPORT', kind, fs.statSync(out).size); } } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_VIDEOTEST) { try { await videoTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_EDITTEST2) { try { await editTest2(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
+  if (process.env.HP_QRTEST) { try { await qrTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   if (process.env.HP_EDITTEST) { try { await editTest(h, shot); } catch (e) { console.log('SELFTEST-ERROR', e.stack); } app.exit(0); return; }
   try {
     await wait(1500);
@@ -254,4 +255,18 @@ async function videoTest(h, shot) {
   console.log('PLAY', await ev(`new Promise(r => { vVideo.currentTime = 4; setTimeout(() => r([vVideo.duration, vVideo.currentTime, vVideo.videoWidth, vVideo.error && vVideo.error.message].join()), 1200); })`));
   await shot(w, 'video-play');
   if (!process.env.HP_KEEP) await h.videos.api('remove', [r.id]);
+}
+
+// QR khán giả: bật thẻ QR trên màn chiếu, mở bảng "Điện thoại / QR" ở màn người trình bày
+async function qrTest(h, shot) {
+  await wait(2500);
+  h.run('start', 1); await wait(2000);
+  h.win.presenter.setContentSize(1440, 860);
+  h.run('audienceQrMode', 'card'); await wait(2500);
+  await shot(h.win.audience, 'qr-audience-card');
+  await h.win.presenter.webContents.executeJavaScript("document.getElementById('bRemote').click()"); await wait(1500);
+  await shot(h.win.presenter, 'qr-presenter-pop');
+  h.run('audienceQrMode', 'pill'); await wait(1500);
+  await shot(h.win.audience, 'qr-audience-pill');
+  h.run('end');
 }

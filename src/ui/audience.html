@@ -20,46 +20,261 @@
         padding:12px 26px;border-radius:12px;background:rgba(20,20,20,.86);color:#fff;
         font:600 34px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
   #jump.on{display:block}
+  .sv-stage .ink-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+  .sv-stage .laser-dot{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:radial-gradient(circle,#fff 0%,#ff3b30 45%,rgba(255,59,48,0) 75%);box-shadow:0 0 22px 8px rgba(255,59,48,.85);pointer-events:none;z-index:21;display:none}
+  #click.drawing{cursor:crosshair}
+  #click.lasering{cursor:none}
   body.idle, body.idle *{cursor:none!important}
+
+  /* ───── Floating QR Widget (3 states: hidden / pill / card) ───── */
+  #qrFloat{position:fixed;z-index:15;display:none;user-select:none;-webkit-user-select:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:grab;touch-action:none}
+  #qrFloat:active{cursor:grabbing}
+  #qrFloat.pill{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(18,20,22,.82);color:#fff;border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);opacity:.28;transition:opacity .2s,transform .15s;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  #qrFloat.pill:hover{opacity:.95;transform:scale(1.03)}
+  #qrFloat.pill svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+  #qrFloat.card{display:flex;flex-direction:column;gap:8px;width:236px;padding:12px;border-radius:16px;background:rgba(20,22,25,.92);color:#fff;border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(12px);box-shadow:0 18px 46px rgba(0,0,0,.55)}
+  .qrHead{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:700;letter-spacing:.02em;color:#d6ece5}
+  .qrBtns{display:flex;gap:4px}
+  .qrBtns button{width:24px;height:24px;border-radius:6px;border:0;background:rgba(255,255,255,.12);color:#fff;font-size:13px;cursor:pointer;line-height:1}
+  .qrBtns button:hover{background:rgba(255,255,255,.25)}
+  .qrImg{width:100%;aspect-ratio:1/1;border-radius:10px;background:#fff;padding:6px;overflow:hidden}
+  .qrImg svg{width:100%;height:100%;display:block;stroke:none!important;stroke-width:0!important;fill:none}
+  .qrUrl{font:10.5px ui-monospace,Menlo,monospace;color:#b8c2c5;word-break:break-all;text-align:center;line-height:1.35}
+
+  /* ───── Reactions, Q&A Spotlight & Live Poll ───── */
+  #reactLayer{position:fixed;inset:0;z-index:12;pointer-events:none;overflow:hidden}
+  .react-bubble{position:absolute;bottom:26px;font-size:52px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45));animation:hp-float 2.6s cubic-bezier(.2,.7,.3,1) forwards}
+  @keyframes hp-float{0%{opacity:0;transform:translateY(16px) scale(.7)}15%{opacity:1;transform:translateY(-20px) scale(1.08)}100%{opacity:0;transform:translateY(-280px) scale(.92)}}
+
+  .stageCard{position:fixed;z-index:14;display:none;pointer-events:none;max-width:min(620px,46vw);padding:18px 22px;border-radius:18px;background:rgba(14,22,24,.9);color:#fff;border:1px solid rgba(127,220,193,.35);backdrop-filter:blur(12px);box-shadow:0 20px 50px rgba(0,0,0,.55);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+  .stageCard.on{display:block}
+  #qaSpot{left:36px;bottom:34px}
+  #qaSpot .tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7fdcc1;margin-bottom:6px}
+  #qaSpot .txt{font-size:24px;font-weight:600;line-height:1.35}
+  #qaSpot .who{margin-top:8px;font-size:14px;color:#a9b8ba}
+
+  #pollSpot{left:36px;top:32px;min-width:380px}
+  #pollSpot .tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7fdcc1;margin-bottom:6px}
+  #pollSpot .q{font-size:22px;font-weight:700;margin-bottom:12px;line-height:1.3}
+  .pbar{margin-top:8px}
+  .pbar .row{display:flex;justify-content:space-between;font-size:15px;margin-bottom:4px}
+  .pbar .tr{height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+  .pbar .fl{height:100%;border-radius:999px;background:linear-gradient(90deg,#18705f,#7fdcc1);transition:width .35s ease}
 </style>
 </head>
 <body class="idle">
 <div id="view"></div>
 <div id="click" title=""></div>
 <div id="cover"></div>
+<div id="reactLayer"></div>
+<div id="qaSpot" class="stageCard"><div class="tag" id="qaSpotTag">Q&amp;A</div><div class="txt" id="qaSpotTxt"></div><div class="who" id="qaSpotWho"></div></div>
+<div id="pollSpot" class="stageCard"><div class="tag" id="pollSpotTag">Bình chọn</div><div class="q" id="pollSpotQ"></div><div id="pollSpotOpts"></div></div>
+<div id="qrFloat"></div>
 <script src="slideview.js"></script>
 <script>
 (async () => {
   const init = await hp.init();
-  let deck = init.deck, view = null;
+  let deck = init.deck, view = null, curState = init.state, prefs = init.prefs || {}, remoteInfo = init.remote || { running: false };
+  let inkCanvas = null, inkCtx = null, laserDot = null, drawDown = false, lastPt = null;
+  const esc = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function placeQrFloat() {
+    const el = document.getElementById('qrFloat');
+    if (!el || el.style.display === 'none') return;
+    const pos = prefs.audienceQrPos || { x: 0.92, y: 0.88 };
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const w = el.offsetWidth || 200, h = el.offsetHeight || 40;
+    const x = Math.max(12, Math.min(vw - w - 12, Math.round(pos.x * vw - w / 2)));
+    const y = Math.max(12, Math.min(vh - h - 12, Math.round(pos.y * vh - h / 2)));
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+  }
+  addEventListener('resize', placeQrFloat);
+
+  function renderQrFloat() {
+    const el = document.getElementById('qrFloat');
+    const mode = curState && curState.audienceQr || 'hidden';
+    const en = (curState && curState.lang) === 'en';
+    if (mode === 'hidden' || !remoteInfo.running) {
+      el.className = '';
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = '';
+    if (mode === 'pill') {
+      el.className = 'pill';
+      el.innerHTML = `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"/></svg><span>${en ? 'Join Live' : 'Quét QR xem'} (${remoteInfo.audienceCount || 0})</span>`;
+    } else {
+      el.className = 'card';
+      el.innerHTML = `<div class="qrHead"><span>${en ? 'Scan to view & ask' : 'Quét mã để xem & hỏi'} (${remoteInfo.audienceCount || 0})</span>
+        <div class="qrBtns"><button id="qrMin" title="${en ? 'Minimize' : 'Thu gọn'}">—</button><button id="qrHide" title="${en ? 'Hide' : 'Ẩn'}">×</button></div></div>
+        <div class="qrImg">${remoteInfo.audienceQrSvg}</div>
+        <div class="qrUrl">${esc(remoteInfo.audienceUrl)}</div>`;
+      el.querySelector('#qrMin').onclick = e => { e.stopPropagation(); hp.cmd('audienceQrMode', 'pill'); };
+      el.querySelector('#qrHide').onclick = e => { e.stopPropagation(); hp.cmd('audienceQrMode', 'hidden'); };
+    }
+    requestAnimationFrame(placeQrFloat);
+  }
+
+  (() => {
+    const el = document.getElementById('qrFloat');
+    let drag = null;
+    el.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault(); e.stopPropagation();
+      const r = el.getBoundingClientRect();
+      drag = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+    });
+    addEventListener('mousemove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
+      if (!drag.moved) return;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const x = Math.max(12, Math.min(vw - el.offsetWidth - 12, drag.ox + dx));
+      const y = Math.max(12, Math.min(vh - el.offsetHeight - 12, drag.oy + dy));
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+    });
+    addEventListener('mouseup', () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      if (d.moved) {
+        const r = el.getBoundingClientRect();
+        const nx = (r.left + r.width / 2) / window.innerWidth;
+        const ny = (r.top + r.height / 2) / window.innerHeight;
+        prefs.audienceQrPos = { x: nx, y: ny };
+        hp.setQrPos(prefs.audienceQrPos);
+      } else if (curState && curState.audienceQr === 'pill') {
+        hp.cmd('audienceQrMode', 'card');
+      }
+    });
+  })();
+
+  function renderEngagement(s) {
+    const en = s.lang === 'en';
+    const spot = (s.qaList || []).find(q => q.spotlight);
+    const qb = document.getElementById('qaSpot');
+    qb.classList.toggle('on', !!spot);
+    if (spot) {
+      document.getElementById('qaSpotTag').textContent = en ? 'Audience Question' : 'Câu hỏi khán giả';
+      document.getElementById('qaSpotTxt').textContent = spot.text;
+      document.getElementById('qaSpotWho').textContent = '— ' + (spot.author || (en ? 'Anonymous' : 'Ẩn danh'));
+    }
+
+    const p = s.poll;
+    const pb = document.getElementById('pollSpot');
+    pb.classList.toggle('on', !!(p && p.showOnAudience));
+    if (p && p.showOnAudience) {
+      const totalV = p.options.reduce((sum, o) => sum + o.votes, 0) || 0;
+      document.getElementById('pollSpotTag').textContent = (en ? 'Live Poll' : 'Bình chọn trực tiếp') + ` (${totalV})`;
+      document.getElementById('pollSpotQ').textContent = p.question;
+      document.getElementById('pollSpotOpts').innerHTML = p.options.map(o => {
+        const pct = totalV ? Math.round((o.votes / totalV) * 100) : 0;
+        return `<div class="pbar"><div class="row"><span>${esc(o.text)}</span><b>${pct}% (${o.votes})</b></div><div class="tr"><div class="fl" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    }
+  }
+
+  function spawnReaction(r) {
+    if (!curState || curState.reactionsOn === false) return;
+    const layer = document.getElementById('reactLayer');
+    if (layer.children.length > 20) layer.firstChild.remove();
+    const b = document.createElement('div');
+    b.className = 'react-bubble';
+    b.textContent = r.emoji;
+    b.style.right = (32 + Math.round(Math.random() * 140)) + 'px';
+    layer.appendChild(b);
+    setTimeout(() => b.remove(), 2700);
+  }
 
   function build(d) {
     deck = d;
-    document.getElementById('view').innerHTML = '';
+    if (view) view.destroy();
     view = new SlideView(document.getElementById('view'), {
       W: d.size[0], H: d.size[1], base: d.base,
       onNav: delta => hp.cmd(delta > 0 ? 'next' : 'prev'),
+      onSteps: n => hp.cmd('stepTotal', n),
     });
+    inkCanvas = document.createElement('canvas');
+    inkCanvas.className = 'ink-layer';
+    inkCanvas.width = d.size[0]; inkCanvas.height = d.size[1];
+    inkCtx = inkCanvas.getContext('2d');
+    laserDot = document.createElement('div');
+    laserDot.className = 'laser-dot';
+    view.stage.appendChild(inkCanvas);
+    view.stage.appendChild(laserDot);
   }
   function apply(s) {
+    curState = s;
     if (!deck) return;
     const sl = deck.slides[s.index], nx = deck.slides[s.index + 1];
     view.show(sl.file, sl.transition, sl.transitionDuration);
+    view.setStep(s.step);
     view.prefetch(nx ? nx.file : null);
     const c = document.getElementById('cover');
     c.className = s.screen || '';
+    const dm = s.draw && s.draw.mode;
+    click.classList.toggle('drawing', dm === 'pen');
+    click.classList.toggle('lasering', dm === 'laser');
+    if (dm !== 'laser' && laserDot) laserDot.style.display = 'none';
+    renderQrFloat();
+    renderEngagement(s);
+  }
+
+  // Nhấp chuột: trái = slide sau, phải = slide trước (trừ khi đang dùng bút vẽ/laser)
+  const click = document.getElementById('click');
+  const normPt = e => {
+    const r = view.stage.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) };
+  };
+  click.addEventListener('mousedown', e => {
+    if (e.button !== 0 || !(curState && curState.draw && curState.draw.mode === 'pen') || !view) return;
+    e.preventDefault(); drawDown = true;
+    const p = normPt(e);
+    hp.drawEvent({ type: 'start', x: p.x, y: p.y, color: curState.draw.color });
+  });
+  click.addEventListener('mousemove', e => {
+    const dm = curState && curState.draw && curState.draw.mode;
+    if (!dm || !view) return;
+    const p = normPt(e);
+    if (dm === 'laser') hp.drawEvent({ type: 'laser', x: p.x, y: p.y, on: true });
+    else if (dm === 'pen' && drawDown) hp.drawEvent({ type: 'move', x: p.x, y: p.y });
+  });
+  addEventListener('mouseup', () => { if (drawDown) { drawDown = false; hp.drawEvent({ type: 'end' }); } });
+  click.addEventListener('mouseleave', () => { if (curState && curState.draw && curState.draw.mode === 'laser') hp.drawEvent({ type: 'laser', on: false }); });
+  click.addEventListener('click', () => { if (!(curState && curState.draw && curState.draw.mode)) hp.cmd('next'); });
+  click.addEventListener('contextmenu', e => { e.preventDefault(); hp.cmd('prev'); });
+  document.getElementById('cover').addEventListener('click', () => hp.cmd('next'));
+
+  function applyDrawEvent(ev) {
+    if (!inkCtx || !deck) return;
+    const [W, H] = deck.size;
+    if (ev.type === 'clear') { inkCtx.clearRect(0, 0, W, H); lastPt = null; }
+    else if (ev.type === 'start') {
+      lastPt = { x: ev.x * W, y: ev.y * H, color: ev.color || '#ff3b30' };
+      inkCtx.fillStyle = lastPt.color;
+      inkCtx.beginPath(); inkCtx.arc(lastPt.x, lastPt.y, Math.max(3, W * 0.0022), 0, Math.PI * 2); inkCtx.fill();
+    } else if (ev.type === 'move' && lastPt) {
+      const nx = ev.x * W, ny = ev.y * H;
+      inkCtx.strokeStyle = lastPt.color; inkCtx.lineWidth = Math.max(5, W * 0.0038);
+      inkCtx.lineCap = 'round'; inkCtx.lineJoin = 'round';
+      inkCtx.beginPath(); inkCtx.moveTo(lastPt.x, lastPt.y); inkCtx.lineTo(nx, ny); inkCtx.stroke();
+      lastPt = { ...lastPt, x: nx, y: ny };
+    } else if (ev.type === 'end') { lastPt = null; }
+    else if (ev.type === 'laser' && laserDot) {
+      if (!ev.on) laserDot.style.display = 'none';
+      else { laserDot.style.display = 'block'; laserDot.style.left = (ev.x * 100) + '%'; laserDot.style.top = (ev.y * 100) + '%'; }
+    }
   }
 
   if (deck) { build(deck); apply(init.state); }
   hp.on('deck', d => { if (d) build(d); });
   hp.on('state', apply);
   hp.on('replay', () => view && view.play());
-
-  // Nhấp chuột: trái = slide sau, phải = slide trước (như PowerPoint)
-  const click = document.getElementById('click');
-  click.addEventListener('click', () => hp.cmd('next'));
-  click.addEventListener('contextmenu', e => { e.preventDefault(); hp.cmd('prev'); });
-  document.getElementById('cover').addEventListener('click', () => hp.cmd('next'));
+  hp.on('draw-event', applyDrawEvent);
+  hp.on('remote', info => { remoteInfo = info; renderQrFloat(); });
+  hp.on('prefs', p => { prefs = p; placeQrFloat(); });
+  hp.on('reaction', spawnReaction);
 
   // Ẩn con trỏ khi đứng yên
   let t;

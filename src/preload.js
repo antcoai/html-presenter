@@ -9,6 +9,16 @@ contextBridge.exposeInMainWorld('hp', {
   pathForFile: f => webUtils.getPathForFile(f),
   cmd: (type, arg) => ipcRenderer.send('cmd', type, arg),
   select: i => ipcRenderer.send('select', i),
+  // khán giả xem qua QR (máy chủ LAN + đường hầm Cloudflare)
+  drawEvent: ev => ipcRenderer.send('draw-event', ev),
+  setQrPos: pos => ipcRenderer.invoke('set-qr-pos', pos),
+  exportQa: () => ipcRenderer.invoke('export-qa'),
+  remoteToggle: () => ipcRenderer.invoke('remote-toggle'),
+  remoteInfo: () => ipcRenderer.invoke('remote-info'),
+  tunnelInfo: () => ipcRenderer.invoke('tunnel-info'),
+  tunnelDownload: () => ipcRenderer.invoke('tunnel-download'),
+  tunnelToggle: () => ipcRenderer.invoke('tunnel-toggle'),
+  tunnelCustom: url => ipcRenderer.invoke('tunnel-custom', url),
   dimFrame: on => ipcRenderer.send('dim-frame', !!on),
   edit: {
     ops: (file, ops, v) => ipcRenderer.invoke('edit:ops', file, ops, v),
