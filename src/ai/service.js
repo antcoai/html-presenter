@@ -7,7 +7,9 @@ const { Accounts } = require('./accounts');
 const { Attachments } = require('./attach');
 const { runAgent, isUnavailable } = require('./run');
 const { checkKey } = require('./gemini');
-const { openBook, newChat, titleOf, transcript, rid } = require('./history');
+const { openBook, newChat, titleOf, rid } = require('./history');
+const C = require('./context');
+const { ask } = require('./ask');
 const { startMcp } = require('./mcp');
 const { makeTools, Turn } = require('./tools');
 const { hash } = require('../lib/htmledit');
@@ -26,12 +28,18 @@ class AiService {
     this.turns = new Map();  // id tin nhắn AI → Turn (hoàn tác cả lượt; mất khi tắt app)
     this.books = new Map();  // bộ slide → các cuộc trò chuyện (history.js)
     this.run = null;         // {turn, abort, msg, key, chat}
+    this.queue = [];         // tin gửi lúc trợ lý đang làm: chờ lượt này xong rồi gửi (như Claude Code)
     this.tools = makeTools({
       deck: host.deck, editor: host.editor, attach: this.attach,
       turn: () => (this.run ? this.run.turn : null),
       files: () => this.filesOf((this.run && this.run.chat) || this.load()),
       changed: abs => host.changed(abs), shoot: host.shoot,
       newDeck: title => this.createDeck(title),
+      memory: {
+        brief: () => this.memBook().brief,
+        setBrief: upd => { const b = this.memBook(); b.brief = C.applyBrief(b.brief, upd); this.store(b.key); this.emit({ type: 'brief', key: b.key }); return b.brief; },
+        messages: () => this.memChat().messages.filter(m => !(this.run && m === this.run.msg)),
+      },
     });
   }
   async mcp() { return this._mcp || (this._mcp = await startMcp({ tools: this.tools.list, call: (n, a) => this.tools.call(n, a) })); }
@@ -47,12 +55,15 @@ class AiService {
     return this.books.get(key);
   }
   now() { return this.book(keyOf(this.host.deck())); }
+  /** Sổ và cuộc trò chuyện mà công cụ ghi nhớ đang nói tới: của lượt đang chạy, không thì của bộ slide đang mở. */
+  memBook() { return this.book(this.run ? this.run.key : keyOf(this.host.deck())); }
+  memChat() { return (this.run && this.run.chat) || this.load(); }
   load() { const b = this.now(); return b.chats.find(c => c.id === b.active); }
   store(key) {
     if (!key) return;
     const b = this.book(key), busy = this.run && this.run.chat.id;
     while (b.chats.length > 30) { const i = b.chats.findIndex(c => c.id !== b.active && c.id !== busy); b.chats.splice(i, 1); }
-    const data = { key, active: b.active, chats: b.chats.map(c => ({ ...c, messages: c.messages.slice(-200) })) };
+    const data = { key, active: b.active, brief: b.brief, chats: b.chats.map(c => ({ ...c, messages: c.messages.slice(-200) })) };
     // ghi ra file tạm rồi đổi tên: tắt máy giữa chừng không hỏng cuộc trò chuyện
     try { const f = this.chatFile(key); fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); fs.writeFileSync(f + '.tmp', JSON.stringify(data), { mode: 0o600 }); fs.renameSync(f + '.tmp', f); } catch (e) { console.error('Không lưu được cuộc trò chuyện:', e.message); }
   }
@@ -71,10 +82,11 @@ class AiService {
   async api(name, args = []) {
     const A = this.accounts;
     switch (name) {
-      case 'state': { const b = this.now(), c = this.load(); return { key: b.key + '#' + c.id, chat: c.id, chats: b.chats.filter(x => x.messages.length || x === c).map(x => ({ id: x.id, title: titleOf(x), at: (x.messages[x.messages.length - 1] || x).at })).reverse(), messages: c.messages.map(m => clean(this.view(m))), running: !!this.run }; }
+      case 'state': { const b = this.now(), c = this.load(); return { key: b.key + '#' + c.id, chat: c.id, chats: b.chats.filter(x => x.messages.length || x === c).map(x => ({ id: x.id, title: titleOf(x), at: (x.messages[x.messages.length - 1] || x).at })).reverse(), messages: c.messages.map(m => clean(this.view(m))), running: !!this.run, queue: this.queueView() }; }
       case 'accounts': return { list: await A.describe(!!args[0]), canInstall: !!this.host.canInstall };
       case 'send': return this.send(args[0] || {});
       case 'stop': if (this.run) this.run.abort.abort(); return {};
+      case 'unqueue': { const q = this.queue.find(x => x.id === args[0]); this.queue = this.queue.filter(x => x !== q); this.emitQueue(); return { item: q ? q.args : null }; }
       case 'undo': return this.undo(args[0]);
       case 'clear':
       case 'chatNew': { const b = this.now(); if (this.load().messages.length) { const c = newChat(); b.chats.push(c); b.active = c.id; this.store(b.key); } this.emit({ type: 'reset' }); return {}; }
@@ -95,6 +107,9 @@ class AiService {
       case 'logout': await A.logout(args[0]); return {};
       case 'install': if (!this.host.canInstall) throw new Error('Chỉ chủ máy mới cài được.'); return { install: A.install(args[0]) };
       case 'installState': return { install: A.installState(args[0]) };
+      case 'check': return require('./ask').ping(this, args[0]);
+      case 'brief': { const b = this.now(); return { brief: b.brief, text: C.briefText(b.brief) }; }
+      case 'briefRemove': { const b = this.now(); b.brief = C.applyBrief(b.brief, { remove: [String(args[0] || '')] }); this.store(b.key); this.emit({ type: 'brief', key: b.key }); return { brief: b.brief }; }
       case 'login': return { login: await A.login(args[0]) };
       case 'loginState': return { login: A.loginState(args[0]) };
       case 'loginCode': A.loginCode(args[0], args[1]); return {};
@@ -107,7 +122,13 @@ class AiService {
   async send({ text, accountId, files, slide, selection, pages }, fresh) {
     text = String(text || '').trim();
     if (!text && !(files && files.length)) throw new Error('Nhập yêu cầu đã');
-    if (this.run) throw new Error('Trợ lý đang làm việc, chờ xong hoặc bấm dừng.');
+    if (this.run) {
+      if (fresh) throw new Error('Trợ lý đang làm việc, chờ xong hoặc bấm dừng.');
+      if (this.queue.length >= 20) throw new Error('Đã có nhiều tin đang chờ, đợi trợ lý làm xong đã.');
+      this.queue.push({ id: rid(), key: this.run.key, chat: this.run.chat.id, args: { text, accountId, files: files || [], slide, selection, pages } });
+      this.emitQueue();
+      return { queued: true };
+    }
     const deck = this.host.deck();
     if (!deck) throw new Error('Chưa mở bộ slide');
     const account = this.accounts.get(accountId) || this.accounts.list()[0];
@@ -128,7 +149,7 @@ class AiService {
     const msg = { id: rid(), role: 'ai', parts: [], account: account.label, provider: account.provider, state: 'run', at: Date.now() };
     const prior = chat.messages.length;
     chat.messages.push(user, msg);
-    this.run = { key, keys: new Set([key]), chat, msg, turn, abort: new AbortController() };
+    this.run = { key, keys: new Set([key]), chat, msg, turn, text, abort: new AbortController() };
     this.turns.set(msg.id, this.run.turn);
     this.store(key);
     this.emit({ type: 'msg', key: this.msgKey(), msg: user }); this.push(msg, true); this.emit({ type: 'running', on: true });
@@ -143,30 +164,54 @@ class AiService {
     for (const p of msg.parts) if (p.t === 'tool' && p.ok === undefined) p.ok = false;
     this.push(msg, true);
     for (const k of keys) this.store(k);
+    const stopped = abort.signal.aborted;
+    const { chat, key } = this.run, acc = this.accounts.list().find(a => a.label === msg.account);
+    if (msg.ctx && msg.ctx.needSummary && !stopped && !this.noSummary) this.summarize(key, chat, acc && acc.id).catch(() => {});
     this.run = null;
     this.emit({ type: 'running', on: false });
+    this.drain(stopped);
+  }
+  queueView() { return this.queue.map(q => ({ id: q.id, text: q.args.text, files: (q.args.files || []).map(f => ({ name: f.name })) })); }
+  emitQueue() { this.emit({ type: 'queue', queue: this.queueView() }); }
+  /** Lượt xong: gộp các tin đang chờ thành một lượt mới. Bị dừng, hoặc đã đổi bộ slide/cuộc trò chuyện: trả tin về ô nhập. */
+  drain(stopped) {
+    if (!this.queue.length) return;
+    const q = this.queue; this.queue = [];
+    const deck = this.host.deck(), here = deck && this.now().key, chat = deck && this.load().id;
+    const back = () => this.emit({ type: 'queue', queue: [], restore: q.map(x => x.args) });
+    if (stopped || q.some(x => x.key !== here || x.chat !== chat)) return back();
+    const last = q[q.length - 1].args;
+    const merged = { ...last, text: q.map(x => x.args.text).filter(Boolean).join('\n\n'), files: q.flatMap(x => x.args.files || []), pages: [...new Set(q.flatMap(x => x.args.pages || []))] };
+    this.emitQueue();
+    this.send(merged).catch(e => { this.emit({ type: 'queue', queue: [], restore: q.map(x => x.args), error: e.message }); });
   }
   async turn(account, chat, prior, ask) {
     const { msg, abort } = this.run;
     const srv = await this.mcp();
     const cwd = path.join(this.host.dataDir, 'sandbox');
     fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
-    const past = transcript(chat.messages.slice(0, prior));
-    const message = past ? `Cuộc trò chuyện tới giờ (các câu "Trợ lý" là của bạn; bộ slide có thể đã đổi, gọi get_deck để xem hiện trạng):\n<cuoc-tro-chuyen>\n${past}\n</cuoc-tro-chuyen>\n\nYêu cầu mới:\n${ask}` : ask;
+    const book = this.book(this.run.key);
+    const built = C.buildContext({ messages: chat.messages.slice(0, prior), summary: chat.summary, brief: book.brief, outline: C.outlineOf(this.host.deck()), provider: account.provider, ask });
+    // bảng kê: tin nào gửi theo cách nào (để kiểm và gỡ lỗi), không hiện ra giao diện
+    Object.defineProperty(msg, 'ctx', { value: built.manifest, configurable: true, enumerable: false, writable: true });
+    this.lastContext = built;
+    const message = built.text;
     /** → lỗi (chuỗi) hoặc null; `moved` = đã làm được gì đó nên không thử lại bằng cách khác. */
     let moved = false;
-    const go = acc => runAgent({
-      account: acc, env: this.accounts.env(acc), cwd, message, system: SYSTEM, mcpUrl: srv.url, token: srv.token, tools: this.tools.list, callTool: (n, a) => this.tools.call(n, a), signal: abort.signal,
+    let cur = account;
+    const go = (acc, text = message) => (cur = acc, runAgent({
+      account: acc, env: this.accounts.env(acc), cwd, message: text, system: SYSTEM, mcpUrl: srv.url, token: srv.token, tools: this.tools.list, callTool: (n, a) => this.tools.call(n, a), signal: abort.signal,
       onEvent: ev => {
         const parts = msg.parts, last = parts[parts.length - 1];
         if (ev.type === 'session') return;
         if (ev.type === 'text-end') { if (last && last.t === 'text') last.end = true; return; }
         if (ev.type === 'text') { if (last && last.t === 'text' && !last.end) last.text += ev.text; else parts.push({ t: 'text', text: ev.text }); }
-        if (ev.type === 'tool-start') { moved = true; parts.push({ t: 'tool', id: ev.id, name: ev.name, label: label(ev.name, ev.input) }); }
+        if (ev.type === 'think') { if (last && last.t === 'think') last.text += ev.text; else parts.push({ t: 'think', text: ev.text }); }
+        if (ev.type === 'tool-start') { moved = true; const a = C.actionSummary(ev.name, ev.input); parts.push({ t: 'tool', id: ev.id, name: ev.name, label: label(ev.name, ev.input), ...(a.sum ? { sum: a.sum, slides: a.slides } : {}), by: acc.provider }); }
         if (ev.type === 'tool-end') { const p = parts.find(x => x.id === ev.id); if (p) { p.ok = ev.ok; if (!ev.ok) p.note = ev.note; } }
         this.push(msg);
       },
-    });
+    }));
     let err = await go(account);
     // hết lượt / chưa đăng nhập: thử tài khoản khác đang đăng nhập
     if (err && isUnavailable(err) && !moved && !abort.signal.aborted) {
@@ -183,7 +228,35 @@ class AiService {
       }
       if (err) err = why.join('\n');
     }
+    // Giao việc mà chưa đổi gì trên bộ slide: nhắc đúng một lần (thường gặp ở ChatGPT: chỉ trả lời bằng chữ).
+    const did = () => msg.parts.some(p => p.t === 'tool' && p.ok && C.MUTATING.has(p.name));
+    if (!err && !abort.signal.aborted && C.isTask(this.run.text) && !did()) {
+      const said = msg.parts.filter(p => p.t === 'text').map(p => p.text).join('\n').trim();
+      msg.parts.push({ t: 'note', text: 'Trợ lý chưa thay đổi gì trên bộ slide, đã nhắc làm tiếp.' }); this.push(msg);
+      err = await go(cur, `${message}\n\n(Lần trước bạn chỉ trả lời: “${said.slice(0, 1500)}” mà chưa thay đổi gì trên bộ slide. Nếu yêu cầu cần sửa slide, hãy làm ngay bằng công cụ. Nếu thật sự thiếu thông tin thì chỉ hỏi lại một câu ngắn.)`);
+    }
     if (err) msg.error = err;
+  }
+
+  /** Tóm tắt dồn các lượt cũ (chạy ngầm sau lượt, lỗi thì thôi): lượt sau gửi bản tóm tắt thay vì cắt bỏ. */
+  async summarize(key, chat, accountId) {
+    if (!chat || (this._sum || (this._sum = new Set())).has(chat.id)) return;
+    const from = chat.summary && chat.summary.upto ? Math.max(0, chat.messages.findIndex(m => m.id === chat.summary.upto)) : 0;
+    const cut = C.summaryCut(chat.messages, from);
+    if (cut < 0) return;
+    this._sum.add(chat.id);
+    try {
+      const T = C.turnNumbers(chat.messages);
+      // chia đều 60.000 ký tự cho mọi tin, để tin đầu tiên cũng có mặt (không cắt mất phần đầu)
+      const each = Math.max(300, Math.min(4000, Math.floor(60000 / Math.max(1, cut - from))));
+      const part = chat.messages.slice(from, cut).map((m, i) => { const t = C.line(m, T[from + i]); return t.length > each ? t.slice(0, each) + '…' : t; }).join('\n\n');
+      const prev = chat.summary && chat.summary.text ? `Tóm tắt trước đó:\n${chat.summary.text}\n\n` : '';
+      const out = await ask(this, `${prev}Các lượt tiếp theo:\n${part}\n\nViết lại MỘT bản tóm tắt gộp (tối đa 1200 ký tự, gạch đầu dòng) cho một AI khác đọc để làm tiếp bộ slide này. Giữ: yêu cầu và mong muốn của người dùng, quyết định đã chốt, điều người dùng không muốn, việc đã làm ở slide nào, việc còn dở. Giữ nguyên văn tên riêng, số liệu, mã. Không bịa.`,
+        'Bạn tóm tắt hội thoại làm slide. Chỉ trả về bản tóm tắt, không lời dẫn.', accountId);
+      chat.summary = { text: String(out).trim().slice(0, 1500), upto: chat.messages[cut].id, at: Date.now() };
+      this.store(key);
+    } catch (e) { console.error('Không tóm tắt được:', e.message); }
+    finally { this._sum.delete(chat.id); }
   }
 
   undo(id) {
@@ -206,9 +279,9 @@ class AiService {
     const run = this.run, old = run && { turn: run.turn, key: run.key, chat: run.chat };
     // đặt sẵn để cuộc trò chuyện đang chạy đi theo bộ mới
     if (run) {
-      const chat = newChat(run.chat.messages.slice(-2));
+      const chat = newChat(run.chat.messages.slice(-2)), brief = this.book(run.key).brief;
       Object.assign(run, { turn: new Turn(dir), key: dir, chat });
-      this.books.set(dir, { key: dir, active: chat.id, chats: [chat] });
+      this.books.set(dir, { key: dir, active: chat.id, chats: [chat], brief });
       this.turns.set(run.msg.id, run.turn);
     }
     try { await this.host.open(dir); }
@@ -251,6 +324,9 @@ function label(name, i = {}) {
     case 'read_attachment': return 'Đọc tài liệu đính kèm';
     case 'view_attachment': return 'Xem ảnh đính kèm';
     case 'use_image': return 'Đưa ảnh vào bộ slide';
+    case 'update_brief': return 'Ghi nhớ yêu cầu';
+    case 'search_history': return `Tìm lại trong trò chuyện${i.query ? `: ${String(i.query).slice(0, 40)}` : ''}`;
+    case 'read_turn': return `Đọc lại lượt ${i.turn ?? ''}`;
     case 'WebSearch': return `Tìm trên web${i.query ? `: ${String(i.query).slice(0, 60)}` : ''}`;
     case 'WebFetch': return 'Đọc trang web';
     default: return name;

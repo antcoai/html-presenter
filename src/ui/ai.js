@@ -11,9 +11,11 @@
     fresh: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   };
   pane.innerHTML = `
-    <div class="aiChats"><select id="aiChat" aria-label="Cuộc trò chuyện"></select><button type="button" class="ib" id="aiDel" title="Xoá cuộc trò chuyện này" aria-label="Xoá cuộc trò chuyện này"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>
+    <div class="aiChats" hidden><select id="aiChat" aria-label="Cuộc trò chuyện"></select><button type="button" class="ib" id="aiDel" title="Xoá cuộc trò chuyện này" aria-label="Xoá cuộc trò chuyện này"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>
+    <details class="aiMem" id="aiMem" hidden><summary title="Điều AI ghi nhớ về bộ slide này. Mọi AI (Claude, ChatGPT, Gemini) đều đọc.">AI đang nhớ <small id="aiMemN"></small></summary><div id="aiMemList"></div></details>
     <div class="aiLog" id="aiLog"></div>
     <form class="aiBox" id="aiBox">
+      <div class="aiQueue" id="aiQueue" hidden></div>
       <div class="aiQuick" id="aiQuick"><span class="aiCtx" id="aiCtx"></span><button type="button" class="pin" id="aiPin"></button><button type="button" data-q="Làm đẹp lại slide này, giữ nguyên nội dung.">Làm đẹp</button><button type="button" data-q="Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý.">Rút gọn</button><button type="button" data-q="Viết ghi chú người nói cho slide này.">Viết ghi chú</button><button type="button" data-q="Thêm một slide mới ngay sau slide này, phát triển tiếp ý của nó.">Thêm slide tiếp</button></div>
       <div class="chips" id="aiChips"></div>
       <textarea id="aiText" rows="1" placeholder="Nhờ AI sửa trang này…"></textarea>
@@ -27,7 +29,7 @@
       <input type="file" id="aiPick" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv">
     </form>`;
   const log = $('aiLog'), ta = $('aiText');
-  let msgs = [], key = null, running = false, files = [], accounts = [], uploading = 0;
+  let msgs = [], key = null, running = false, queue = [], files = [], accounts = [], uploading = 0;
   let pins = [], auto = true;   // trang đính kèm: pins = file các slide đã ghim; auto = tự kèm trang đang mở
 
   const call = async (name, ...a) => { const r = await hp.ai(name, ...a); if (!r.ok) throw new Error(r.error); return r; };
@@ -69,6 +71,8 @@
     const chips = (m.files || []).length ? `<div class="chips" style="margin-top:5px">${m.files.map(f => `<span class="chip">${esc(f.name)}</span>`).join('')}</div>` : '';
     if (m.role === 'user') return esc(m.text) + chips;
     const parts = m.parts.map(p => p.t === 'text' ? md(p.text) : p.t === 'note' ? `<div class="note">${esc(p.text)}</div>`
+      : p.t === 'think' ? `<details class="think"><summary>Suy nghĩ</summary>${md(p.text)}</details>`
+      : p.t !== 'tool' ? ''
       : `<div class="step ${p.ok === undefined ? 'run' : p.ok ? 'ok' : 'bad'}"${p.note ? ` title="${esc(p.note)}"` : ''}><i>${p.ok === undefined ? '●' : p.ok ? '✓' : '!'}</i><span>${esc(p.label)}</span></div>`).join('');
     const last = m.parts[m.parts.length - 1];
     const busy = m.state === 'run' && !(last && last.t === 'tool' && last.ok === undefined) ? '<div class="work-dots">Đang làm…</div>' : '';
@@ -95,8 +99,49 @@
     if (u) { u.disabled = true; await window.__editor.settle(); await call('undo', u.dataset.undo); toast('Đã hoàn tác lượt của trợ lý'); return; }
     const s = e.target.closest('.aiSug button'); if (s) { ta.value = s.textContent; grow(); ta.focus(); }
   });
-  function setRun(on) { running = on; const b = $('aiGo'); b.innerHTML = on ? IC.stop : IC.send; b.title = on ? 'Dừng' : 'Gửi (Enter)'; }
-  async function refresh() { const r = await call('state'); msgs = r.messages; key = r.key; setRun(r.running); drawChats(r); drawAll(); log.scrollTop = log.scrollHeight; }
+  // Như Claude Code: đang trả lời vẫn gõ và gửi được, tin xếp hàng chờ; ô trống thì nút là Dừng, có chữ thì là Gửi.
+  const typed = () => !!(ta.value.trim() || files.length);
+  function setRun(on) { running = on; goBtn(); }
+  function goBtn() {
+    const stop = running && !typed(), b = $('aiGo');
+    if (b.dataset.k === String(stop)) return; b.dataset.k = stop;
+    b.innerHTML = stop ? IC.stop : IC.send; b.title = stop ? 'Dừng (Esc)' : running ? 'Gửi tiếp: chờ trợ lý làm xong lượt này rồi gửi (Enter)' : 'Gửi (Enter)';
+    ta.placeholder = running ? 'Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…' : 'Nhờ AI sửa trang này…';
+  }
+  function drawQueue(list) {
+    queue = list || [];
+    const q = $('aiQueue'); q.hidden = !queue.length;
+    q.replaceChildren(...queue.map(x => {
+      const d = document.createElement('div'); d.className = 'qi'; d.dataset.q = x.id;
+      const t = document.createElement('button'); t.type = 'button'; t.className = 'qt'; t.title = 'Sửa lại tin này'; t.textContent = x.text || x.files.map(f => f.name).join(', ');
+      const k = document.createElement('span'); k.className = 'qs'; k.textContent = 'Đang chờ';
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'qx'; del.title = 'Bỏ tin này'; del.textContent = '×';
+      d.append(t, k, del); return d;
+    }));
+  }
+  // lấy tin về ô nhập để sửa (bấm vào tin) hoặc bỏ hẳn (×)
+  $('aiQueue').onclick = attempt(async e => {
+    const it = e.target.closest('.qi'); if (!it) return;
+    const r = await call('unqueue', it.dataset.q);
+    if (r.item && !e.target.closest('.qx')) restore([r.item]);
+  });
+  function restore(items) {
+    const text = items.map(x => x.text).filter(Boolean).join('\n\n');
+    ta.value = [text, ta.value.trim()].filter(Boolean).join('\n\n');
+    for (const x of items) files.push(...(x.files || []).filter(f => !files.some(g => g.id === f.id)));
+    drawFiles(); grow(); goBtn(); ta.focus();
+  }
+  // ───── điều AI ghi nhớ về bộ slide (dùng chung mọi AI); người dùng xoá được từng mục ─────
+  const MEM_F = { goal: 'Mục tiêu', audience: 'Người nghe', tone: 'Giọng văn', style: 'Hình thức' };
+  const MEM_K = { decision: 'Đã quyết', constraint: 'Ràng buộc', rejected: 'Không muốn', todo: 'Cần điền' };
+  async function drawMem() {
+    let b; try { b = (await call('brief')).brief; } catch { return; }
+    const rows = [...Object.entries(MEM_F).filter(([k]) => b[k]).map(([k, l]) => [l, b[k], k]), ...b.items.map(x => [MEM_K[x.kind] || '', x.text, x.text])];
+    $('aiMem').hidden = !rows.length; $('aiMemN').textContent = rows.length ? `(${rows.length})` : '';
+    $('aiMemList').innerHTML = rows.map(([l, t, v]) => `<div class="mi"><span><b>${esc(l)}</b> ${esc(t)}</span><button type="button" data-rm="${esc(v)}" title="Bỏ mục này" aria-label="Bỏ: ${esc(t)}">×</button></div>`).join('');
+  }
+  $('aiMemList').onclick = attempt(async e => { const b = e.target.closest('[data-rm]'); if (b) { await call('briefRemove', b.dataset.rm); drawMem(); } });
+  async function refresh() { drawMem(); const r = await call('state'); msgs = r.messages; key = r.key; setRun(r.running); drawQueue(r.queue); drawChats(r); drawAll(); log.scrollTop = log.scrollHeight; }
   // ───── các cuộc trò chuyện của bộ slide (app tự giữ, dùng chung cho mọi nhà cung cấp) ─────
   function drawChats(r) {
     $('aiChat').replaceChildren(...r.chats.map(c => new Option(c.title, c.id)));
@@ -113,28 +158,33 @@
     if (ev.type === 'msg') { if (ev.key !== key) return; const i = msgs.findIndex(m => m.id === ev.msg.id); if (i < 0) msgs.push(ev.msg); else msgs[i] = ev.msg; put(ev.msg); }
     if (ev.type === 'running') { setRun(ev.on); if (!ev.on || msgs.length < 3) call('state').then(drawChats, () => {}); }
     if (ev.type === 'reset') refresh();
+    if (ev.type === 'brief') drawMem();
+    if (ev.type === 'queue') { drawQueue(ev.queue); if (ev.restore && ev.restore.length) { restore(ev.restore); toast(ev.error || 'Đã dừng: tin đang chờ được đưa lại vào ô nhập'); } }
   });
   let deckRoot = null;
   hp.on('deck', d => { if (d && d.base !== deckRoot) { if (deckRoot) refresh(); deckRoot = d.base; } });
 
   // ───── ô nhập ─────
-  ta.oninput = grow;
-  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (!running) $('aiBox').requestSubmit(); } };
+  ta.oninput = () => { grow(); goBtn(); };
+  ta.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (typed()) $('aiBox').requestSubmit(); }
+    if (e.key === 'Escape' && running) { e.preventDefault(); e.stopPropagation(); call('stop'); }
+  };
   $('aiBox').onsubmit = attempt(async e => {
     e.preventDefault();
-    if (running) return call('stop');
+    if (running && !typed()) return call('stop');
     if (uploading) return toast('Đang tải file lên, chờ một chút');
     const text = ta.value.trim(); if (!text && !files.length) return;
-    if (await ask(text)) { ta.value = ''; grow(); }
+    if (await ask(text)) { ta.value = ''; grow(); goBtn(); }
   });
   async function ask(text, selection) {
     if (!await AiConnect.need()) return false;
     const E = window.__editor; if (E) await E.settle();
     await call('send', { text, accountId: $('aiAcc').value || localStorage.getItem('hp-ai-account'), files, pages: pages(), slide: E && auto ? E.idx : undefined, selection: !auto ? '' : selection ?? (E ? E.selHtml : '') });
-    files = []; pins = []; auto = true; drawFiles(); showChat();
+    files = []; pins = []; auto = true; drawFiles(); showChat(); goBtn();
     return true;
   }
-  $('aiQuick').onclick = attempt(async e => { const b = e.target.closest('[data-q]'); if (b && !running) { auto = true; pins = []; await ask(b.dataset.q, ''); } });
+  $('aiQuick').onclick = attempt(async e => { const b = e.target.closest('[data-q]'); if (b) { auto = true; pins = []; await ask(b.dataset.q, ''); } });
   // cho biết trợ lý đang nhắm vào đâu: slide nào, khối nào đang chọn, hoặc đang làm bước nào
   setInterval(() => {
     const E = window.__editor, c = $('aiCtx'); if (!E || !c) return;
@@ -143,7 +193,6 @@
     if (c.textContent !== t) c.textContent = t;
     const key = JSON.stringify([E.idx, E.selName, pins, auto, E.slides.map(s => s.file + s.title)]);
     if (key !== chipKey) { chipKey = key; drawFiles(); }
-    $('aiQuick').querySelectorAll('[data-q]').forEach(b => { b.disabled = running; });
   }, 300);
   // ───── trang đính kèm ─────
   let chipKey = '';
@@ -174,6 +223,7 @@
   }
   $('aiPin').onclick = () => { if (auto) pin(window.__editor.idx); else { auto = true; drawFiles(); } ta.focus(); };
   function drawFiles() {
+    goBtn();
     $('aiChips').replaceChildren(...pageChips(), ...files.map(f => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.title = 'Bỏ file này'; b.textContent = f.name + '  ×'; b.onclick = () => { files = files.filter(x => x !== f); drawFiles(); }; return b; }));
     if (uploading) { const s = document.createElement('span'); s.className = 'chip'; s.textContent = 'Đang đọc file…'; $('aiChips').append(s); }
   }

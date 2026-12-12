@@ -36,6 +36,9 @@ function hash(str) {
   return h.toString(36);
 }
 const norm = t => t.replace(/\s+/g, ' ').trim();
+/** Phần tử mà chữ do runtime điền: số đếm, chữ từ DECK, số trang. */
+const RUNTIME_ATTRS = ['data-count', 'data-cfg', 'data-page', 'data-pages'];
+const runtimeText = el => RUNTIME_ATTRS.some(a => attrValue(el, a) !== null);
 /** Chữ nguồn của phần tử (bỏ icon <i data-i>, số đếm, chữ lấy từ DECK). */
 function srcText(el) {
   let out = '';
@@ -43,10 +46,10 @@ function srcText(el) {
     if (c.nodeName === '#text') { out += c.value; return; }
     if (!c.tagName || c.tagName === 'script' || c.tagName === 'style' || c.tagName === 'template') return;
     if (c.tagName === 'i' && attrValue(c, 'data-i') !== null) return;
-    if (attrValue(c, 'data-count') !== null || attrValue(c, 'data-cfg') !== null) return;
+    if (runtimeText(c)) return;
     walk(c);
   });
-  if (attrValue(el, 'data-count') === null && attrValue(el, 'data-cfg') === null) walk(el);
+  if (!runtimeText(el)) walk(el);
   return norm(out);
 }
 /** Thông tin nguồn của phần tử: [mã chữ, class gốc, style gốc]. */
@@ -191,7 +194,10 @@ function applyOp(html, op) {
       const [s, e] = outerRange(el);
       let ls = s; while (ls > 0 && /[ \t]/.test(html[ls - 1])) ls--;
       const indent = html.slice(ls, s);
-      const copy = '\n' + indent + html.slice(s, e);
+      let tag = html.slice(s, el.sourceCodeLocation.startTag.endOffset);
+      // bản sao của khối dùng chung là khối riêng của slide này
+      tag = tag.replace(/\s+data-shared\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i, '');
+      const copy = '\n' + indent + tag + html.slice(el.sourceCodeLocation.startTag.endOffset, e);
       const out = html.slice(0, e) + copy + html.slice(e);
       return { html: out, selectId: idAt(out, e + 1 + indent.length) };
     }
@@ -212,4 +218,4 @@ function applyOp(html, op) {
   }
 }
 
-module.exports = { annotate, applyOp, outerOf, parseStyle, mergeStyle, index, hash, srcInfo };
+module.exports = { annotate, applyOp, outerOf, parseStyle, mergeStyle, index, hash, srcInfo, srcText, attrValue, setAttr, RUNTIME_ATTRS };

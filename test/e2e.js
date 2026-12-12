@@ -44,6 +44,8 @@ async function browser() {
   const p = await chromePage({ W: 1280, H: 820 }), errs = [];
   p.on((m, x) => { if (m === 'Runtime.exceptionThrown') errs.push(x.exceptionDetails.exception ? x.exceptionDetails.exception.description : x.exceptionDetails.text); });
   await p.send('Page.enable'); await p.send('Runtime.enable'); await p.send('DOM.enable');
+  // Bộ này thử các tính năng khác: bỏ tour người mới và hộp kết nối AI (đã có test/e2e-connect.js lo).
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('hp-guide-done','1');sessionStorage.setItem('hp-ai-later','1')}catch{}" });
   const b = {
     p, errs,
     async ev(e) { const r = await p.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(e + ' → ' + (r.exceptionDetails.exception || {}).description); return r.result.value; },

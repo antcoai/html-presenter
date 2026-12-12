@@ -91,7 +91,32 @@ main{display:grid;grid-template-columns:clamp(180px,16vw,232px) minmax(0,1fr) cl
 .sel.editing{outline-style:dashed}
 .sel .tag{position:absolute;left:0;top:calc(-24px * var(--k,1));font-size:calc(11px * var(--k,1));line-height:calc(20px * var(--k,1));padding:0 calc(7px * var(--k,1));border-radius:calc(4px * var(--k,1));background:var(--sel);color:#fff;white-space:nowrap;font-weight:600}
 .sel .h{position:absolute;width:calc(11px * var(--k,1));height:calc(11px * var(--k,1));background:#fff;border:calc(2px * var(--k,1)) solid var(--sel);border-radius:2px;pointer-events:auto}
-.sel.editing .h{display:none}
+.sel.editing .h,.sel.group .h{display:none}
+.sel.group{outline-style:dashed;outline-width:calc(1.5px * var(--k,1))}
+.sel.multi{display:block;outline-width:calc(2px * var(--k,1))}
+/* đường gióng & khoảng cách đều (kiểu Canva) */
+#guides{position:absolute;inset:0;pointer-events:none;z-index:3}
+.gl{position:absolute;background:#ff2d87}
+.gl.v{width:calc(1px * var(--k,1));margin-left:calc(-.5px * var(--k,1))}
+.gl.h{height:calc(1px * var(--k,1));margin-top:calc(-.5px * var(--k,1))}
+.gl.pg{background:#c026d3}
+.gs{position:absolute;display:flex;align-items:center;justify-content:center}
+.gs.x{height:0;border-top:calc(1px * var(--k,1)) solid #ff2d87}
+.gs.y{width:0;border-left:calc(1px * var(--k,1)) solid #ff2d87;flex-direction:column}
+.gs.x::before,.gs.x::after,.gs.y::before,.gs.y::after{content:'';position:absolute;background:#ff2d87}
+.gs.x::before,.gs.x::after{top:calc(-5px * var(--k,1));width:calc(1px * var(--k,1));height:calc(9px * var(--k,1))}
+.gs.x::before{left:0}.gs.x::after{right:0}
+.gs.y::before,.gs.y::after{left:calc(-5px * var(--k,1));height:calc(1px * var(--k,1));width:calc(9px * var(--k,1))}
+.gs.y::before{top:0}.gs.y::after{bottom:0}
+.gs b{position:relative;font:600 calc(10px * var(--k,1))/1 system-ui,sans-serif;color:#fff;background:#ff2d87;padding:calc(2px * var(--k,1)) calc(5px * var(--k,1));border-radius:calc(8px * var(--k,1));white-space:nowrap}
+.gs.x b{top:calc(-12px * var(--k,1))}
+.gs.y b{left:calc(14px * var(--k,1))}
+/* nút căn chỉnh */
+.alignRow{display:flex;gap:3px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.alignRow .ab{width:30px;height:28px;display:grid;place-items:center;border:1px solid var(--line,#dfe2e6);background:#fff;border-radius:6px;cursor:pointer;padding:0;color:inherit}
+.alignRow .ab:hover{background:#f1f4f8;border-color:var(--sel)}
+.alignRow .ab svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.alignRow .sepv{width:1px;height:20px;background:var(--line,#dfe2e6);margin:0 4px}
 .h.nw{left:0;top:0;transform:translate(-50%,-50%);cursor:nwse-resize}
 .h.ne{right:0;top:0;transform:translate(50%,-50%);cursor:nesw-resize}
 .h.sw{left:0;bottom:0;transform:translate(-50%,50%);cursor:nesw-resize}
@@ -156,3 +181,13 @@ main{display:grid;grid-template-columns:clamp(180px,16vw,232px) minmax(0,1fr) cl
 .top .doc::before{content:none!important}
 .tb.ghost:hover:not([disabled]),.tb.ghost[aria-expanded=true]{background:rgba(255,255,255,.18)}
 .brand{flex:1}
+
+/* ───── khối dùng chung (data-shared) ───── */
+.sel.shared{outline-color:#7c3aed}
+.sel.shared .tag{background:#7c3aed}
+.sel.shared .h{border-color:#7c3aed}
+.shared-sec h4 code{font:600 11px ui-monospace,Menlo,monospace;text-transform:none;letter-spacing:0;color:#7c3aed;background:#f3eefe;padding:1px 6px;border-radius:4px}
+.shared-sec .warn{color:#b45309}
+.shsug{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px}
+.shsug span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shsug i{color:var(--mut);font-style:normal}

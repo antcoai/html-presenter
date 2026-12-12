@@ -3,13 +3,14 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { readConfig } = require('./configjs');
+const { readConfig, setDeckValue } = require('./configjs');
+const SH = require('./shared');
 const { annotate, applyOp, outerOf, index, mergeStyle, hash, srcInfo } = require('./htmledit');
 const { safeResolve } = require('./deck');
 const BUILTIN = require('./components');
 
 const EDIT_HEAD = `<style data-hpedit>
-[data-a],[data-a] *,.bar-fill,.draw{transition:none!important}
+[data-a],[data-a] *,.bar-fill,.draw,[data-hp]{transition:none!important}
 .kb,.bob,.spin-slow,.pulse,.blob{animation-play-state:paused!important}
 [contenteditable=true]{outline:none;cursor:text;caret-color:#d35230}
 aside.notes{display:none!important}
@@ -29,6 +30,7 @@ class DeckEditor {
     this.hist = new Map();       // file → {undo:[], redo:[]}
     this.backedUp = new Set();
     this.session = stamp();
+    this.gseq = 0;               // mã nhóm: một lần sửa ghi nhiều file (khối dùng chung) → hoàn tác cùng lúc
   }
   get deck() { const d = this.o.deck(); if (!d) throw new Error('Chưa mở bộ slide'); return d; }
   abs(rel) {
@@ -67,14 +69,31 @@ class DeckEditor {
     let html = before, selectId = null;
     for (const op of ops) ({ html, selectId } = applyOp(html, op));
     if (html === before) return { selectId, changed: false, v: hash(html) };
-    this.write(abs, html);
-    const h = this.h(rel); h.undo.push(before); h.redo.length = 0; h.last = hash(html);
-    if (h.undo.length > 200) h.undo.shift();
+    // khối dùng chung bị đổi → đổi theo ở các slide khác
+    const { changes, skipped } = SH.propagate(before, html, this.otherSlides(rel));
+    this.commit([{ file: rel, html }, ...changes]);
     const structural = ops.some(o => ['remove', 'duplicate', 'insert'].includes(o.op));
     // thông tin nguồn mới của các phần tử vừa sửa (class/style gốc, mã chữ)
     const src = {};
     if (!structural) { const { list } = index(html); for (const o of ops) if (list[o.id]) src[o.id] = srcInfo(list[o.id]); }
-    return { selectId, changed: true, structural, v: hash(html), src };
+    return { selectId, changed: true, structural, v: hash(html), src, also: changes.map(c => c.file), skipped: skipped.map(x => x.file) };
+  }
+  /** [{file, html}] của mọi slide khác rel. */
+  otherSlides(rel) {
+    return this.deck.slides.filter(s => s.file !== rel).map(s => {
+      try { return { file: s.file, html: fs.readFileSync(this.abs(s.file), 'utf8') }; } catch { return null; }
+    }).filter(Boolean);
+  }
+  /** Ghi nhiều slide một lần; >1 file thì gộp thành một bước hoàn tác. [{file, html}] */
+  commit(list) {
+    const g = list.length > 1 ? ++this.gseq : null;
+    for (const { file, html } of list) {
+      const abs = this.slideAbs(file), before = fs.readFileSync(abs, 'utf8');
+      if (before === html) continue;
+      this.write(abs, html);
+      const h = this.h(file); h.undo.push({ html: before, g }); h.redo.length = 0; h.last = hash(html);
+      if (h.undo.length > 200) h.undo.shift();
+    }
   }
   h(rel) { if (!this.hist.has(rel)) this.hist.set(rel, { undo: [], redo: [] }); return this.hist.get(rel); }
   undo(rel) { return this.step(rel, 'undo', 'redo'); }
@@ -88,12 +107,103 @@ class DeckEditor {
       h.undo.length = 0; h.redo.length = 0; h.last = null;
       throw new Error('Slide đã được sửa ở nơi khác nên không hoàn tác tiếp được (lịch sử đã xoá).');
     }
-    h[to].push(cur);
     const next = h[from].pop();
-    this.write(abs, next); h.last = hash(next);
-    return { changed: true, structural: true };
+    h[to].push({ html: cur, g: next.g });
+    this.write(abs, next.html); h.last = hash(next.html);
+    // cùng nhóm (khối dùng chung): hoàn tác luôn các slide kia nếu bước trên cùng của chúng thuộc nhóm này
+    const also = [];
+    if (next.g) for (const [f, oh] of this.hist) {
+      if (f === rel || !oh[from].length || oh[from][oh[from].length - 1].g !== next.g) continue;
+      let a; try { a = this.slideAbs(f); } catch { continue; }
+      const c = fs.readFileSync(a, 'utf8');
+      if (oh.last && oh.last !== hash(c)) continue;      // slide kia đã đổi sau đó: để nguyên
+      const e = oh[from].pop(); oh[to].push({ html: c, g: e.g });
+      this.write(a, e.html); oh.last = hash(e.html); also.push(f);
+    }
+    return { changed: true, structural: true, also };
   }
   canUndo(rel) { const h = this.h(rel); return { undo: h.undo.length, redo: h.redo.length }; }
+  // ───── khối dùng chung (data-shared) ─────
+  /**
+   * info {key}           → slide nào có khối, bản nào khác
+   * share {id, key, css} → gắn khối id làm khối chung, chép sang mọi slide (bản khác thì ghi đè)
+   * removeAll {key}      → xoá khối ở mọi slide
+   * suggest              → các khối giống hệt nhau ở ≥2 slide, chưa liên kết
+   * link {sig, key}      → liên kết các khối giống hệt nhau đó
+   */
+  shared(rel, action, a = {}) {
+    const all = this.deck.slides.map(s => ({ file: s.file, html: fs.readFileSync(this.abs(s.file), 'utf8') }));
+    const used = new Set(all.flatMap(s => [...SH.blocks(s.html).keys()]));
+    switch (action) {
+      case 'info': {
+        const mine = all.find(s => s.file === rel), b = mine && SH.blocks(mine.html).get(a.key);
+        return { key: a.key, slides: all.map(s => { const o = SH.blocks(s.html).get(a.key); return { file: s.file, state: !o ? 'none' : !b || o.sig === b.sig ? 'same' : 'diff' }; }) };
+      }
+      case 'share': {
+        const mine = all.find(s => s.file === rel);
+        if (!mine) throw new Error('Không phải slide của bộ này: ' + rel);
+        if (a.v && a.v !== hash(mine.html)) { const e = new Error('Slide vừa được sửa ở nơi khác — đã tải lại bản mới nhất.'); e.code = 'STALE'; throw e; }
+        const { list } = index(mine.html), el = list[a.id];
+        if (!el) throw new Error('Không tìm thấy phần tử #' + a.id);
+        if (el.parentNode !== SH.stageOf(list)) throw new Error('Chỉ dùng chung được khối nằm trực tiếp trên slide (chọn khối ngoài cùng, Esc để lên khối cha).');
+        let key = el.attrs.find(x => x.name === 'data-shared');
+        key = key ? key.value : SH.freeKey(a.key, used);
+        let html = SH.setAttr(mine.html, el, 'data-shared', key);
+        // CSS riêng của slide nguồn đi theo khối, để slide khác hiển thị giống hệt
+        const css = String(a.css || '').trim();
+        if (css && !/^<[^>]*>\s*<style\b/i.test(SH.blocks(html).get(key).text)) {
+          const st = index(html).list[a.id].sourceCodeLocation.startTag.endOffset;
+          html = html.slice(0, st) + `<style data-shared-css>${css.replace(/<\/style/gi, '<\\/style')}</style>` + html.slice(st);
+        }
+        const nb = SH.blocks(html).get(key), changes = [{ file: rel, html }];
+        for (const s of all) {
+          if (s.file === rel) continue;
+          const o = SH.blocks(s.html).get(key);
+          if (o && o.sig === nb.sig) continue;
+          changes.push({ file: s.file, html: o ? SH.replaceBlock(s.html, o, nb.text) : SH.appendToStage(s.html, nb.text) });
+        }
+        this.commit(changes);
+        return { key, changed: true, structural: true, selectId: a.id, v: hash(html), also: changes.slice(1).map(c => c.file) };
+      }
+      case 'removeAll': {
+        const changes = [];
+        for (const s of all) { const o = SH.blocks(s.html).get(a.key); if (o) changes.push({ file: s.file, html: SH.removeBlock(s.html, o) }); }
+        this.commit(changes);
+        return { changed: !!changes.length, structural: true, also: changes.map(c => c.file).filter(f => f !== rel) };
+      }
+      case 'suggest': {
+        const groups = new Map();
+        for (const s of all) for (const c of SH.stageChildren(s.html)) {
+          if (c.el.attrs.some(x => x.name === 'data-shared')) continue;
+          const g = groups.get(c.sig) || { sig: c.sig, files: new Set(), label: SH.label(c.el) };
+          g.files.add(s.file); groups.set(c.sig, g);
+        }
+        return { list: [...groups.values()].filter(g => g.files.size >= 2).map(g => ({ sig: g.sig, label: g.label, files: [...g.files] })) };
+      }
+      case 'link': {
+        const key = SH.freeKey(a.key, used), changes = [];
+        for (const s of all) {
+          const c = SH.stageChildren(s.html).find(x => x.sig === a.sig && !x.el.attrs.some(t => t.name === 'data-shared'));
+          if (c) changes.push({ file: s.file, html: SH.setAttr(s.html, c.el, 'data-shared', key) });
+        }
+        if (changes.length < 2) throw new Error('Không còn đủ khối giống nhau để liên kết');
+        this.commit(changes);
+        return { key, changed: true, structural: true, also: changes.map(c => c.file).filter(f => f !== rel) };
+      }
+      default: throw new Error('Không hỗ trợ: ' + action);
+    }
+  }
+
+  // ───── cấu hình chung DECK (assets/config.js) ─────
+  setDeck(key, value) {
+    if (this.deck.source !== 'assets/config.js') throw new Error('Bộ slide này không có assets/config.js');
+    const file = path.join(this.deck.root, 'assets', 'config.js');
+    const code = fs.readFileSync(file, 'utf8'), out = setDeckValue(code, key, value);
+    readConfig(out);                                     // phải còn đọc được
+    if (out !== code) this.write(file, out);
+    this.o.reload();
+    return { changed: out !== code };
+  }
   source(rel, id) { return outerOf(fs.readFileSync(this.slideAbs(rel), 'utf8'), id); }
 
   // ───── ảnh ─────

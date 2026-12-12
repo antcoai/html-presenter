@@ -395,7 +395,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p.startsWith('/api/edit/')) {
       const fn = p.slice('/api/edit/'.length);
       const a = (await body(req)).args || [];
-      const touched = (file, r) => { if (r.changed) send('edited', file); return r; };
+      const touched = (file, r) => { if (r.changed) [file, ...(r.also || [])].forEach(f => send('edited', f)); return r; };
       try {
         let r;
         switch (fn) {
@@ -408,6 +408,8 @@ const server = http.createServer(async (req, res) => {
           case 'saveComponent': r = { item: editor.saveComponent(a[0]) }; break;
           case 'deleteComponent': editor.deleteComponent(a[0]); r = {}; break;
           case 'insertComponent': r = touched(a[0], editor.insertComponent(...a)); break;
+          case 'shared': r = touched(a[0], editor.shared(a[0], a[1], a[2])); break;
+          case 'setDeck': r = editor.setDeck(a[0], a[1]); if (r.changed) deck.slides.forEach(s => send('edited', s.file)); break;
           case 'exportZip': {
             const dest = deck.zip ? deck.zip.replace(/\.zip$/i, '-da-sua.zip') : path.join(path.dirname(deck.root), path.basename(deck.root) + '.zip');
             r = { path: editor.exportZip(dest) }; break;

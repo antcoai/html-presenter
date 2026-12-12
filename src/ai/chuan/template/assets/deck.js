@@ -74,12 +74,15 @@
   function build() {
     document.querySelectorAll('i[data-i]').forEach(el => { el.outerHTML = svgFor(el.dataset.i); });
     document.querySelectorAll('[data-cfg]').forEach(el => { if (D[el.dataset.cfg]) el.textContent = D[el.dataset.cfg]; });
+    // số trang trong khối dùng chung: <b data-page></b> / <span data-pages></span>
+    document.querySelectorAll('[data-page]').forEach(el => { el.textContent = String(idx + 1).padStart(2, '0'); });
+    document.querySelectorAll('[data-pages]').forEach(el => { el.textContent = String(S.length).padStart(2, '0'); });
 
     const stage = document.querySelector('.stage');
     if (stage && !stage.hasAttribute('data-nofoot')) {
       const f = document.createElement('div');
       f.className = 'foot';
-      f.innerHTML = `<div class="brand"><i>${svgFor('store')}</i>${D.title || ''}</div>
+      f.innerHTML = `<div class="brand"><i>${svgFor('store')}</i>${D.footer || D.title || ''}</div>
         <div class="pg"><b>${String(idx + 1).padStart(2, '0')}</b> / ${String(S.length).padStart(2, '0')}</div>`;
       stage.appendChild(f);
     }

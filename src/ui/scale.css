@@ -4,7 +4,7 @@
 .top,.rail,.left,.rightCol,.aiDock,.list,.notesbox,.status,.banner,.startIn,.toast,.xp,dialog{zoom:var(--ui)}
 .top{--side:var(--sideU)}
 body:not(.ed) .top{--side:var(--rail)}body.has:not(.noside) .top{--side:calc(var(--sideU) + 64px)}
-body.ed{grid-template-rows:calc(88px*var(--ui)) auto minmax(0,1fr) calc(28px*var(--ui))}
+body.ed{grid-template-rows:calc(36px*var(--ui)) auto minmax(0,1fr) calc(28px*var(--ui))}
 body:not(.ed):not(.login){grid-template-rows:calc(36px*var(--ui)) minmax(0,1fr) calc(28px*var(--ui))}
 .stagecol{grid-template-rows:1fr calc(150px*var(--ui))}
 /* vw, vh bên trong phần đã phóng phải chia lại, kẻo hộp thoại tràn màn hình */

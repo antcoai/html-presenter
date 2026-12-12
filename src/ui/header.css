@@ -2,7 +2,7 @@
    Dải 36px nền xám rất nhạt: cột trái, lùi/tiến, menu chữ xám, nút cửa sổ của hệ điều hành.
    Dưới là hàng 52px: cột trái cùng nền xám, khung trắng bo góc chứa thẻ đang mở và nút thao tác. */
 :root{--ink:#1a1c1f;--ico:#6e6f71;--bg:#fbfbfb;--hov:#f2f3f3;--hair:#ededed;--side:clamp(230px,17.7vw,440px);--right:clamp(320px,21vw,520px)}
-body.ed{grid-template-rows:88px auto 1fr 26px}
+body.ed{grid-template-rows:36px auto 1fr 26px}
 body{grid-template-rows:88px 1fr 28px}
 .top,body.mac .top{z-index:20;display:grid;align-items:stretch;justify-content:stretch;grid-template:36px 52px/var(--side) minmax(0,1fr);gap:0;padding:0;background:var(--bg);color:var(--ink);font-size:14px}
 .top svg{width:17px;height:17px;stroke-width:1.7}
@@ -175,3 +175,18 @@ body:not(.has) #mAdd{display:none}
 #addList .it span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 #addList .tip{padding:6px 11px 8px}
 .hStrip .avatar{margin-left:auto;width:28px;height:28px}
+/* trình sửa: một dải duy nhất, tên bộ slide ở giữa, hoàn tác/làm lại/trình chiếu bên phải */
+body.ed .top{grid-template:36px/minmax(0,1fr);border-bottom:1px solid var(--hair)}
+body.ed .hStrip .doc{flex:1 1 auto;min-width:0;max-width:none;margin:0 12px;text-align:center;font-size:13px;font-weight:500;color:var(--ico)}
+body.ed .hStrip .acts{gap:2px}
+body.ed .hStrip .tb.primary{height:28px;margin-left:6px;padding:0 12px;font-size:13px}
+body.ed .hStrip .tb.primary svg{width:14px;height:14px}
+/* logo PowerSlide ở đầu dải trên + nút Trình chiếu bên phải */
+.hStrip>.hLogo{display:flex;flex:none;align-items:center;gap:7px;margin:0 10px 0 4px;color:var(--ink);font-size:14px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;user-select:none;-webkit-app-region:drag}
+.top .hLogo svg{flex:none;width:20px;height:20px;stroke:none}
+.hLogo .lgBg{fill:#2f5bea}.hLogo .lgFg{fill:#fff}
+.hStrip .acts{margin-left:auto;gap:6px}
+.hStrip .tb.primary{height:28px;padding:0 12px;font-size:13px}
+.hStrip .tb.primary svg{width:14px;height:14px}
+.top .tb.primary[disabled]{opacity:.45;cursor:default}
+@media (max-width:760px){.hStrip>.hLogo span{display:none}}

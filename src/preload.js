@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('hp', {
     deleteComponent: id => ipcRenderer.invoke('edit:deleteComponent', id),
     insertComponent: (file, stageId, cid, x, y, v) => ipcRenderer.invoke('edit:insertComponent', file, stageId, cid, x, y, v),
     exportZip: () => ipcRenderer.invoke('edit:exportZip'),
+    shared: (file, action, args) => ipcRenderer.invoke('edit:shared', file, action, args),
+    setDeck: (key, value) => ipcRenderer.invoke('edit:setDeck', key, value),
   },
   ai: (name, ...args) => ipcRenderer.invoke('ai', name, args),
   video: (name, ...args) => ipcRenderer.invoke('video', name, args),

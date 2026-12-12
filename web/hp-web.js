@@ -179,6 +179,8 @@
       deleteComponent: id => call('deleteComponent', id),
       insertComponent: (...a) => call('insertComponent', ...a),
       exportZip: () => call('exportZip'),
+      shared: (file, action, args) => call('shared', file, action, args),
+      setDeck: (key, value) => call('setDeck', key, value),
     },
     async init() {
       const x = await fetch('/api/init');

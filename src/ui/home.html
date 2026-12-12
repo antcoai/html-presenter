@@ -9,25 +9,22 @@
 <link rel="stylesheet" href="header.css">
 <link rel="stylesheet" href="scale.css">
 <link rel="stylesheet" href="connect.css">
+<link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <!-- ───── Header theo app ChatGPT: một dải trên cùng; bên dưới là cột biểu tượng và nội dung ───── -->
 <header class="top">
   <div class="hStrip">
+    <div class="hLogo" aria-label="PowerSlide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5" class="lgBg"/><path d="M9.5 8.2v7.6l6.4-3.8z" class="lgFg"/></svg><span>PowerSlide</span></div>
     <button class="icb" id="bSide" title="Ẩn/hiện cột slide" aria-label="Ẩn/hiện cột slide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button>
     <button class="icb" id="bAiNew" title="Về trang cá nhân" aria-label="Về trang cá nhân" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button class="icb" id="bBackDeck" title="Tới bộ slide đang mở" aria-label="Tới bộ slide đang mở" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     <div class="menu"><button class="mn" data-menu>Tệp</button><div class="pop">
       <button class="it" id="bOpen">Mở bộ slide…</button>
       <button class="it" id="mHome">Trang cá nhân</button>
+      <button class="it" id="mGuide">Hướng dẫn sử dụng</button>
     </div></div>
-    <div class="menu"><button class="mn" data-menu>Trình chiếu</button><div class="pop">
-      <button class="it need" id="bFromStart" disabled>Từ đầu<small>F5</small></button>
-      <button class="it" id="bFromCur" disabled>Từ slide này<small>Enter</small></button>
-      <button class="it" id="bScreen" disabled><span id="screenLbl">Màn chiếu: Tự động</span></button>
-      <div class="sub pop" id="screenPop"></div>
-      <div class="tip none">Mở một bộ slide để trình chiếu.</div>
-    </div></div>
+    <div hidden><button id="bFromStart" disabled></button><button id="bScreen" disabled><span id="screenLbl"></span></button><div id="screenPop"></div></div>
     <button class="mn xs" id="bEdit" disabled title="Chỉnh sửa slide">Chỉnh sửa</button>
     <button class="mn xs" id="bVideo" disabled title="Tạo video có giọng đọc">Tạo video</button>
     <div class="menu xs" id="mXuat"><button class="mn" data-menu title="Xuất ra file">Xuất</button><div class="pop"><button class="it" data-export="pdf" disabled>PDF<small>in, gửi</small></button><button class="it" data-export="pptx" disabled>PowerPoint<small>.pptx, sửa được chữ</small></button><button class="it" data-export="html" disabled>Một file HTML<small>mở bằng trình duyệt</small></button></div></div>
@@ -37,6 +34,7 @@
       <hr>
       <button class="it" id="bAddUp">Tải lên từ máy…</button>
     </div></div>
+    <div class="acts"><button class="tb primary xs" id="bFromCur" disabled title="Trình chiếu từ slide đang xem (F5: từ đầu)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button></div>
   </div>
   <div class="hSide">
     <button class="brand tile" data-lib="home" title="Trang chủ" aria-label="Trang chủ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6 4 10.4V19a1.5 1.5 0 0 0 1.5 1.5h3.8V15a2.7 2.7 0 0 1 5.4 0v5.5h3.8A1.5 1.5 0 0 0 20 19v-8.6z"/></svg><span>Trang chủ</span></button>
@@ -144,6 +142,7 @@
 <script src="header.js"></script>
 <script src="export.js"></script>
 <script src="home.js"></script>
+<script src="guide.js"></script>
 <script src="connect.js"></script>
 <script src="ai-home.js"></script>
 <script src="video.js"></script>

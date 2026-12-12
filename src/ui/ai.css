@@ -80,3 +80,29 @@
 .aiClip,.aiGo{height:34px;padding:0 13px;border-radius:7px;font:inherit;cursor:pointer;border:1px solid #d3d5d9;background:#fff}
 .aiGo{background:#1a1c1f;border-color:#1a1c1f;color:#fff;font-weight:600}.aiGo[disabled]{opacity:.5}
 .aiErr{margin:8px 0 0;color:#b42318}
+/* tin gửi lúc trợ lý đang làm: xếp hàng, làm xong lượt này thì gửi */
+.aiQueue{display:flex;flex-direction:column;gap:4px;margin:-2px -2px 8px;padding-bottom:8px;border-bottom:1px dashed var(--line2)}
+.aiQueue[hidden]{display:none}
+.aiQueue .qi{display:flex;align-items:center;gap:6px;min-width:0;padding:4px 4px 4px 9px;border-radius:8px;background:#f4f5f7}
+.aiQueue .qt{flex:1;min-width:0;padding:0;border:0;background:none;color:var(--txt);font-size:12.5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.75;cursor:text}
+.aiQueue .qt:hover{opacity:1}
+.aiQueue .qs{flex:none;font-size:11px;color:var(--mut)}
+.aiQueue .qx{flex:none;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:none;color:var(--mut);font-size:15px;line-height:1}
+.aiQueue .qx:hover{background:#e6e7ea;color:var(--txt)}
+
+/* Suy nghĩ của AI: thu gọn, chữ nhạt */
+.aiLog .think{margin:4px 0;font-size:12.5px;color:var(--mut2)}
+.aiLog .think summary{cursor:pointer;width:max-content;list-style:none}
+.aiLog .think summary::before{content:'▸ ';}.aiLog .think[open] summary::before{content:'▾ '}
+.aiLog .think p,.aiLog .think li{color:var(--mut2)}
+/* AI đang nhớ */
+.aiMem{flex:none;margin:8px 10px 0;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fafafb;font-size:13px}
+.aiMem[hidden]{display:none}
+.aiMem summary{cursor:pointer;font-weight:600;color:var(--mut)}
+.aiMem small{font-weight:500;color:var(--mut2)}
+.aiMem .mi{display:flex;align-items:flex-start;gap:6px;padding:4px 0;border-top:1px solid var(--line)}
+.aiMem .mi:first-child{margin-top:6px}
+.aiMem .mi span{flex:1;min-width:0;overflow-wrap:anywhere}
+.aiMem .mi b{font-weight:600;color:var(--mut)}
+.aiMem .mi button{flex:none;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--mut2);font-size:15px;line-height:1}
+.aiMem .mi button:hover{background:#eeeff1;color:#b42318}

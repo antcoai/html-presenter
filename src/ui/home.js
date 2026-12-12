@@ -86,7 +86,7 @@
     state = s;
     if (!deck) return;
     const i = s.index;
-    view.show(deck.slides[i].file);
+    view.show(deck.slides[i].file, deck.slides[i].transition, deck.slides[i].transitionDuration);
     const n = deck.slides[i].notes;
     $('notes').textContent = n || 'Slide này chưa có ghi chú. Thêm "notes" trong deck.json hoặc <aside class="notes"> trong slide.';
     $('notes').classList.toggle('empty', !n);

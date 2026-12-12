@@ -367,9 +367,8 @@ function endShow() {
     const w = win[k]; win[k] = null;
     if (w && !w.isDestroyed()) { if (isMac) w.setSimpleFullScreen(false); w.destroy(); }
   }
-  const back = win.editor || win.home;
-  if (!back) createHome(); else if (!OFF) { back.show(); back.focus(); }
   broadcast();
+  openEditor(st.index); // thoát trình chiếu → vào ngay trình sửa tại slide đang chiếu
 }
 
 // ───────────────────────── Menu ─────────────────────────
@@ -441,7 +440,7 @@ function retouch(file) {
   thumbTimers.set(file, setTimeout(() => { thumbMap.delete(file); if (deck) makeThumbs(deck, [file]); }, 1200));
 }
 const ed = fn => async (_e, ...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: e.message, code: e.code }; } };
-const touched = (file, r) => { if (r.changed) { retouch(file); send('edited', file); } return r; };
+const touched = (file, r) => { if (r.changed) for (const f of [file, ...(r.also || [])]) { retouch(f); send('edited', f); } return r; };
 ipcMain.handle('edit:ops', ed((file, ops, v) => touched(file, editor.ops(file, ops, v))));
 ipcMain.handle('edit:undo', ed(file => touched(file, editor.undo(file))));
 ipcMain.handle('edit:redo', ed(file => touched(file, editor.redo(file))));
@@ -452,6 +451,12 @@ ipcMain.handle('edit:components', ed(() => ({ list: editor.components() })));
 ipcMain.handle('edit:saveComponent', ed(p => ({ item: editor.saveComponent(p) })));
 ipcMain.handle('edit:deleteComponent', ed(id => { editor.deleteComponent(id); return {}; }));
 ipcMain.handle('edit:insertComponent', ed((file, stageId, cid, x, y, v) => touched(file, editor.insertComponent(file, stageId, cid, x, y, v))));
+ipcMain.handle('edit:shared', ed((file, action, args) => touched(file, editor.shared(file, action, args))));
+ipcMain.handle('edit:setDeck', ed((key, value) => {
+  const r = editor.setDeck(key, value);
+  if (r.changed) deck.slides.forEach(s => { retouch(s.file); send('edited', s.file); });
+  return r;
+}));
 ipcMain.handle('edit:exportZip', ed(async () => {
   const def = deck.zip ? deck.zip.replace(/\.zip$/i, '-da-sua.zip') : path.join(path.dirname(deck.root), path.basename(deck.root) + '.zip');
   const r = await dialog.showSaveDialog(win.editor || undefined, { title: 'Lưu gói slide', defaultPath: def, filters: [{ name: 'Gói slide', extensions: ['zip'] }] });

@@ -19,6 +19,7 @@
   let sel = null, hov = null, editing = null, editOrig = '';
   let pendingSelect = null, queue = Promise.resolve();
   let drag = null, resize = null, previewing = false;
+  let group = [];      // chọn nhiều (Shift + nhấp): các phần tử, sel là phần tử nhấp sau cùng
   let comps = [];
   let srcMap = null;   // {v: phiên bản file, e: [[mã chữ, class gốc, style gốc], ...]} — xem htmledit.annotate
   let caps = { dataA: false, loops: [], runtime: 1 };
@@ -46,12 +47,13 @@
     if (sel) { let a = parentHp(sel); while (a) { const i = c.indexOf(a); if (i > 0) return c[i - 1]; if (i === 0) return a; a = parentHp(a); } }
     return c[c.length - 1];
   }
-  // Dấu vân tay chữ — giống hệt src/lib/htmledit.js (hash, norm, srcText)
+  // Dấu vân tay chữ — giống hệt src/lib/htmledit.js (hash, norm, srcText, RUNTIME_ATTRS)
+  const RT = '[data-count],[data-cfg],[data-page],[data-pages]';
   const hashStr = str => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
   const norm = t => t.replace(/\s+/g, ' ').trim();
   function liveText(el) {
     const c = el.cloneNode(true);
-    c.querySelectorAll('svg.ic, i[data-i], script, style, template, [data-count], [data-cfg]').forEach(x => x.remove());
+    c.querySelectorAll('svg.ic, i[data-i], script, style, template, ' + RT).forEach(x => x.remove());
     return norm(c.textContent);
   }
   const srcOf = el => (srcMap && el && srcMap.e[idOf(el)]) || null;
@@ -60,7 +62,7 @@
   const INLINE = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'SMALL', 'SPAN', 'A', 'BR', 'SUP', 'SUB', 'MARK', 'CODE', 'HP-ICON']);
   function textEditable(el) {
     if (!el || /^(IMG|SVG|VIDEO|IFRAME|INPUT|HR|CANVAS|PICTURE|svg)$/.test(el.tagName)) return false;
-    if (el.hasAttribute('data-cfg') || el.hasAttribute('data-count')) return false;
+    if (el.matches(RT)) return false;
     if (!el.textContent.trim()) return false;
     if (scriptText(el)) return false;
     for (const d of el.querySelectorAll('*')) {
@@ -73,6 +75,8 @@
   const parseT = el => { const v = (el.style.translate || '').trim(); if (!v || v === 'none') return [0, 0]; const p = v.split(/\s+/).map(parseFloat); return [p[0] || 0, p[1] || 0]; };
   const px = n => Math.round(n) + 'px';
   function slideRect(el) { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+  /** Khối dùng chung chứa el (data-shared), nếu có. */
+  const sharedOf = el => (el && el.closest ? el.closest('[data-shared]') : null);
   function friendly(el) {
     const c = el.classList, t = el.tagName.toLowerCase();
     if (t === 'img') return 'Ảnh'; if (/^h[1-6]$/.test(t) || c.contains('h1') || c.contains('h2')) return 'Tiêu đề';
@@ -94,11 +98,24 @@
   new ResizeObserver(fit).observe(canvas);
 
   // ───────────── tải slide ─────────────
+  let enterFx = null;
+  /** Hiệu ứng chuyển slide (giống lúc trình chiếu) khi đổi slide trong trình sửa. */
+  function playEnter(s) {
+    const t = s.transition || 'fade';
+    if (t === 'none' || !frame.animate) return;
+    const ms = Math.round((+s.transitionDuration || (t === 'slide' || t === 'zoom' ? 0.6 : 0.45)) * 1000);
+    const K = t === 'slide' ? [{ transform: 'translateX(12%)', opacity: 0 }, { transform: 'none', opacity: 1 }]
+      : t === 'zoom' ? [{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }]
+      : [{ opacity: 0 }, { opacity: 1 }];
+    frame.animate(K, { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
   function loadSlide(i, selectId = null) {
     if (previewEnd) previewEnd();
     commitEdit(); flushStyle();
+    const was = idx;
     idx = Math.max(0, Math.min(deck.slides.length - 1, i));
     file = deck.slides[idx].file;
+    enterFx = was !== idx && file ? deck.slides[idx] : null; // chuyển sang slide khác → chạy hiệu ứng chuyển slide khi tải xong
     pendingSelect = selectId;
     sel = null; hov = null; drawSel(); drawHover();
     const lo = $('loading'); clearTimeout(loadSlide.t); loadSlide.t = setTimeout(() => lo.classList.add('on'), 300);
@@ -111,13 +128,16 @@
     clearTimeout(loadSlide.t); $('loading').classList.remove('on');
     doc = frame.contentDocument; win = frame.contentWindow;
     if (!doc) return;
+    if (enterFx) { playEnter(enterFx); enterFx = null; }
     try { srcMap = JSON.parse(doc.getElementById('hp-src').textContent); } catch { srcMap = null; }
     caps = detectCaps();
     hookFrame();
     try { win.postMessage({ deck: 'play' }, '*'); } catch {}
     setTimeout(() => {
+      SUGGEST = [];
       if (pendingSelect != null) { const el = doc.querySelector(`[data-hp="${pendingSelect}"]`); pendingSelect = null; select(el); }
       else renderInspector();
+      loadSuggest();
     }, 60);
   });
   addEventListener('message', e => {
@@ -131,19 +151,33 @@
     Object.assign(box.style, { display: 'block', left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
   }
   function drawSel() {
-    const b = $('selBox');
-    if (previewing) { b.style.display = 'none'; return; }
+    const b = $('selBox'), mb = $('multiBox');
+    if (previewing) { b.style.display = 'none'; mb.innerHTML = ''; return; }
+    if (group.length > 1) {
+      while (mb.children.length < group.length) mb.appendChild(document.createElement('div')).className = 'sel multi';
+      while (mb.children.length > group.length) mb.lastChild.remove();
+      group.forEach((el, i) => place(mb.children[i], el));
+      const u = unionRect(group.filter(el => doc && doc.contains(el)).map(slideRect));
+      Object.assign(b.style, { display: 'block', left: u.x + 'px', top: u.y + 'px', width: u.w + 'px', height: u.h + 'px' });
+      b.classList.add('group');
+      $('selTag').textContent = `${group.length} phần tử · ${Math.round(u.w)}×${Math.round(u.h)}`;
+      $('selTag').style.top = u.y < 30 ? 'auto' : ''; $('selTag').style.bottom = u.y < 30 ? 'calc(-24px * var(--k,1))' : '';
+      return;
+    }
+    mb.innerHTML = ''; b.classList.remove('group');
     place(b, sel);
     b.classList.toggle('editing', !!editing);
+    b.classList.toggle('shared', !!sharedOf(sel));
     if (sel) {
       const r = slideRect(sel);
-      $('selTag').textContent = `${friendly(sel)} · ${Math.round(r.w)}×${Math.round(r.h)}`;
+      $('selTag').textContent = `${sharedOf(sel) ? '⇆ Dùng chung · ' : ''}${friendly(sel)} · ${Math.round(r.w)}×${Math.round(r.h)}`;
       $('selTag').style.top = r.y < 30 ? 'auto' : ''; $('selTag').style.bottom = r.y < 30 ? 'calc(-24px * var(--k,1))' : '';
     }
   }
-  function drawHover() { place($('hoverBox'), previewing || hov === sel ? null : hov); }
+  function drawHover() { place($('hoverBox'), previewing || hov === sel || group.includes(hov) ? null : hov); }
 
   function select(el) {
+    if (group.length) { group = []; if (el === sel) { drawSel(); renderInspector(); return; } }
     if (el === sel) return;
     commitEdit(); flushStyle();
     sel = el && doc && doc.contains(el) ? el : null;
@@ -156,6 +190,8 @@
     cap('mousemove', e => {
       e.stopPropagation();
       if (drag && !drag.active && (Math.abs(e.clientX - drag.x0) > 3 || Math.abs(e.clientY - drag.y0) > 3) && e.buttons === 1) startDrag();
+      // Chrome giữ chuột cho iframe nơi bắt đầu nhấn → chuyển sự kiện ra trình sửa (toạ độ màn hình)
+      if ((drag && drag.active) || resize) { const w = wrap.getBoundingClientRect(); pointerMove({ clientX: w.left + e.clientX * scale, clientY: w.top + e.clientY * scale, shiftKey: e.shiftKey, altKey: e.altKey }); return; }
       if (editing) return;
       hov = pick(e.target, e.metaKey || e.ctrlKey); drawHover();
     });
@@ -167,10 +203,14 @@
       commitEdit();
       if (e.button !== 0) return;
       const t = pick(e.target, e.metaKey || e.ctrlKey);
+      if (e.shiftKey && t && sel) { toggleGroup(t); if (group.length > 1 && group.includes(t)) drag = { els: group.slice(), x0: e.clientX, y0: e.clientY, active: false }; return; }
+      if (t && group.length > 1 && group.includes(t)) { sel = t; drag = { els: group.slice(), x0: e.clientX, y0: e.clientY, active: false }; return; }
       select(t);
-      if (t) drag = { el: t, x0: e.clientX, y0: e.clientY, t0: parseT(t), active: false };
+      // chân trang tự tạo (không nằm trong file slide) → bảng Slide, nhảy tới ô tên bài
+      if (!t && e.target.closest && e.target.closest('.foot')) { const dt = $('deckTitle'); if (dt) { dt.focus(); dt.select(); } }
+      if (t) drag = { els: [t], x0: e.clientX, y0: e.clientY, active: false };
     });
-    cap('mouseup', e => { e.stopPropagation(); if (!drag || !drag.active) drag = null; });
+    cap('mouseup', e => { e.stopPropagation(); pointerUp(); });
     cap('click', e => { if (editing && editing.contains(e.target)) return; e.preventDefault(); e.stopPropagation(); });
     cap('dblclick', e => {
       e.preventDefault(); e.stopPropagation();
@@ -193,60 +233,256 @@
     cap('scroll', () => { drawSel(); drawHover(); });
   }
 
-  // ───────────── kéo di chuyển ─────────────
+  // ───────────── căn chỉnh thông minh: đường gióng, hít cạnh, khoảng cách đều ─────────────
+  // Giống Canva/PowerPoint: khi kéo/co giãn, cạnh và tâm phần tử "hít" vào mép/tâm slide và
+  // mép/tâm các phần tử khác; hiện đường gióng hồng. Giữ Alt để tắt hít.
+  const SNAP = 6; // px trên màn hình
+  const unionRect = rs => { const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y)); return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y }; };
+  /** Tỉ lệ px slide / px của phần tử (khi khối cha bị scale) — để dịch translate đúng bằng con trỏ. */
+  const kOf = el => { const r = slideRect(el), w = el.offsetWidth; return w && r.w ? r.w / w : 1; };
+  const trStr = (x, y) => (Math.round(x * 10) || Math.round(y * 10) ? `${px(x)} ${px(y)}` : null);
+  function snapRects(moving) {
+    const out = [];
+    for (const e of doc.querySelectorAll('[data-hp]')) {
+      if (isRoot(e) || moving.some(m => m === e || m.contains(e) || e.contains(m))) continue;
+      const cs = win.getComputedStyle(e);
+      if (cs.display === 'inline' || cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+      const r = slideRect(e);
+      if (r.w < 6 || r.h < 6 || r.x + r.w <= 0 || r.y + r.h <= 0 || r.x >= W || r.y >= H) continue;
+      if (r.w >= W - 2 && r.h >= H - 2) continue; // khung phủ cả slide = trùng mép slide
+      out.push(r);
+    }
+    return out;
+  }
+  const AX = { x: ['x', 'w', 'y', 'h', W], y: ['y', 'h', 'x', 'w', H] };
+  /** Các đường đích trên một trục: mép/tâm slide + mép/tâm phần tử khác. */
+  function axisLines(ax, rects) {
+    const [p, s, , , L] = AX[ax];
+    const out = [{ v: 0, page: 1 }, { v: L / 2, page: 1 }, { v: L, page: 1 }];
+    for (const r of rects) out.push({ v: r[p], r }, { v: r[p] + r[s] / 2, r }, { v: r[p] + r[s], r });
+    return out;
+  }
+  /** Ứng viên khoảng cách đều: đặt sát hàng xóm với khoảng hở bằng khoảng hở đang có, hoặc giữa hai hàng xóm. */
+  function spacingCands(ax, rect, rects) {
+    const [p, s, q, t] = AX[ax];
+    const row = rects.filter(r => Math.min(r[q] + r[t], rect[q] + rect[t]) - Math.max(r[q], rect[q]) > 0).sort((a, b) => a[p] - b[p]);
+    const gaps = [];
+    const mid = rect[p] + rect[s] / 2;
+    for (let i = 0; i + 1 < row.length; i++) {
+      const a = row[i], b = row[i + 1], g = b[p] - (a[p] + a[s]);
+      if (g > 1 && !(a[p] + a[s] <= mid && b[p] >= mid)) gaps.push({ g, a, b }); // bỏ khoảng hở đang chứa chính phần tử
+    }
+    const left = row.filter(r => r[p] + r[s] <= mid).pop(), right = row.find(r => r[p] >= mid);
+    const out = [];
+    if (left) for (const G of gaps) out.push({ v: left[p] + left[s] + G.g, segs: [[left, null], [G.a, G.b]] });
+    if (right) for (const G of gaps) out.push({ v: right[p] - G.g - rect[s], segs: [[null, right], [G.a, G.b]] });
+    if (left && right && right[p] - (left[p] + left[s]) > rect[s]) out.push({ v: (left[p] + left[s] + right[p] - rect[s]) / 2, segs: [[left, null], [null, right]] });
+    return out;
+  }
+  /** Hít một trục khi kéo: trả độ lệch cần cộng thêm và đường gióng để vẽ. */
+  function snapMove(ax, rect, rects, T) {
+    const [p, s] = AX[ax];
+    const lines = axisLines(ax, rects), edges = [rect[p], rect[p] + rect[s] / 2, rect[p] + rect[s]];
+    let best = null;
+    for (const l of lines) for (const e of edges) { const d = l.v - e; if (Math.abs(d) <= T && (!best || Math.abs(d) < Math.abs(best.d))) best = { d }; }
+    for (const c of spacingCands(ax, rect, rects)) { const d = c.v - rect[p]; if (Math.abs(d) <= T && (!best || Math.abs(d) < Math.abs(best.d) - 0.01)) best = { d, sp: c }; }
+    return best;
+  }
+  /** Sau khi đã hít: gom mọi đường gióng trùng khớp (≤0,5px) và đoạn khoảng cách đều để vẽ. */
+  function collectGuides(rect, rects, spX, spY) {
+    const g = [];
+    for (const ax of ['x', 'y']) {
+      const [p, s, q, t, L] = AX[ax];
+      const edges = [rect[p], rect[p] + rect[s] / 2, rect[p] + rect[s]];
+      const seen = new Map();
+      for (const l of axisLines(ax, rects)) {
+        if (!edges.some(e => Math.abs(l.v - e) < 0.5)) continue;
+        const key = Math.round(l.v * 2);
+        const span = l.page ? [0, ax === 'x' ? H : W] : [Math.min(rect[q], l.r[q]), Math.max(rect[q] + rect[t], l.r[q] + l.r[t])];
+        const o = seen.get(key);
+        if (o) { o.a = Math.min(o.a, span[0]); o.b = Math.max(o.b, span[1]); o.page = o.page || l.page; } else seen.set(key, { ax, v: l.v, a: span[0], b: span[1], page: l.page });
+      }
+      g.push(...seen.values());
+      const sp = ax === 'x' ? spX : spY;
+      if (sp) for (const [a, b] of sp.segs) {
+        const A = a || rect, B = b || rect, from = A[p] + A[s], to = B[p];
+        const lo = Math.max(A[q], B[q]), hi = Math.min(A[q] + A[t], B[q] + B[t]);
+        g.push({ gap: 1, ax, a: from, b: to, c: lo < hi ? (lo + hi) / 2 : (A[q] + A[t] / 2 + B[q] + B[t] / 2) / 2 });
+      }
+    }
+    return g;
+  }
+  function drawGuides(list) {
+    const box = $('guides');
+    if (!list || !list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map(g => {
+      if (g.gap) {
+        const len = Math.round(g.b - g.a), lab = `<b>${len}</b>`;
+        return g.ax === 'x' ? `<div class="gs x" style="left:${g.a}px;top:${g.c}px;width:${g.b - g.a}px">${lab}</div>`
+          : `<div class="gs y" style="top:${g.a}px;left:${g.c}px;height:${g.b - g.a}px">${lab}</div>`;
+      }
+      return g.ax === 'x' ? `<div class="gl v${g.page ? ' pg' : ''}" style="left:${g.v}px;top:${g.a}px;height:${g.b - g.a}px"></div>`
+        : `<div class="gl h${g.page ? ' pg' : ''}" style="top:${g.v}px;left:${g.a}px;width:${g.b - g.a}px"></div>`;
+    }).join('');
+  }
+
+  /** Shift + nhấp: thêm/bớt phần tử vào nhóm (bỏ phần tử lồng nhau với nó). */
+  function toggleGroup(t) {
+    commitEdit(); flushStyle();
+    if (!group.length) group = [sel];
+    if (group.includes(t)) { group = group.filter(x => x !== t); sel = group[group.length - 1] || null; }
+    else { group = group.filter(x => !x.contains(t) && !t.contains(x)); group.push(t); sel = t; }
+    if (group.length < 2) group = [];
+    drawSel(); drawHover(); renderInspector();
+  }
+
+  // ───────────── kéo di chuyển (một hoặc nhiều phần tử) ─────────────
   function startDrag() {
+    flushStyle();
+    const els = drag.els;
     drag.active = true;
+    drag.t0s = els.map(parseT); drag.ks = els.map(kOf);
+    drag.r0 = unionRect(els.map(slideRect));
+    drag.rects = snapRects(els);
     frame.style.pointerEvents = 'none';
     document.body.style.cursor = 'move';
+    hov = null; drawHover();
   }
   function slidePoint(e) { const r = wrap.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
-  addEventListener('mousemove', e => {
-    if (drag && drag.active) {
-      const p = slidePoint(e);
-      let nx = drag.t0[0] + p.x - drag.x0, ny = drag.t0[1] + p.y - drag.y0;
-      if (e.shiftKey) { if (Math.abs(p.x - drag.x0) > Math.abs(p.y - drag.y0)) ny = drag.t0[1]; else nx = drag.t0[0]; }
-      drag.el.style.translate = `${px(nx)} ${px(ny)}`;
-      drawSel(); syncFields();
-    } else if (resize) doResize(e);
-  });
-  addEventListener('mouseup', () => {
+  function doDrag(e) {
+    const p = slidePoint(e);
+    let dx = p.x - drag.x0, dy = p.y - drag.y0;
+    if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+    const r = { ...drag.r0, x: drag.r0.x + dx, y: drag.r0.y + dy };
+    let guides = [];
+    if (!e.altKey) {
+      const T = SNAP / scale;
+      const sx = !e.shiftKey || dx ? snapMove('x', r, drag.rects, T) : null;
+      const sy = !e.shiftKey || dy ? snapMove('y', r, drag.rects, T) : null;
+      if (sx) { dx += sx.d; r.x += sx.d; }
+      if (sy) { dy += sy.d; r.y += sy.d; }
+      guides = collectGuides(r, drag.rects, sx && sx.sp, sy && sy.sp);
+    }
+    drag.els.forEach((el, i) => { const t = drag.t0s[i], k = drag.ks[i]; el.style.translate = trStr(t[0] + dx / k, t[1] + dy / k) || ''; });
+    drawGuides(guides); drawSel(); syncFields();
+    $('selTag').textContent = `X ${Math.round(r.x)} · Y ${Math.round(r.y)}`;
+  }
+  // gộp mousemove theo khung hình — kéo mượt, không dồn việc
+  let raf = 0, lastMove = null;
+  function tick() { raf = 0; const e = lastMove; if (!e) return; if (drag && drag.active) doDrag(e); else if (resize) doResize(e); }
+  function pointerMove(e) { if ((drag && drag.active) || resize) { lastMove = e; if (!raf) raf = requestAnimationFrame(tick); } }
+  addEventListener('mousemove', pointerMove);
+  addEventListener('mouseup', pointerUp);
+  function pointerUp() {
+    if (raf) { cancelAnimationFrame(raf); tick(); }
+    lastMove = null; drawGuides(null);
     if (drag && drag.active) {
       frame.style.pointerEvents = ''; document.body.style.cursor = '';
-      const t = parseT(drag.el);
-      if (t[0] !== drag.t0[0] || t[1] !== drag.t0[1]) commitStyle(drag.el, { translate: t[0] || t[1] ? `${px(t[0])} ${px(t[1])}` : null });
+      drag.els.forEach((el, i) => {
+        const t = parseT(el), t0 = drag.t0s[i];
+        if (t[0] !== t0[0] || t[1] !== t0[1]) commitStyle(el, { translate: trStr(t[0], t[1]) });
+      });
+      flushStyle(); drawSel();
     }
     drag = null;
     if (resize) endResize();
-  });
+  }
 
   // ───────────── đổi kích thước ─────────────
   $('selBox').addEventListener('mousedown', e => {
-    const h = e.target.dataset.h; if (!h || !sel) return;
+    const h = e.target.dataset.h; if (!h || !sel || group.length > 1) return;
     e.preventDefault(); e.stopPropagation();
+    flushStyle();
     const r = slideRect(sel), p = slidePoint(e);
-    resize = { h, el: sel, x0: p.x, y0: p.y, w0: r.w, h0: r.h, t0: parseT(sel), img: sel.tagName === 'IMG', text: textEditable(sel) };
+    resize = { h, el: sel, x0: p.x, y0: p.y, r0: r, w0: r.w, h0: r.h, t0: parseT(sel), k: kOf(sel), img: sel.tagName === 'IMG', text: textEditable(sel), rects: snapRects([sel]) };
     frame.style.pointerEvents = 'none';
+    hov = null; drawHover();
   });
+  /** Hít một cạnh đang kéo vào đường đích gần nhất. */
+  function snapEdge(ax, v, rects, T) {
+    let best = null;
+    for (const l of axisLines(ax, rects)) { const d = l.v - v; if (Math.abs(d) <= T && (best == null || Math.abs(d) < Math.abs(best))) best = d; }
+    return best || 0;
+  }
   function doResize(e) {
-    const R = resize, p = slidePoint(e), dx = p.x - R.x0, dy = p.y - R.y0;
-    let w = R.w0, hh = R.h0, tx = R.t0[0], ty = R.t0[1];
-    if (R.h.includes('e')) w = R.w0 + dx;
-    if (R.h.includes('w')) { w = R.w0 - dx; tx = R.t0[0] + dx; }
-    if (R.h.includes('s')) hh = R.h0 + dy;
-    if (R.h.includes('n')) { hh = R.h0 - dy; ty = R.t0[1] + dy; }
-    w = Math.max(20, w); hh = Math.max(12, hh);
-    if (R.img && R.h.length === 2 && !e.shiftKey) { hh = w * R.h0 / R.w0; if (R.h.includes('n')) ty = R.t0[1] + (R.h0 - hh); }
-    R.el.style.width = px(w);
-    if (!R.text && R.h !== 'e') R.el.style.height = px(hh);
-    R.el.style.translate = tx || ty ? `${px(tx)} ${px(ty)}` : '';
-    R.set = { width: px(w), ...(R.text || R.h === 'e' ? {} : { height: px(hh) }), translate: tx || ty ? `${px(tx)} ${px(ty)}` : null };
+    const R = resize, p = slidePoint(e), dx = p.x - R.x0, dy = p.y - R.y0, r0 = R.r0, T = SNAP / scale, snap = !e.altKey;
+    let L = r0.x, Rt = r0.x + r0.w, Tp = r0.y, B = r0.y + r0.h;
+    if (R.h.includes('e')) { Rt += dx; if (snap) Rt += snapEdge('x', Rt, R.rects, T); }
+    if (R.h.includes('w')) { L += dx; if (snap) L += snapEdge('x', L, R.rects, T); }
+    if (R.h.includes('s')) { B += dy; if (snap) B += snapEdge('y', B, R.rects, T); }
+    if (R.h.includes('n')) { Tp += dy; if (snap) Tp += snapEdge('y', Tp, R.rects, T); }
+    let w = Math.max(20, Rt - L), hh = Math.max(12, B - Tp);
+    if (R.img && R.h.length === 2 && !e.shiftKey) hh = w * R.h0 / R.w0;
+    const el = R.el, k = R.k;
+    el.style.width = px(w / k);
+    if (!R.text && R.h !== 'e') el.style.height = px(hh / k);
+    // Giữ cạnh đối diện đứng yên: phần tử trong flex/grid căn giữa sẽ tự dời khi đổi cỡ → bù bằng translate.
+    el.style.translate = trStr(R.t0[0], R.t0[1]) || '';
+    const now = slideRect(el);
+    const wantX = R.h.includes('w') ? r0.x + r0.w - now.w : r0.x;
+    const wantY = R.h.includes('n') ? r0.y + r0.h - now.h : r0.y;
+    const tx = R.t0[0] + (wantX - now.x) / k, ty = R.t0[1] + (wantY - now.y) / k;
+    el.style.translate = trStr(tx, ty) || '';
+    R.set = { width: px(w / k), ...(R.text || R.h === 'e' ? {} : { height: px(hh / k) }), translate: trStr(tx, ty) };
     if (R.img && !R.text) R.set['max-width'] = 'none';
+    if (snap) drawGuides(collectGuides(slideRect(el), R.rects).filter(g => !g.gap)); else drawGuides(null);
     drawSel(); syncFields();
   }
   function endResize() {
     frame.style.pointerEvents = '';
-    if (resize.set) commitStyle(resize.el, resize.set);
-    resize = null;
+    if (resize.set) { commitStyle(resize.el, resize.set); flushStyle(); }
+    resize = null; drawGuides(null);
+  }
+
+  // ───────────── căn & phân bố (như PowerPoint: Arrange › Align) ─────────────
+  /** Một phần tử: căn theo slide. Nhiều phần tử: căn theo khung bao của nhóm. */
+  function align(kind) {
+    const els = group.length > 1 ? group : sel ? [sel] : []; if (!els.length) return;
+    flushStyle();
+    const rs = els.map(slideRect), B = els.length > 1 ? unionRect(rs) : { x: 0, y: 0, w: W, h: H };
+    els.forEach((el, i) => {
+      const r = rs[i]; let dx = 0, dy = 0;
+      if (kind === 'l') dx = B.x - r.x; if (kind === 'c') dx = B.x + B.w / 2 - (r.x + r.w / 2); if (kind === 'r') dx = B.x + B.w - (r.x + r.w);
+      if (kind === 't') dy = B.y - r.y; if (kind === 'm') dy = B.y + B.h / 2 - (r.y + r.h / 2); if (kind === 'b') dy = B.y + B.h - (r.y + r.h);
+      if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) return;
+      const t = parseT(el), k = kOf(el), v = trStr(t[0] + dx / k, t[1] + dy / k);
+      el.style.translate = v || ''; commitStyle(el, { translate: v });
+    });
+    flushStyle(); drawSel(); syncFields();
+  }
+  /** Phân bố đều khoảng hở giữa ≥3 phần tử (giữ nguyên hai phần tử ngoài cùng). */
+  function distribute(ax) {
+    if (group.length < 3) return toast('Chọn ít nhất 3 phần tử (Shift + nhấp) để phân bố đều');
+    flushStyle();
+    const [p, s] = AX[ax];
+    const items = group.map(el => ({ el, r: slideRect(el) })).sort((a, b) => (a.r[p] + a.r[s] / 2) - (b.r[p] + b.r[s] / 2));
+    const first = items[0].r, last = items[items.length - 1].r;
+    const total = items.reduce((n, it) => n + it.r[s], 0);
+    const gap = (last[p] + last[s] - first[p] - total) / (items.length - 1);
+    let cur = first[p] + first[s] + gap;
+    for (const it of items.slice(1, -1)) {
+      const d = cur - it.r[p]; cur += it.r[s] + gap;
+      if (Math.abs(d) < 0.25) continue;
+      const t = parseT(it.el), k = kOf(it.el), v = ax === 'x' ? trStr(t[0] + d / k, t[1]) : trStr(t[0], t[1] + d / k);
+      it.el.style.translate = v || ''; commitStyle(it.el, { translate: v });
+    }
+    flushStyle(); drawSel();
+  }
+  const ALIGN_BTNS = [['l', 'Căn trái', '<path d="M4 3v18M8 7h10v4H8zM8 14h6v4H8z"/>'], ['c', 'Căn giữa ngang', '<path d="M12 3v18M6 7h12v4H6zM8 14h8v4H8z"/>'], ['r', 'Căn phải', '<path d="M20 3v18M6 7h10v4H6zM10 14h6v4h-6z"/>'],
+    ['t', 'Căn trên', '<path d="M3 4h18M7 8h4v10H7zM14 8h4v6h-4z"/>'], ['m', 'Căn giữa dọc', '<path d="M3 12h18M7 6h4v12H7zM14 8h4v8h-4z"/>'], ['b', 'Căn dưới', '<path d="M3 20h18M7 6h4v10H7zM14 10h4v6h-4z"/>']];
+  const DIST_BTNS = [['x', 'Phân bố đều theo chiều ngang', '<path d="M3 4v16M21 4v16M9 8h6v8H9z"/>'], ['y', 'Phân bố đều theo chiều dọc', '<path d="M4 3h16M4 21h16M8 9h8v6H8z"/>']];
+  const svgBtn = (attr, v, title, d) => `<button class="ab" ${attr}="${v}" title="${title}"><svg viewBox="0 0 24 24">${d}</svg></button>`;
+  function alignRow(multi) {
+    return `<div class="alignRow">${ALIGN_BTNS.map(([v, t, d]) => svgBtn('data-align', v, multi ? t + ' (theo nhóm)' : t + ' theo slide', d)).join('')}${multi ? '<span class="sepv"></span>' + DIST_BTNS.map(([v, t, d]) => svgBtn('data-dist', v, t, d)).join('') : ''}</div>`;
+  }
+  function bindAlign(P) {
+    P.querySelectorAll('[data-align]').forEach(b => b.onclick = () => align(b.dataset.align));
+    P.querySelectorAll('[data-dist]').forEach(b => b.onclick = () => distribute(b.dataset.dist));
+  }
+  function groupPanel() {
+    return `<div class="sec"><div class="head1"><b>${group.length} phần tử đang chọn</b></div>
+      <div class="btns"><button class="btn" data-gact="clear" title="Esc">Bỏ chọn nhóm</button><button class="btn danger" data-gact="del" title="Delete">🗑 Xoá cả nhóm</button></div></div>
+      <div class="sec"><h4>Căn chỉnh</h4>${alignRow(true)}<p class="tip" style="margin-top:8px"><b>Shift + nhấp</b> để thêm/bớt phần tử. Căn theo khung bao quanh các phần tử đã chọn. Phân bố đều cần từ 3 phần tử. Kéo một phần tử để dời cả nhóm.</p></div>`;
   }
 
   // ───────────── sửa chữ ─────────────
@@ -255,7 +491,7 @@
     c.querySelectorAll('svg.ic').forEach(s => s.replaceWith(doc.createElement('hp-icon')));
     c.querySelectorAll('[data-hp]').forEach(x => x.removeAttribute('data-hp'));
     c.querySelectorAll('[contenteditable]').forEach(x => x.removeAttribute('contenteditable'));
-    c.querySelectorAll('[data-count],[data-cfg]').forEach(x => { x.textContent = ''; });
+    c.querySelectorAll(RT).forEach(x => { x.textContent = ''; });
     return c.innerHTML.replace(/(<br>)+$/, '');
   }
   function startEdit(el, ev) {
@@ -273,7 +509,7 @@
     const el = editing; editing = null;
     el.removeAttribute('contenteditable');
     try { win.getSelection().removeAllRanges(); } catch {}
-    $('stLeft').textContent = 'Nhấp để chọn · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá';
+    $('stLeft').textContent = '';
     const html = cleanHTML(el);
     drawSel();
     const s = srcOf(el);
@@ -287,23 +523,31 @@
       if (!r.ok) { toast(r.error, true); loadSlide(idx, idOf(sel)); return r; }
       if (srcMap && r.v) { srcMap.v = r.v; Object.assign(srcMap.e, r.src || {}); }
       if (r.changed) saved();
+      syncNote(r);
       if (o.reload || r.structural) loadSlide(idx, r.selectId ?? o.selectAfter ?? null);
       updateHistory();
       return r;
     });
     return queue;
   }
+  /** Báo kết quả đồng bộ khối dùng chung. */
+  function syncNote(r) {
+    const n = (r.also || []).length, k = (r.skipped || []).length;
+    if (k) toast(`Đã đổi theo ở ${n} slide khác. ${k} slide có bản khối chung đã bị sửa riêng nên giữ nguyên (chọn khối → Đồng bộ lại để ghi đè).`, true);
+    else if (n) toast(`Đã đổi theo ở ${n} slide khác (khối dùng chung)`);
+  }
+  // Gom thay đổi kiểu (nhiều phần tử cùng lúc) thành một lần ghi = một bước hoàn tác
   let pend = null;
   function commitStyle(el, set) {
-    if (pend && pend.el !== el) flushStyle();
-    if (!pend) pend = { el, set: {} };
-    Object.assign(pend.set, set);
+    if (!pend) pend = { m: new Map() };
+    pend.m.set(el, Object.assign(pend.m.get(el) || {}, set));
     clearTimeout(pend.t); pend.t = setTimeout(flushStyle, 400);
   }
   function flushStyle() {
     if (!pend) return;
     const p = pend; pend = null; clearTimeout(p.t);
-    op([{ op: 'style', id: idOf(p.el), set: p.set }]);
+    const ops = [...p.m].filter(([el]) => doc && doc.contains(el)).map(([el, set]) => ({ op: 'style', id: idOf(el), set }));
+    if (ops.length) op(ops);
   }
   function liveStyle(el, set) {
     for (const [k, v] of Object.entries(set)) { if (v == null || v === '') el.style.removeProperty(k); else el.style.setProperty(k, v); }
@@ -319,6 +563,7 @@
     const r = await (redo ? hp.edit.redo(file) : hp.edit.undo(file));
     if (!r.ok) return toast(r.error, true);
     if (!r.changed) return toast(redo ? 'Không còn gì để làm lại' : 'Không còn gì để hoàn tác');
+    if ((r.also || []).length) toast(`${redo ? 'Làm lại' : 'Hoàn tác'} cả ${r.also.length} slide khác (khối dùng chung)`);
     saved(); loadSlide(idx, idOf(sel));
   }
 
@@ -336,15 +581,20 @@
     if (mod && (k === 's' || k === 'S')) { e.preventDefault(); flushStyle(); toast('Mọi thay đổi đã tự lưu'); return; }
     if (mod) return;
     if ((k === 'Delete' || k === 'Backspace') && sel) { e.preventDefault(); removeSel(); return; }
+    if (k === 'Escape' && group.length) { e.preventDefault(); select(sel); return; }
     if (k === 'Escape') { e.preventDefault(); select(sel ? parentHp(sel) : null); return; }
     if (k === 'Enter' && sel && textEditable(sel)) { e.preventDefault(); startEdit(sel); return; }
     if ((k === 'p' || k === 'P') && !sel) { preview(); return; }
     if (k.startsWith('Arrow')) {
       e.preventDefault();
       if (!sel) { if (k === 'ArrowDown' || k === 'ArrowRight') loadSlide(idx + 1); else loadSlide(idx - 1); return; }
-      const s = e.shiftKey ? 10 : 1, t = parseT(sel);
-      if (k === 'ArrowLeft') t[0] -= s; if (k === 'ArrowRight') t[0] += s; if (k === 'ArrowUp') t[1] -= s; if (k === 'ArrowDown') t[1] += s;
-      liveStyle(sel, { translate: t[0] || t[1] ? `${px(t[0])} ${px(t[1])}` : null }); syncFields();
+      const s = e.shiftKey ? 10 : 1;
+      for (const el of group.length > 1 ? group : [sel]) {
+        const t = parseT(el);
+        if (k === 'ArrowLeft') t[0] -= s; if (k === 'ArrowRight') t[0] += s; if (k === 'ArrowUp') t[1] -= s; if (k === 'ArrowDown') t[1] += s;
+        liveStyle(el, { translate: trStr(t[0], t[1]) });
+      }
+      syncFields();
     }
     if ((k === 'PageDown') && !sel) loadSlide(idx + 1);
     if ((k === 'PageUp') && !sel) loadSlide(idx - 1);
@@ -354,6 +604,11 @@
     onKey(e);
   });
   function removeSel() {
+    if (group.length > 1) {
+      const ids = group.map(idOf); group = []; sel = null;
+      op(ids.map(id => ({ op: 'remove', id })), { selectAfter: null });
+      return;
+    }
     if (!sel) return;
     const next = parentHp(sel);
     op([{ op: 'remove', id: idOf(sel) }], { selectAfter: null });
@@ -392,7 +647,7 @@
       if (st && st.isConnected) st.textContent = txt;
       if (doc) doc.body.classList.add('go');
       previewing = false; drawSel();
-      $('stLeft').textContent = 'Nhấp để chọn · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá';
+      $('stLeft').textContent = '';
     };
     stop.t = setTimeout(stop, longest);
     previewEnd = stop;
@@ -422,6 +677,11 @@
     const el = $('inspector');
     if (!doc) { el.innerHTML = '<div class="empty">Đang tải…</div>'; return; }
     if (!sel) { el.innerHTML = slidePanel(); bindSlidePanel(); return; }
+    if (group.length > 1) {
+      el.innerHTML = groupPanel(); bindAlign(el);
+      el.querySelectorAll('[data-gact]').forEach(b => b.onclick = () => (b.dataset.gact === 'del' ? removeSel() : select(sel)));
+      return;
+    }
     const cs = win.getComputedStyle(sel), t = parseT(sel), r = slideRect(sel);
     const isImg = sel.tagName === 'IMG', txt = textEditable(sel);
     const cnt = sel.matches('[data-count]') ? sel : sel.querySelector('[data-count]');
@@ -434,8 +694,14 @@
         <button class="btn danger" data-act="del" title="Delete">🗑 Xoá</button>
       </div></div>`;
     if (scriptText(sel)) h += `<div class="sec"><p class="tip">Chữ trong khối này do <b>script của slide</b> tạo ra khi chạy (ví dụ hiệu ứng gõ chữ, chữ đổi theo ảnh), nên không sửa trực tiếp ở đây. Vẫn chỉnh được vị trí, màu, hiệu ứng.</p></div>`;
-    if (cfg) h += `<div class="sec"><p class="tip">Chữ này lấy từ cấu hình chung <b>DECK.${esc(cfg.getAttribute('data-cfg'))}</b> trong <code>assets/config.js</code>, sửa ở đó để đổi trên mọi slide.</p></div>`;
-    h += `<div class="sec"><h4>Vị trí & kích thước <button data-act="resetpos">Đặt lại</button></h4><div class="grid2">
+    if (cfg) {
+      const k = cfg.getAttribute('data-cfg'), D = win.DECK;
+      h += D && deck.source === 'assets/config.js'
+        ? `<div class="sec shared-sec"><h4>Chữ chung của bộ slide</h4>${fld(`DECK.${esc(k)} · đổi ở mọi slide`, `<input type="text" id="cfgVal" data-key="${esc(k)}" value="${esc(D[k] ?? '')}">`, 'full')}</div>`
+        : `<div class="sec"><p class="tip">Chữ này lấy từ cấu hình chung <b>DECK.${esc(k)}</b> trong <code>assets/config.js</code>, sửa ở đó để đổi trên mọi slide.</p></div>`;
+    }
+    h += sharedPanel(sel);
+    h += `<div class="sec"><h4>Vị trí & kích thước <button data-act="resetpos">Đặt lại</button></h4>${alignRow(false)}<div class="grid2">
       ${fld('Dịch ngang X', num('tx', Math.round(t[0]), '0'))}${fld('Dịch dọc Y', num('ty', Math.round(t[1]), '0'))}
       ${fld('Rộng', num('width', parseFloat(sel.style.width) || '', Math.round(r.w)))}${fld('Cao', num('height', parseFloat(sel.style.height) || '', Math.round(r.h)))}
     </div></div>`;
@@ -463,6 +729,67 @@
     </div></div>`;
     el.innerHTML = h;
     bindElementPanel();
+    bindShared();
+  }
+
+  // ───────────── khối dùng chung ─────────────
+  function sharedPanel(el) {
+    const root = sharedOf(el);
+    if (root) return `<div class="sec shared-sec"><h4>⇆ Khối dùng chung <code>${esc(root.getAttribute('data-shared'))}</code></h4>
+      <p class="tip" id="shInfo">Sửa ở đây thì các slide khác có khối này tự đổi theo.</p>
+      <div class="btns" style="margin-top:8px">
+        ${root !== el ? '<button class="btn" data-sh="root">↖ Chọn cả khối</button>' : ''}
+        <button class="btn" data-sh="push" title="Chép khối này sang mọi slide; bản đã bị sửa riêng sẽ bị ghi đè">⟳ Đồng bộ lại mọi slide</button>
+        <button class="btn" data-sh="unlink" title="Khối ở slide này thành khối riêng, không đổi theo nữa">⛓ Gỡ liên kết ở slide này</button>
+        <button class="btn danger" data-sh="removeAll">🗑 Xoá khỏi mọi slide</button>
+      </div></div>`;
+    const st = stageEl();
+    if (st && el.parentElement === st) return `<div class="sec"><h4>Dùng chung</h4>
+      <button class="btn wide" data-sh="share" title="Chép khối này sang mọi slide; sửa ở một slide thì mọi slide đổi theo">⇆ Dùng chung cho mọi slide</button>
+      <p class="tip" style="margin-top:6px">Hợp với header, logo, chân trang. Bìa/cảm ơn không cần thì gỡ liên kết hoặc xoá ở slide đó.</p></div>`;
+    return '';
+  }
+  async function shared(action, args, o = {}) {
+    commitEdit(); flushStyle(); await queue;
+    const r = await hp.edit.shared(file, action, args);
+    if (!r.ok) { toast(r.error, true); if (r.code === 'STALE') loadSlide(idx); return r; }
+    if (r.changed) saved();
+    if (o.msg) toast(o.msg(r)); else syncNote(r);
+    if (r.structural) loadSlide(idx, o.keepSel === false ? null : (r.selectId ?? idOf(sel)));
+    updateHistory();
+    return r;
+  }
+  function bindShared() {
+    const P = $('inspector'), el = sel, root = sharedOf(el);
+    const cv = $('cfgVal');
+    if (cv) cv.onchange = () => setDeck(cv.dataset.key, cv.value.trim());
+    P.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => {
+      const a = b.dataset.sh;
+      if (a === 'root') return select(root);
+      if (a === 'share') {
+        const r = slideRect(el), cy = r.y + r.h / 2;
+        const key = cy < H / 3 ? 'dau-trang' : cy > H * 2 / 3 ? 'chan-trang' : 'khoi-chung';
+        return shared('share', { id: idOf(el), key, css: collectCss(el), v: srcMap && srcMap.v }, { msg: r => `Đã dùng chung “${r.key}” cho ${r.also.length + 1} slide` });
+      }
+      if (a === 'push') return shared('share', { id: idOf(root), v: srcMap && srcMap.v }, { msg: r => r.also.length ? `Đã đồng bộ ${r.also.length} slide khác` : 'Mọi slide đã giống nhau' });
+      if (a === 'unlink') return op([{ op: 'attr', id: idOf(root), name: 'data-shared', value: null }], { reload: true, selectAfter: idOf(root) });
+      if (a === 'removeAll') {
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Bấm lần nữa để xoá ở mọi slide'; return; }
+        return shared('removeAll', { key: root.getAttribute('data-shared') }, { keepSel: false, msg: r => `Đã xoá khỏi ${r.also.length + 1} slide (hoàn tác bằng ⌘/Ctrl+Z)` });
+      }
+    });
+    if (root) hp.edit.shared(file, 'info', { key: root.getAttribute('data-shared') }).then(r => {
+      const box = $('shInfo'); if (!r.ok || !box || sel !== el) return;
+      const nums = st => r.slides.map((s, i) => s.state === st ? i + 1 : 0).filter(Boolean);
+      const same = nums('same'), diff = nums('diff');
+      box.innerHTML = `Có ở <b>${same.length}/${r.slides.length}</b> slide (${same.join(', ')}). Sửa ở đây thì các slide đó tự đổi theo.` +
+        (diff.length ? `<br><b class="warn">Slide ${diff.join(', ')} đã bị sửa riêng</b>: không đổi theo cho tới khi bấm Đồng bộ lại.` : '');
+    });
+  }
+  async function setDeck(key, value) {
+    const r = await hp.edit.setDeck(key, value);
+    if (!r.ok) return toast(r.error, true);
+    if (r.changed) { toast('Đã đổi ở mọi slide (assets/config.js)'); loadSlide(idx, idOf(sel)); }
   }
 
   // ───────────── chuyển động ─────────────
@@ -540,6 +867,7 @@
   function bindElementPanel() {
     const P = $('inspector'), el = sel;
     P.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(b.dataset.act));
+    bindAlign(P);
     P.querySelectorAll('input[data-k],select[data-k]').forEach(inp => {
       // rời ô: hiện lại giá trị đã giới hạn (vd nhập 99 giây → 10)
       if (inp.type === 'number') inp.addEventListener('change', () => {
@@ -551,7 +879,7 @@
         const k = inp.dataset.k, v = inp.value;
         if (k === 'tx' || k === 'ty') {
           const t = parseT(el); const n = parseFloat(v) || 0; if (k === 'tx') t[0] = n; else t[1] = n;
-          return liveStyle(el, { translate: t[0] || t[1] ? `${px(t[0])} ${px(t[1])}` : null });
+          return liveStyle(el, { translate: trStr(t[0], t[1]) });
         }
         const unit = { width: 'px', height: 'px', 'font-size': 'px', 'border-radius': 'px', 'transition-duration': 's', 'transition-delay': 's', 'animation-duration': 's' }[k] || '';
         const lim = { 'transition-duration': [0.05, 10], 'transition-delay': [0, 30], 'animation-duration': [0.2, 120], '--d': [0, 40] }[k];
@@ -649,9 +977,7 @@
   function slidePanel() {
     const s = deck.slides[idx], st = stageEl();
     const dark = st && st.classList.contains('dark'), nofoot = st && st.hasAttribute('data-nofoot');
-    return `<div class="sec"><div class="head1"><b>Slide ${idx + 1}</b><code>${esc(file)}</code></div>
-      <div class="btns"><button class="btn" data-sact="dup">⧉ Nhân bản slide</button><button class="btn danger" data-sact="del">🗑 Xoá slide</button></div></div>
-      <div class="sec"><h4>Thông tin</h4><div class="grid2">
+    return `<div class="sec"><h4>Thông tin</h4><div class="grid2">
         ${fld('Tiêu đề slide', `<input type="text" id="sTitle" value="${esc(s.title)}">`, 'full')}
         ${fld('Ghi chú người nói', `<textarea id="sNotes" placeholder="Chỉ hiện trên màn người trình bày">${esc(s.notes || '')}</textarea>`, 'full')}
       </div></div>
@@ -664,10 +990,45 @@
         <label class="check"><input type="checkbox" id="sFoot" ${nofoot ? '' : 'checked'}> Hiện chân trang (tên bài + số trang)</label>
         <div class="fld" style="margin-top:10px"><span>Màu nền riêng</span>${colorRow('background', win.getComputedStyle(st).backgroundColor, true)}</div>
       </div>` : ''}
-      <div class="sec"><p class="tip"><b>Mẹo:</b> nhấp một khối để chọn; nhấp đúp vào chữ để sửa; giữ Ctrl/⌘ khi nhấp để chọn thẳng phần tử bên trong; giữ Shift khi kéo để đi thẳng hàng; mũi tên để dịch 1px (Shift: 10px).</p></div>`;
+      ${commonPanel()}`;
+  }
+  // Thành phần chung: tên bài (DECK.title, hiện ở chân trang), các khối dùng chung, gợi ý liên kết
+  function commonPanel() {
+    const D = win && win.DECK, cfg = D && deck.source === 'assets/config.js';
+    const list = doc ? [...doc.querySelectorAll('[data-shared][data-hp]')] : [];
+    if (!cfg && !list.length && !SUGGEST.length) return '';
+    return `<div class="sec shared-sec"><h4>Thành phần chung (mọi slide)</h4>
+      ${cfg ? fld('Tên bài, hiện ở chân trang', `<input type="text" id="deckTitle" value="${esc(D.title || '')}">`, 'full') : ''}
+      ${list.length ? `<div class="btns">${list.map(e => `<button class="btn" data-pick="${idOf(e)}">⇆ ${esc(e.getAttribute('data-shared'))}</button>`).join('')}</div>` : ''}
+      <div id="shSuggest">${suggestHtml()}</div></div>`;
+  }
+  let SUGGEST = [];
+  const suggestHtml = () => SUGGEST.length ? `<p class="tip" style="margin-top:8px">Khối giống hệt nhau ở nhiều slide, liên kết để sửa một lần:</p>` +
+    SUGGEST.map((g, i) => `<div class="shsug"><span title="${esc(g.label)}">${esc(g.label)} <i>· ${g.files.length} slide</i></span><button class="btn" data-link="${i}">Liên kết</button></div>`).join('') : '';
+  function loadSuggest() {
+    const f = file;
+    hp.edit.shared(f, 'suggest').then(r => {
+      if (!r.ok || f !== file) return;
+      SUGGEST = r.list.filter(g => g.files.includes(f)).slice(0, 6);   // chỉ khối có ở slide đang xem
+      const box = $('shSuggest');
+      if (box) { box.innerHTML = suggestHtml(); bindSuggest(); }
+      else if (SUGGEST.length && !sel) renderInspector();
+    });
+  }
+  function bindSuggest() {
+    $('inspector').querySelectorAll('[data-link]').forEach(b => b.onclick = () => {
+      const g = SUGGEST[+b.dataset.link]; if (!g) return;
+      const r = doc && [...(stageEl() || doc.body).children].find(e => e.textContent.trim() && g.label.startsWith(e.textContent.trim().slice(0, 10)));
+      const y = r ? slideRect(r).y : 0;
+      SUGGEST = [];
+      shared('link', { sig: g.sig, key: y > H * 2 / 3 ? 'chan-trang' : y < H / 3 ? 'dau-trang' : 'khoi-chung' }, { keepSel: false, msg: r => `Đã liên kết “${r.key}” ở ${r.also.length + 1} slide` });
+    });
   }
   function bindSlidePanel() {
     const P = $('inspector'), st = stageEl();
+    const dt = $('deckTitle'); if (dt) dt.onchange = () => setDeck('title', dt.value.trim());
+    P.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => select(doc.querySelector(`[data-hp="${b.dataset.pick}"]`)));
+    bindSuggest();
     const meta = (k, v) => hp.edit.slides('meta', { i: idx, [k]: v }).then(r => { if (!r.ok) toast(r.error, true); else saved(); });
     const t = $('sTitle'); if (t) t.onchange = () => meta('title', t.value.trim());
     const n = $('sNotes'); if (n) n.onchange = () => meta('notes', n.value.trim());
@@ -823,6 +1184,11 @@
     if (other || gone) { if (pend) { clearTimeout(pend.t); pend = null; } editing = null; sel = null; loadSlide(other ? 0 : idx); }
     if (deckUpdatedResolve) deckUpdatedResolve();
   });
+  let wasShowing = false; // vừa thoát trình chiếu → nhảy tới slide đang chiếu
+  hp.on('state', s => {
+    if (wasShowing && !s.showing && s.index !== idx && deck.slides[s.index]) loadSlide(s.index);
+    wasShowing = !!s.showing;
+  });
   hp.on('thumb', (i, url) => {
     thumbs[i] = url;
     const th = $('slideList').querySelector(`.si[data-i="${i}"] .th`); if (th) th.innerHTML = `<img src="${url}" alt="">`;
@@ -844,5 +1210,5 @@
   renderList();
   fit();
   loadSlide(idx);
-  window.__editor = { srcExpect: el => (srcOf(el) || [])[0], get sel() { return sel; }, get doc() { return doc; }, get file() { return file; }, get idx() { return idx; }, get slides() { return deck.slides; }, get selName() { return sel ? friendly(sel) : ''; }, clearSel() { select(null); }, get selHtml() { if (!sel) return ''; const c = sel.cloneNode(true); [c, ...c.querySelectorAll('[data-hp]')].forEach(x => x.removeAttribute('data-hp')); return c.outerHTML; }, async settle() { commitEdit(); flushStyle(); await queue; }, toast, select, op, loadSlide, preview, insertComp, startEdit, commitEdit, liveStyle, flushStyle, get queue() { return queue; }, chain, pick };
+  window.__editor = { srcExpect: el => (srcOf(el) || [])[0], get sel() { return sel; }, get doc() { return doc; }, get file() { return file; }, get idx() { return idx; }, get slides() { return deck.slides; }, get group() { return group; }, align, distribute, toggleGroup, get selName() { return sel ? friendly(sel) : ''; }, clearSel() { select(null); }, get selHtml() { if (!sel) return ''; const c = sel.cloneNode(true); [c, ...c.querySelectorAll('[data-hp]')].forEach(x => x.removeAttribute('data-hp')); return c.outerHTML; }, async settle() { commitEdit(); flushStyle(); await queue; }, toast, select, op, loadSlide, preview, insertComp, startEdit, commitEdit, liveStyle, flushStyle, get queue() { return queue; }, chain, pick };
 })();

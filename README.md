@@ -57,6 +57,8 @@ Mở gói → bấm **Chỉnh sửa** (hoặc ⌘E). Mọi thay đổi ghi thẳ
 | Nhảy số | Giá trị, số lẻ, thời gian chạy, bắt đầu sau, chữ đứng trước/sau, dấu ngăn hàng nghìn (cần `deck.js` mới — xem dưới) |
 | Chuyển động lặp | Phóng chậm, nhấp nhô, nhịp sáng, xoay chậm (chỉ hiện các kiểu bộ slide có) + thời gian một vòng |
 | Chuyển slide | Không chọn khối → bảng Slide: tiêu đề, ghi chú, hiệu ứng chuyển (mờ dần / trượt / phóng to / không) và thời lượng, nền tối, chân trang |
+| Header / footer dùng chung | Chọn khối nằm trực tiếp trên slide → **⇆ Dùng chung cho mọi slide**: khối được chép sang mọi slide (gắn `data-shared`). Sửa chữ, màu, vị trí… ở một slide thì các slide khác đổi theo; ⌘/Ctrl+Z hoàn tác cả nhóm. Slide không cần (bìa, cảm ơn): **Gỡ liên kết ở slide này** hoặc Delete. Bản đã bị sửa riêng ở nơi khác thì không bị đè, bấm **Đồng bộ lại mọi slide** để ghi đè. Khối giống hệt nhau sẵn có ở nhiều slide được gợi ý **Liên kết** ở bảng Slide. Số trang trong khối: `<b data-page></b>` / `<span data-pages></span>` |
+| Chữ chung của bộ slide | Tên bài ở chân trang và chữ `data-cfg` sửa thẳng trong bảng thuộc tính, ghi vào `assets/config.js` (`DECK`), mọi slide đổi theo. Nhấp vào chân trang tự tạo để tới ô **Tên bài** |
 | Component | Tab **Thành phần**: chèn khối có sẵn; chọn một khối → **Lưu khối này thành component** để dùng lại ở slide/bộ khác |
 | Quản lý slide | Cột trái: thêm, nhân bản, xoá, kéo thả đổi thứ tự (ghi vào `deck.json` hoặc `assets/config.js`) |
 

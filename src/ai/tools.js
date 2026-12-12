@@ -6,6 +6,7 @@ const { readConfig } = require('../lib/configjs');
 const { hash } = require('../lib/htmledit');
 const { checkSlide, scan } = require('./guard');
 const { standard, newDeckDir, slug } = require('./prompt');
+const C = require('./context');
 
 /** Ghi nhận file bị đổi trong một lượt để hoàn tác cả lượt. */
 class Turn {
@@ -52,6 +53,12 @@ const TOOLS = [
   { name: 'check_deck', description: 'Kiểm lỗi cả bộ: thiếu file, chữ mẫu chưa thay, thiếu ghi chú.', inputSchema: obj({}) },
   { name: 'read_attachment', description: 'Đọc chữ trong tài liệu người dùng đính kèm. Dài thì đọc tiếp bằng from.', inputSchema: obj({ id: S('mã file đính kèm'), from: N('vị trí bắt đầu, mặc định 0') }, ['id']) },
   { name: 'view_attachment', description: 'Xem ảnh người dùng đính kèm.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
+  { name: 'update_brief', description: 'Ghi nhớ lâu dài cho bộ slide này; mọi AI làm sau đều đọc. Gọi khi người dùng nói điều có giá trị lâu dài: mục tiêu, người nghe, giọng văn, hình thức/màu, quyết định đã chốt, ràng buộc, điều họ KHÔNG muốn, chỗ còn cần họ điền. Chỉ ghi ngắn gọn, không chép cả đoạn chat.',
+    inputSchema: obj({ goal: S('mục tiêu bài'), audience: S('người nghe'), tone: S('giọng văn'), style: S('hình thức, màu sắc'),
+      add: { type: 'array', items: obj({ kind: { type: 'string', enum: ['decision', 'constraint', 'rejected', 'todo'], description: 'decision = đã chốt, constraint = ràng buộc, rejected = người dùng không muốn, todo = còn cần người dùng điền' }, text: S('một ý ngắn') }, ['kind', 'text']) },
+      remove: { type: 'array', items: { type: 'string' }, description: 'bỏ các mục không còn đúng (chữ trong mục, hoặc tên trường goal/audience/tone/style)' } }) },
+  { name: 'search_history', description: 'Tìm trong toàn bộ cuộc trò chuyện của bộ slide này, kể cả phần cũ không có trong tin nhắn (đã lược hoặc đã tóm tắt). Dùng khi cần chi tiết cũ thay vì đoán.', inputSchema: obj({ query: S('từ khoá') }, ['query']) },
+  { name: 'read_turn', description: 'Đọc nguyên văn một lượt cũ (lời người dùng, lời trợ lý, việc đã làm). Số lượt ghi ở dạng [Lượt n].', inputSchema: obj({ turn: N('số lượt') }, ['turn']) },
   { name: 'use_image', description: 'Đưa ảnh đính kèm vào bộ slide, trả về đường dẫn để đặt vào <img src>.', inputSchema: obj({ id: S('mã ảnh đính kèm') }, ['id']) },
 ];
 
@@ -89,7 +96,10 @@ function makeTools(ctx) {
     const warn = checkSlide(html, old, { root: ctx.deck().root, rel: s.file });
     const r = tx(() => ctx.editor.ops(s.file, [{ op: 'source', html }], hash(old)));
     turn.seen.set(s.file, r.v);
-    return `Đã lưu slide ${n}.` + (warn.length ? ' Lưu ý: ' + warn.join(' · ') : '');
+    const num = f => deckNow().slides.findIndex(x => x.file === f) + 1;
+    const sync = (r.also || []).length ? ` Khối dùng chung (data-shared) đã tự đổi theo ở slide ${r.also.map(num).join(', ')}.` : '';
+    const diff = (r.skipped || []).length ? ` Slide ${r.skipped.map(num).join(', ')} có bản khối chung đã khác nên không đổi theo.` : '';
+    return `Đã lưu slide ${n}.` + sync + diff + (warn.length ? ' Lưu ý: ' + warn.join(' · ') : '');
   };
   const cfgFile = () => path.join(deckNow().root, 'assets', 'config.js');
 
@@ -211,6 +221,16 @@ function makeTools(ctx) {
       const a = ctx.attach.get(id); if (a.kind !== 'image') throw new Error('Đây là tài liệu, dùng read_attachment.');
       return [{ type: 'image', data: fs.readFileSync(a.path).toString('base64'), mimeType: a.mime }];
     },
+    update_brief(upd) {
+      if (!ctx.memory) throw new Error('Không ghi nhớ được lúc này.');
+      const b = ctx.memory.setBrief(upd);
+      return text('Đã ghi nhớ. Ghi nhớ hiện tại:\n' + (C.briefText(b) || '(trống)'));
+    },
+    search_history({ query }) {
+      const r = C.searchHistory(ctx.memory.messages(), query);
+      return text(r.length ? r.map(x => `[Lượt ${x.turn}] ${x.text}`).join('\n\n') : `Không thấy “${query}” trong cuộc trò chuyện.`);
+    },
+    read_turn({ turn }) { return text(C.turnOf(ctx.memory.messages(), turn) || `Không có lượt ${turn}.`); },
     use_image({ id }) {
       const a = ctx.attach.get(id), d = deckNow(); if (a.kind !== 'image') throw new Error('File này không phải ảnh.');
       const src = tx(() => ctx.editor.upload(d.slides[0].file, a.name, fs.readFileSync(a.path)));

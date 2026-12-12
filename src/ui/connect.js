@@ -10,9 +10,11 @@
   dlg.id = 'aiConnect'; dlg.setAttribute('aria-labelledby', 'acT');
   document.body.append(dlg);
   let list = [], canInstall = false, loaded = false;
-  const logins = {}, installs = {}, keyOpen = {}, errs = {}, more = {};
+  const logins = {}, installs = {}, keyOpen = {}, errs = {}, more = {}, checks = {};
   const call = async (n, ...a) => { const r = await hp.ai(n, ...a); if (!r.ok) throw new Error(r.error); return r; };
-  const any = () => list.some(a => a.status.loggedIn);
+  // Dùng được = đã đăng nhập và lần thử hỏi gần nhất (nếu có) không lỗi.
+  const usable = a => a.status.loggedIn && !(checks[a.id] && checks[a.id].error);
+  const any = () => list.some(usable);
   const current = () => localStorage.getItem('hp-ai-account');
   async function refresh() { const r = await call('accounts'); list = r.list; canInstall = r.canInstall; loaded = true; }
   /** Báo cho các màn khác (trang chính, trình sửa) cập nhật danh sách tài khoản. */
@@ -41,12 +43,15 @@
     const key = a.keyOnly && keyOpen[a.id] && !on ? `<div class="acStep"><span>1. <a href="${esc(a.keyUrl)}" target="_blank" rel="noopener">Mở Google AI Studio để lấy khoá</a></span><span>2. Dán khoá vào đây:</span>
       <form class="acRow" data-f="key"><input type="password" data-key aria-label="Khoá Gemini API" autocomplete="off"><button class="acB pri">Kết nối</button></form></div>` : '';
     const miss = s.missing && !(I && I.running) ? `<div class="acStep"><span>${canInstall ? `Cần cài thêm công cụ của ${W.name} (chỉ làm một lần). Hoặc tự cài bằng lệnh:` : `Máy chủ chưa có công cụ của ${W.name}. Nhờ chủ máy chạy lệnh:`} <code>${esc(s.install)}</code></span></div>` : '';
-    const st = on ? s.detail : s.pending ? s.detail : W.desc;
+    const C = on && checks[a.id];
+    const st = C && C.running ? 'Đang thử hỏi AI…' : C && C.ms ? `${s.detail} · trả lời sau ${Math.max(1, Math.round(C.ms / 1000))} giây` : on ? s.detail : s.pending ? s.detail : W.desc;
+    const chk = on && !busy && !(C && C.running) ? `<button type="button" class="acLink" data-do="check">${C && C.error ? 'Thử lại' : 'Kiểm tra'}</button>` : '';
     const extra = `<details class="acMore" ${more[a.id] ? 'open' : ''}><summary>Nâng cao</summary>
       ${a.keyOnly && !on ? '' : `<form class="acRow" data-f="key"><input type="password" data-key aria-label="Khoá API" autocomplete="off" placeholder="${a.hasKey ? 'Đang dùng khoá API, dán khoá mới để đổi' : 'Dùng khoá API thay cho đăng nhập'}"><button class="acB">Lưu</button>${a.hasKey ? '<button type="button" class="acB" data-do="nokey">Bỏ khoá</button>' : ''}</form>`}
       <form class="acRow" data-f="model"><input data-model aria-label="Mô hình" placeholder="Mô hình (để trống là mặc định)" value="${esc(a.model)}"><button class="acB">Lưu</button></form>
       <div class="acRow"><button type="button" class="acLink" data-do="add">Thêm tài khoản ${W.name} khác</button>${a.removable && on && !a.hasKey ? '<button type="button" class="acLink" data-do="logout">Đăng xuất</button>' : ''}${a.removable ? '<button type="button" class="acLink red" data-do="remove">Xoá tài khoản này</button>' : ''}</div></details>`;
-    return `<section class="acItem${on ? ' on' : ''}" data-a="${esc(a.id)}" data-p="${a.provider}"><div class="acHead"><i class="acDot" aria-hidden="true"></i><div class="acName"><b>${esc(a.label)}</b><span>${esc(st)}</span></div>${act}</div>
+    return `<section class="acItem${on ? ' on' : ''}${C && C.error ? ' bad' : ''}" data-a="${esc(a.id)}" data-p="${a.provider}"><div class="acHead"><i class="acDot" aria-hidden="true"></i><div class="acName"><b>${esc(a.label)}</b><span>${esc(st)}</span></div>${chk}${act}</div>
+      ${C && C.error ? `<p class="acErr" role="alert">${esc(C.error)}</p>` : ''}
       ${loginBox(a)}${key}${miss}${I && I.error && !I.running ? `<p class="acErr">${esc(I.error)}</p>` : ''}${errs[a.id] ? `<p class="acErr" role="alert">${esc(errs[a.id])}</p>` : ''}${extra}</section>`;
   }
   function draw() {
@@ -59,7 +64,16 @@
   }
   const typing = () => dlg.contains(document.activeElement) && document.activeElement.matches('input') && document.activeElement.value;
   const later = () => new Promise(r => setTimeout(r, 1200));
-  async function connected(id) { if (!list.some(a => a.id === current() && a.status.loggedIn)) localStorage.setItem('hp-ai-account', id); changed(); draw(); }
+  async function connected(id) { if (!list.some(a => a.id === current() && usable(a))) localStorage.setItem('hp-ai-account', id); changed(); draw(); quiet(check(id)); }
+  /** Hỏi thử AI một câu ngắn. Trả về true nếu trả lời được. */
+  async function check(id) {
+    checks[id] = { running: true }; if (dlg.open) draw();
+    let ok = false;
+    try { const r = await call('check', id); checks[id] = { ms: r.ms }; ok = true; try { localStorage.setItem('hp-ai-ok', JSON.stringify({ id, at: Date.now() })); } catch {} }
+    catch (e) { checks[id] = { error: e.message }; }
+    changed(); if (dlg.open && !typing()) draw();
+    return ok;
+  }
   async function watchLogin(id) {
     for (;;) {
       await later();
@@ -98,6 +112,7 @@
     switch (b.dataset.do) {
       case 'close': return dlg.close();
       case 'use': use(id); return draw();
+      case 'check': await check(id); return;
       case 'showkey': keyOpen[id] = true; draw(); { const i = dlg.querySelector(`[data-a="${id}"] [data-key]`); if (i) i.focus(); } return;
       case 'login': logins[id] = { running: true }; draw(); try { logins[id] = (await call('login', id)).login; } catch (e) { delete logins[id]; throw e; } draw(); quiet(watchLogin(id)); return;
       case 'cancel': await call('loginCancel', id); delete logins[id]; return draw();
@@ -107,6 +122,7 @@
       case 'remove': if (b.dataset.sure) { await call('removeAccount', id); break; } b.dataset.sure = 1; b.textContent = 'Bấm lần nữa để xoá'; return;
       case 'add': { const n = list.filter(a => a.provider === p).length + 1; const r = await call('addAccount', p, `${WHO[p].name} ${n}`); keyOpen[r.id] = true; break; }
     }
+    delete checks[id];
     await refresh(); changed(); draw();
   }
   async function submit(f, id) {
@@ -133,10 +149,33 @@
     if (list.some(a => a.status.pending)) return true; // CLI trả lời chậm: chưa biết, đừng chặn
     open(); return false;
   }
-  window.AiConnect = { open, need };
-  // Mở app: chưa nối gì thì hiện luôn (trình sửa chạy ngầm trong trang chính thì để trang chính lo). "Để sau" → thôi tới lần mở sau.
+  /**
+   * Lúc mở app: bảo đảm có ít nhất một tài khoản AI trả lời được thật.
+   * Chưa đăng nhập gì, hoặc đăng nhập rồi mà hỏi thử không được, thì bật hộp kết nối.
+   */
+  async function boot() {
+    for (let k = 0; ; k++) {
+      try { await refresh(); } catch { return open(); }
+      if (list.some(a => a.status.loggedIn) || !list.some(a => a.status.pending) || k >= 3) break;
+      await new Promise(r => setTimeout(r, 3000)); // công cụ AI trả lời chậm lúc máy mới bật
+    }
+    changed();
+    const on = list.filter(a => a.status.loggedIn);
+    if (!on.length) return open();
+    const cur = on.find(a => a.id === current()) || on[0];
+    let last = null; try { last = JSON.parse(localStorage.getItem('hp-ai-ok')); } catch {}
+    if (last && last.id === cur.id && Date.now() - last.at < 6 * 3600e3) return; // vừa thử được trong 6 giờ qua
+    for (const a of [cur, ...on.filter(x => x !== cur)]) {
+      if (await check(a.id)) { if (a !== cur) use(a.id); return; }
+    }
+    open(); // đăng nhập rồi mà không tài khoản nào trả lời được
+  }
+  window.AiConnect = { open, need, boot, check };
+  // Mở app: chưa nối gì, hoặc nối rồi mà hỏi không được, thì hiện luôn (trình sửa chạy ngầm trong trang chính thì để trang chính lo). "Để sau" → thôi tới lần mở sau.
   if (window.parent === window) {
     let skip = false; try { skip = !!sessionStorage.getItem('hp-ai-later'); } catch {}
-    if (!skip && !new URLSearchParams(location.search).has('noai')) quiet(need());
+    // Lần đầu mở app: hướng dẫn (guide.js) đang hiện, nó sẽ gọi need() khi đóng.
+    if (window.HpGuide && HpGuide.active) skip = true;
+    if (!skip && !new URLSearchParams(location.search).has('noai')) quiet(boot());
   }
 })();

@@ -21,6 +21,7 @@ let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
  const out=o=>console.log(JSON.stringify(o));
  if(has('het')){ if(N==='claude'){out({type:'system',subtype:'init',session_id:'s'});out({type:'result',is_error:true,result:"You've hit your usage limit"});} else out({type:'turn.failed',error:{message:'usage limit'}}); return; }
  const t=N+' trả lời '+(s.match(/Yêu cầu mới/)?'có nhớ':'mới');
+ if(has('cham')){ setTimeout(()=>{if(N==='claude'){out({type:'assistant',message:{content:[{type:'text',text:t}]}});out({type:'result'});}},400); return; }
  if(N==='claude'){out({type:'assistant',message:{content:[{type:'text',text:t}]}});out({type:'result'});}
  else{out({type:'item.completed',item:{type:'agent_message',text:t}});out({type:'turn.completed'});}
 });`, { mode: 0o755 });
@@ -68,7 +69,7 @@ test('đổi Claude → ChatGPT → Gemini → Claude: ai cũng thấy đủ chu
     assert.ok((await s.ai.api('accounts')).list.find(a => a.id === 'gemini').status.loggedIn);
     assert.equal(JSON.stringify(await s.ai.api('accounts')).includes('"dung"'), false, 'lộ khoá ra giao diện');
     await s.say('Mật khẩu là SAO-KIM', 'claude');
-    assert.equal(said(await s.say('Thêm SAO-THUỶ', 'codex')), 'codex trả lời có nhớ');
+    assert.equal(said(await s.say('Ghi nhớ SAO-THUỶ', 'codex')), 'codex trả lời có nhớ');
     const L = s.log();
     assert.match(L[1].ask, /SAO-KIM[\s\S]*claude trả lời mới[\s\S]*Yêu cầu mới[\s\S]*SAO-THUỶ/);
     assert.equal(said(await s.say('Tới Gemini', 'gemini')), 'Gemini chào, mã SAO-HOẢ');
@@ -127,12 +128,13 @@ test('Gemini gọi công cụ sửa slide thật, gửi lại chữ ký suy ngh�
     const m = await s.say('Đổi tên slide 1', 'gemini');
     assert.equal(said(m), 'Đã xong'); assert.equal(m.state, 'done'); assert.equal(s.deck.slides[0].title, 'Tên Gemini đặt');
     assert.deepEqual(m.parts.filter(p => p.t === 'tool').map(p => p.ok), [true, false]);
+    assert.ok(m.parts.some(p => p.t === 'think' && p.text === 'nghĩ'), 'mất phần suy luận');
     const [, model, back] = g.seen[1].contents;
     assert.equal(model.parts[1].thoughtSignature, 'CHUKY');
     assert.equal(back.parts[0].functionResponse.id, 'x1'); assert.match(back.parts[1].functionResponse.response.error, /Không có công cụ/);
     assert.ok(g.seen[0].tools[0].functionDeclarations.length >= 15);
     assert.ok(m.canUndo); await s.ai.api('undo', [m.id]); assert.notEqual(s.deck.slides[0].title, 'Tên Gemini đặt');
-    await s.say('Nữa', 'gemini'); assert.match(g.seen[2].contents[0].parts[0].text, /đã hoàn tác lượt này/);
+    await s.say('Nữa', 'gemini'); assert.doesNotMatch(g.seen[2].contents[0].parts[0].text, /nghĩ/, 'suy luận lọt vào ngữ cảnh'); assert.match(g.seen[2].contents[0].parts[0].text, /Gemini đã làm:\n- đổi slide 1 \(tiêu đề “Tên Gemini đặt”\)[\s\S]*HOÀN TÁC lượt này/);
   } finally { g.close(); s.end(); }
 });
 
@@ -156,3 +158,86 @@ test('sổ trò chuyện: hiểu kiểu cũ, chịu file hỏng; chuyện dài t
   const t = transcript(Array.from({ length: 300 }, (_, i) => ({ role: 'user', text: `tin${i} ` + 'x'.repeat(900) })));
   assert.ok(t.length < 52000); assert.match(t, /tin299 /); assert.match(t, /^\(đã lược \d+ tin cũ hơn\)/);
 });
+
+test('Gửi tiếp lúc trợ lý đang trả lời: xếp hàng, xong lượt thì gộp gửi; dừng thì trả về ô nhập', { skip }, async () => {
+  const s = setup(); const ev = []; s.ai.host.send = e => ev.push(e);
+  const st = () => s.ai.api('state'), idle = async () => { while (s.ai.run || s.ai.queue.length) await new Promise(r => setTimeout(r, 15)); };
+  try {
+    s.on('claude', 'in'); s.on('claude', 'cham');
+    await s.ai.api('send', [{ text: 'Việc một', accountId: 'claude' }]);
+    assert.deepEqual(await s.ai.api('send', [{ text: 'Việc hai', accountId: 'claude' }]), { queued: true });
+    await s.ai.api('send', [{ text: 'Việc ba', accountId: 'claude' }]);
+    const q = (await st()).queue; assert.deepEqual(q.map(x => x.text), ['Việc hai', 'Việc ba']);
+    assert.equal((await st()).messages.length, 2);
+    await idle();
+    const ms = (await st()).messages; assert.equal(ms.length, 4);
+    assert.equal(ms[2].text, 'Việc hai\n\nViệc ba'); assert.equal(ms[3].state, 'done');
+    assert.match(s.log().pop().ask, /Việc một[\s\S]*Yêu cầu mới[\s\S]*Việc hai\s+Việc ba/);
+    assert.equal((await st()).queue.length, 0);
+    // bỏ một tin đang chờ
+    await s.ai.api('send', [{ text: 'Việc bốn', accountId: 'claude' }]);
+    await s.ai.api('send', [{ text: 'Bỏ đi', accountId: 'claude' }]);
+    const r = await s.ai.api('unqueue', [(await st()).queue[0].id]); assert.equal(r.item.text, 'Bỏ đi');
+    await idle(); assert.equal((await st()).messages.length, 6);
+    // dừng giữa chừng: tin đang chờ không tự gửi mà trả lại ô nhập
+    await s.ai.api('send', [{ text: 'Việc năm', accountId: 'claude' }]);
+    await s.ai.api('send', [{ text: 'Chờ mà bị dừng', accountId: 'claude' }]);
+    await s.ai.api('stop'); await idle();
+    assert.equal((await st()).messages.length, 8); assert.equal((await st()).messages[7].state, 'stop');
+    const back = ev.filter(e => e.type === 'queue' && e.restore).pop(); assert.equal(back.restore[0].text, 'Chờ mà bị dừng');
+    // tạo bộ slide mới thì vẫn không cho chen ngang
+    await s.ai.api('send', [{ text: 'Việc sáu', accountId: 'claude' }]);
+    await assert.rejects(s.ai.send({ text: 'x' }, true), /đang làm/);
+    await idle();
+  } finally { s.end(); }
+});
+
+test('giao việc mà AI chỉ trả lời chữ: nhắc đúng một lần; câu hỏi thì không nhắc', { skip }, async () => {
+  const s = setup();
+  try {
+    s.on('codex', 'in');
+    const m = await s.say('Thêm slide về bảng giá', 'codex');
+    const L = s.log().filter(x => x.who === 'codex');
+    assert.equal(L.length, 2, 'nhắc quá một lần hoặc không nhắc');
+    assert.match(L[1].ask, /chỉ trả lời: “codex trả lời mới”[\s\S]*chưa thay đổi gì trên bộ slide/);
+    assert.ok(m.parts.some(p => p.t === 'note' && /đã nhắc/.test(p.text)));
+    await s.say('Slide 3 nói gì?', 'codex');
+    assert.equal(s.log().filter(x => x.who === 'codex').length, 3);
+  } finally { s.end(); }
+});
+
+test('ghi nhớ + bàn giao: AI mới thấy ghi nhớ và biết AI trước đã làm gì; tắt mở lại vẫn còn; xoá được', { skip }, async () => {
+  const s = setup();
+  try {
+    s.on('claude', 'in'); s.on('codex', 'in');
+    await s.say('Bài này cho ban giám đốc', 'codex');
+    await s.ai.tools.call('update_brief', { audience: 'ban giám đốc', add: [{ kind: 'rejected', text: 'không dùng emoji' }] });
+    s.ai.dispose(); s.boot();
+    assert.match((await s.ai.api('brief')).text, /Người nghe: ban giám đốc[\s\S]*không dùng emoji/);
+    await s.say('Tiếp tục nhé', 'claude');
+    const ask = s.log().pop().ask;
+    assert.match(ask, /<ghi-nho>\nNgười nghe: ban giám đốc[\s\S]*KHÔNG muốn:\n- không dùng emoji[\s\S]*\[Lượt 1\] Người dùng: Bài này[\s\S]*Lượt trước do ChatGPT làm\. Giờ bạn \(Claude\) tiếp quản[\s\S]*Yêu cầu mới:\nTiếp tục nhé$/);
+    assert.match((await s.ai.tools.call('search_history', { query: 'ban giam doc' }))[0].text, /\[Lượt 1\][\s\S]*ban giám đốc/);
+    assert.match((await s.ai.tools.call('read_turn', { turn: 2 }))[0].text, /Tiếp tục nhé[\s\S]*Trợ lý \(Claude\)/);
+    await s.ai.api('briefRemove', ['emoji']);
+    assert.doesNotMatch((await s.ai.api('brief')).text, /emoji/);
+  } finally { s.end(); }
+});
+
+test('chuyện dài: tự tóm tắt ngầm, lượt sau gửi bản tóm tắt; bảng kê đủ', { skip }, async () => {
+  const s = setup();
+  try {
+    s.on('claude', 'in');
+    const msgs = s.ai.load().messages;
+    for (let k = 0; k < 60; k++) msgs.push({ id: 'u' + k, role: 'user', text: `yêu cầu ${k} MÃ-${k} ` + 'x'.repeat(800), at: 1 }, { id: 'a' + k, role: 'ai', provider: 'claude', account: 'Claude (máy này)', parts: [{ t: 'text', text: 'ok ' + 'y'.repeat(800) }], state: 'done', at: 1 });
+    await s.say('Xem lại giúp', 'claude');
+    assert.ok(s.ai.lastContext.manifest.covered && s.ai.lastContext.manifest.needSummary && s.ai.lastContext.manifest.dropped > 0);
+    for (let t = 0; t < 200 && !s.ai.load().summary; t++) await new Promise(r => setTimeout(r, 20));
+    const sum = s.ai.load().summary; assert.ok(sum && sum.text, 'chưa tóm tắt');
+    assert.match(s.log().find(x => /Viết lại MỘT bản tóm tắt/.test(x.ask)).ask, /MÃ-0 /);
+    await s.say('Còn gì nữa', 'claude');
+    assert.match(s.log().pop().ask, /<tom-tat-cac-luot-truoc>\n[\s\S]+<\/tom-tat-cac-luot-truoc>[\s\S]*Còn gì nữa$/);
+    s.ai.dispose(); s.boot(); assert.equal(s.ai.load().summary.upto, sum.upto, 'mất tóm tắt khi mở lại');
+  } finally { s.end(); }
+});
+

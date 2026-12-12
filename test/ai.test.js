@@ -105,3 +105,12 @@ test('đọc sự kiện Claude / Codex', () => {
   assert.equal(c({ type: 'result', is_error: true, result: 'hết lượt' })[1].message, 'hết lượt');
   assert.equal(fromCodex()({ type: 'item.completed', item: { id: 'a', type: 'mcp_tool_call', status: 'completed', result: { is_error: true, content: [{ type: 'text', text: 'e' }] } } })[0].ok, false);
 });
+
+test('suy luận của ChatGPT, Claude thành sự kiện think (chỉ để hiện)', () => {
+  assert.deepEqual(fromCodex()({ type: 'item.completed', item: { id: 'r', type: 'reasoning', text: '**Đang tính** bố cục' } }), [{ type: 'think', text: '**Đang tính** bố cục' }]);
+  assert.deepEqual(fromCodex()({ type: 'item.completed', item: { id: 'r', type: 'reasoning', summary: [{ text: 'a' }, { text: 'b' }] } }), [{ type: 'think', text: 'a\nb' }]);
+  assert.deepEqual(fromCodex()({ type: 'item.completed', item: { id: 'r', type: 'reasoning' } }), []);
+  const ev = fromClaude(new Map())({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'nghĩ đã' }, { type: 'text', text: 'Xong' }] } });
+  assert.deepEqual(ev.map(e => e.type), ['think', 'text', 'text-end']);
+});
+

@@ -1,6 +1,6 @@
 // Chạy một lượt của Claude CLI / Codex CLI (giống cách OpenCut làm) hoặc Gemini API. Mỗi lượt độc lập: ngữ cảnh do app
 // giữ và gửi kèm (history.js), CLI không lưu phiên. AI chỉ có bộ công cụ của app,
-// không có shell, không đọc/ghi file máy. Sự kiện phát ra: session | text | tool-start | tool-end | error.
+// không có shell, không đọc/ghi file máy. Sự kiện phát ra (think = suy luận, chỉ để hiện): session | text | think | tool-start | tool-end | error.
 'use strict';
 const { spawn } = require('child_process');
 const { createInterface } = require('readline');
@@ -42,6 +42,7 @@ function fromClaude(names) {
       if (ev.type === 'content_block_delta' && d && d.type === 'text_delta') { streamed = true; out.push({ type: 'text', text: d.text }); }
     } else if (m.type === 'assistant' && m.message && Array.isArray(m.message.content)) {
       for (const b of m.message.content) {
+        if (b.type === 'thinking' && b.thinking) out.push({ type: 'think', text: b.thinking });
         if (b.type === 'text') { if (!streamed) out.push({ type: 'text', text: b.text }); streamed = false; out.push({ type: 'text-end' }); }
         if (b.type === 'tool_use') { const name = b.name.replace(/^mcp__slide__/, ''); names.set(b.id, name); out.push({ type: 'tool-start', id: b.id, name, input: b.input }); }
       }
@@ -61,6 +62,7 @@ function fromCodex() {
     else if (m.type === 'item.started' && it.type === 'mcp_tool_call') out.push({ type: 'tool-start', id: it.id, name: it.tool, input: it.arguments });
     else if (m.type === 'item.completed') {
       if (it.type === 'agent_message' && it.text) out.push({ type: 'text', text: it.text }, { type: 'text-end' });
+      else if (it.type === 'reasoning') { const t = it.text || (Array.isArray(it.summary) ? it.summary.map(x => (x && x.text) || x).join('\n') : ''); if (t) out.push({ type: 'think', text: t }); }
       else if (it.type === 'mcp_tool_call') {
         const bad = it.error || it.status !== 'completed' || (it.result && it.result.is_error);
         out.push({ type: 'tool-end', id: it.id, ok: !bad, note: (it.error && it.error.message) || textOf(it.result && it.result.content) });

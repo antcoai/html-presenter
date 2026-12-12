@@ -11,6 +11,8 @@
 .acHead{display:flex;align-items:center;gap:12px;min-height:40px}
 .acDot{flex:none;width:10px;height:10px;border-radius:50%;background:#c9ced6}
 .acItem.on .acDot{background:#15803d}
+.acItem.bad .acDot{background:#d97706}
+.acHead .acLink{flex:none}
 .acName{flex:1;min-width:0}
 .acName b{display:block;font-size:15.5px;font-weight:600}
 .acName span{display:block;color:var(--mut);font-size:13.5px;overflow-wrap:anywhere}
@@ -36,5 +38,6 @@
 .acFoot{display:flex;justify-content:flex-end;margin-top:18px}
 
 .aiChats{flex:none;display:flex;align-items:center;gap:4px;padding:8px 10px 0}
+.aiChats[hidden]{display:none}
 .aiChats select{flex:1;min-width:0;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:13.5px;text-overflow:ellipsis}
 .m .err button{display:block;margin-top:8px;min-height:34px;padding:0 13px;border:0;border-radius:9px;background:#1a1c1f;color:#fff;font-weight:600}

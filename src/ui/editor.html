@@ -12,8 +12,9 @@
 <body class="ed">
 <header class="top">
   <div class="hStrip">
+    <div class="hLogo" aria-label="PowerSlide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5" class="lgBg"/><path d="M9.5 8.2v7.6l6.4-3.8z" class="lgFg"/></svg><span>PowerSlide</span></div>
     <button class="icb" id="bSide" title="Ẩn/hiện cột slide" aria-label="Ẩn/hiện cột slide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button>
-    <button class="icb" data-for="bBack" title="Về màn chính" aria-label="Về màn chính"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="icb" id="bBack" title="Về màn chính" aria-label="Về màn chính"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="menu"><button class="mn" data-menu>Tệp</button><div class="pop">
       <button class="it" id="bZip">Gói .zip<small>mở lại để sửa</small></button>
       <hr>
@@ -28,13 +29,7 @@
       <button class="it" data-for="bSide">Ẩn/hiện cột slide</button>
     </div></div>
     <div class="menu" id="mXuat"><button class="mn" data-menu title="Xuất ra file">Xuất</button><div class="pop"><button class="it" data-export="pdf">PDF<small>in, gửi</small></button><button class="it" data-export="pptx">PowerPoint<small>.pptx, sửa được chữ</small></button><button class="it" data-export="html">Một file HTML<small>mở bằng trình duyệt</small></button></div></div>
-  </div>
-  <div class="hSide">
-    <button class="tile" id="bBack" title="Về màn chính" aria-label="Về màn chính"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3.6 10.4V19a1.6 1.6 0 0 0 1.6 1.6h4V15a2.8 2.8 0 0 1 5.6 0v5.6h4A1.6 1.6 0 0 0 20.4 19v-8.6z" class="fill"/></svg></button>
-    <i class="vr"></i><b class="app">Chỉnh sửa</b>
-  </div>
-  <div class="hMain">
-    <div class="hLeft"><span class="tabp on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M12 17v3M8 20h8"/></svg><span id="docTitle" class="doc"></span></span></div>
+    <span id="docTitle" class="doc"></span>
     <div class="acts">
       <button class="icb" id="bUndo" title="Hoàn tác (Ctrl/⌘Z)" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
       <button class="icb" id="bRedo" title="Làm lại (Ctrl/⌘⇧Z)" aria-label="Làm lại" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
@@ -70,6 +65,8 @@
       <iframe id="frame" title="slide"></iframe>
       <div class="overlay" id="overlay">
         <div class="hover" id="hoverBox"></div>
+        <div id="multiBox"></div>
+        <div id="guides"></div>
         <div class="sel" id="selBox">
           <span class="tag" id="selTag"></span>
           <i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>
@@ -93,7 +90,7 @@
 </main>
 
 <footer class="status">
-  <span id="stLeft">Nhấp để chọn · Nhấp tiếp để chọn khối bên trong · Nhấp đúp để sửa chữ · Kéo để di chuyển · Delete để xoá</span>
+  <span id="stLeft"></span>
   <span id="stRight"></span>
 </footer>
 

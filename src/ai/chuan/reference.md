@@ -9,7 +9,8 @@
 | `.head` | Khối tiêu đề `top:124px`, chứa `.h2` (60px) + `.lead` (26px) |
 | `.body` | Vùng nội dung `left/right:140px top:330px bottom:130px` |
 | `.note` | Chú thích nguồn số liệu, `bottom:86px` |
-| `.foot` | Tự chèn: tên bộ slide + `NN / tổng` |
+| `.foot` | Tự chèn: `DECK.footer` (không có thì `DECK.title`) + `NN / tổng` |
+| `data-shared="tên"` | Khối dùng chung (header, logo, chân trang riêng…): con trực tiếp của `.stage`, **giống hệt nhau** ở mọi slide có nó. Sửa một bản thì các bản khác tự đổi theo. Không đổi/xoá thuộc tính này; muốn khối khác riêng ở một slide thì bỏ `data-shared` ở slide đó. Số trang trong khối: `<b data-page></b> / <span data-pages></span>` |
 
 ## Chữ
 `.h1` 72px · `.h2` 60px (`<em>` tô màu nhấn) · `.lead` 26px · `.b28` 28px đậm · `.t-xl` 30 · `.t-lg` 25 · `.t24` `.t22` `.t-md`(21) `.t20` `.t-sm`(18) `.t-xs`(15) · `.up` chữ hoa nhỏ · `.big-num` 96px số lớn + `<small>` đơn vị · `.lbl` nhãn dưới số · `.mark` gạch chân chạy.

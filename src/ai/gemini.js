@@ -71,6 +71,7 @@ async function runGemini({ account, message, system, tools = [], callTool, signa
         for (const p of (c.content && c.content.parts) || []) {
           parts.push(p); // giữ nguyên cả thoughtSignature, Gemini đòi gửi lại
           if (p.text && !p.thought) onEvent({ type: 'text', text: p.text });
+          else if (p.text && p.thought) onEvent({ type: 'think', text: p.text });
         }
       }
       onEvent({ type: 'text-end' });
