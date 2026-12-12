@@ -34,7 +34,7 @@ pub fn edit_right(win_w: f32) -> f32 { (win_w * 0.24).clamp(300.0, 340.0) }
 /// hàng thẻ "Thuộc tính | Trợ lý AI"
 pub const EDIT_TABS: f32 = 40.0;
 /// khung lời đọc (150px + lề dưới 14px)
-pub const EDIT_NOTES: f32 = 164.0;
+pub const EDIT_NOTES: f32 = 150.0;
 pub const EDIT_STATUS: f32 = 26.0;
 
 /// Webview màn sửa: khung slide (+ bảng thuộc tính khi `with_inspector`).

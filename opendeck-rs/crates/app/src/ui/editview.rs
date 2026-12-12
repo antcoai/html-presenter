@@ -24,26 +24,33 @@ fn tabs<'a>(a: Element<'a, Msg>, b: Element<'a, Msg>) -> Element<'a, Msg> {
 }
 
 fn small_icon<'a>(src: &'static str, tip: &'a str, m: Msg) -> Element<'a, Msg> {
-    tooltip(button(icon(src, 14.0, ICO)).padding(4).style(flat).on_press(m), container(text(tip).size(12).color(Color::WHITE)).padding([3, 7]).style(panel(INK, 6.0, None)), tooltip::Position::Top).into()
+    // .si .ops button: 24x24, nền trắng, bóng nhẹ
+    let b = button(container(icon(src, 13.0, MUTED)).center(24)).padding(0).width(24).height(24).on_press(m)
+        .style(|_, s| button::Style { background: Some(Color::from_rgba8(255, 255, 255, 0.95).into()), text_color: if matches!(s, button::Status::Hovered) { BLUE } else { MUTED },
+            border: iced::border::rounded(5), shadow: iced::Shadow { color: Color::from_rgba8(0, 0, 0, 0.2), offset: iced::Vector::new(0.0, 1.0), blur_radius: 4.0 }, ..Default::default() });
+    tooltip(b, container(text(tip).size(12).color(Color::WHITE)).padding([3, 7]).style(panel(INK, 6.0, None)), tooltip::Position::Top).into()
 }
 
 fn slide_list(a: &App) -> Element<'_, Msg> {
     let d = a.deck.as_ref().unwrap();
     let w = layout::edit_left(a.size.width);
-    let tw = (w - 16.0 - 18.0 - 12.0 - 30.0).max(60.0);
-    let mut list = Column::new().spacing(6).padding([8, 8]);
+    let tw = (w - 16.0 - 8.0 - 18.0 - 6.0 - 12.0).max(60.0);
+    let mut list = Column::new().spacing(0).padding(iced::Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 8.0 });
     for i in 0..d.slides.len() {
         let cur = i == a.idx;
-        let ops = column![
-            small_icon(ic::VEDUP, "Nhân bản", Msg::SlideAct("dup", i)),
-            small_icon(ic::VEDEL, "Xoá", Msg::SlideAct("del", i)),
-        ].spacing(2);
+        // .si: số + ảnh; nút nhân bản/xoá chỉ hiện khi rê chuột (.si:hover .ops), góc trên phải ảnh
         let item = row![
-            container(text(format!("{}", i + 1)).size(12).font(if cur { BOLD } else { UI }).color(if cur { BLUE } else { MUTED })).width(18).align_x(Alignment::End),
+            container(text(format!("{}", i + 1)).size(11).font(if cur { BOLD } else { UI }).color(if cur { BLUE } else { MUTED })).width(18).align_x(Alignment::End),
             button(thumb_face(a, i, tw, false)).padding(1).style(thumb(cur)).on_press(Msg::Select(i)),
-            ops,
         ].spacing(6);
-        list = list.push(item);
+        let mut st = iced::widget::stack![container(item).padding([5, 4])];
+        if a.hover_strip == Some(i) {
+            st = st.push(container(row![
+                small_icon(ic::VEDUP, "Nhân bản", Msg::SlideAct("dup", i)),
+                small_icon(ic::VEDEL, "Xoá", Msg::SlideAct("del", i)),
+            ].spacing(3)).width(Length::Fill).align_x(Alignment::End).padding(iced::Padding { top: 9.0, right: 8.0, bottom: 0.0, left: 0.0 }));
+        }
+        list = list.push(mouse_area(st).on_enter(Msg::HoverStrip(Some(i))).on_exit(Msg::HoverStrip(None)));
     }
     column![
         scrollable(list).height(Length::Fill),
@@ -74,14 +81,17 @@ fn comp_list(a: &App) -> Element<'_, Msg> {
 
 fn notes(a: &App) -> Element<'_, Msg> {
     let head = row![
-        text("Lời đọc · ghi chú").size(13).font(BOLD).color(INK),
-        text("Hiện trên màn người trình bày và dùng làm lời đọc khi tạo video").size(12.5).color(MUTED2),
+        text("Lời đọc · ghi chú").size(13).font(SEMI).color(rgb(0x3d4249)),
+        text("Hiện trên màn người trình bày và dùng làm lời đọc khi tạo video").size(12).color(rgb(0x6b7078)),
         Space::new().width(Length::Fill),
         text(a.ed.notes_state.clone()).size(12).color(MUTED2),
     ].spacing(10).align_y(Alignment::Center);
-    let ed = text_editor(&a.ed.notes).placeholder("Viết điều bạn sẽ nói ở slide này…").on_action(Msg::NotesEdit).size(15).height(Length::Fill).padding([4, 0]).style(editor_plain);
-    container(container(column![head, ed].spacing(6)).padding([10, 14]).width(Length::Fill).height(Length::Fill).style(panel(Color::WHITE, 12.0, Some(LINE))))
-        .padding(iced::Padding { top: 0.0, right: 16.0, bottom: 14.0, left: 16.0 }).height(EDIT_NOTES).width(Length::Fill).into()
+    let ed = text_editor(&a.ed.notes).placeholder("Viết điều bạn sẽ nói ở slide này…").on_action(Msg::NotesEdit).size(14.5).height(Length::Fill).padding([4, 0]).style(editor_plain);
+    // .noteDock (header.css): khay xám, viền trên, không bo
+    column![
+        container(Space::new()).height(1).width(Length::Fill).style(fill(rgb(0xd7dbe0))),
+        container(column![head, ed].spacing(6)).padding(iced::Padding { top: 9.0, right: 14.0, bottom: 10.0, left: 14.0 }).width(Length::Fill).height(Length::Fill).style(fill(rgb(0xe3e6ea))),
+    ].height(EDIT_NOTES).width(Length::Fill).into()
 }
 
 pub fn view(a: &App) -> Element<'_, Msg> {

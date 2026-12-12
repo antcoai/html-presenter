@@ -22,7 +22,8 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         Page::Videos => videos(a),
         _ => slides(a),
     };
-    container(scrollable(container(container(inner).max_width(820)).center_x(Length::Fill).padding([56, 24])).height(Length::Fill))
+    let maxw = if a.page == Page::Videos { 960.0 } else { 820.0 };
+    container(scrollable(container(container(inner).max_width(maxw)).center_x(Length::Fill).padding([56, 24])).height(Length::Fill))
         .width(Length::Fill).height(Length::Fill).style(fill(iced::Color::WHITE)).into()
 }
 
@@ -193,10 +194,11 @@ fn duration(s: f64) -> String { let s = s.round() as u64; format!("{}:{:02}", s 
 fn mb(b: u64) -> String { format!("{:.1} MB", b as f64 / 1_048_576.0) }
 fn date(ms: u64) -> String { let w = when(ms); let d = w.split(' ').nth(1).unwrap_or(""); let p: Vec<&str> = d.split('/').collect(); if p.len() == 3 { format!("{}/{}/20{}", p[0], p[1], p[2]) } else { d.to_string() } }
 
-fn video_card<'a>(a: &'a App, v: &'a VideoItem) -> Element<'a, Msg> {
+fn video_card<'a>(a: &'a App, v: &'a VideoItem, cw: f32) -> Element<'a, Msg> {
+    let ph = cw * 9.0 / 16.0;
     let poster: Element<Msg> = if v.has_poster {
-        image(image::Handle::from_path(v.dir.join("poster.jpg"))).width(Length::Fill).height(172).content_fit(iced::ContentFit::Cover).into()
-    } else { container(Space::new()).width(Length::Fill).height(172).style(fill(rgb(0x1f2937))).into() };
+        image(image::Handle::from_path(v.dir.join("poster.jpg"))).width(Length::Fill).height(ph).content_fit(iced::ContentFit::Cover).into()
+    } else { container(Space::new()).width(Length::Fill).height(ph).style(fill(rgb(0x1f2937))).into() };
     let mut over = stack![poster];
     if v.status == "done" {
         over = over.push(container(container(text("▶").size(16).color(iced::Color::WHITE)).center(52).style(panel(rgba(0x000000, 0.45), 26.0, None))).center(Length::Fill));
@@ -221,7 +223,7 @@ fn video_card<'a>(a: &'a App, v: &'a VideoItem) -> Element<'a, Msg> {
     container(column![
         poster,
         column![text(v.title.clone()).size(14).font(SEMI).color(INK), text(meta).size(12).color(MUTED2).wrapping(iced::widget::text::Wrapping::None), Space::new().height(6), status].spacing(4).padding([12, 12]),
-    ]).width(308).clip(true).style(panel(iced::Color::WHITE, 12.0, Some(LINE))).into()
+    ]).width(cw).clip(true).style(panel(iced::Color::WHITE, 12.0, Some(LINE))).into()
 }
 
 fn videos(a: &App) -> Element<'_, Msg> {
@@ -229,10 +231,14 @@ fn videos(a: &App) -> Element<'_, Msg> {
     if a.videos.is_empty() {
         col = col.push(container(text("Chưa có video nào. Mở một bộ slide rồi bấm “Tạo video”.").size(14).color(MUTED2)).padding(24).width(Length::Fill).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));
     } else {
-        let mut grid = Column::new().spacing(16);
-        for ch in a.videos.chunks(2) {
-            let mut r = Row::new().spacing(16);
-            for v in ch { r = r.push(video_card(a, v)); }
+        // .vGrid: repeat(auto-fill, minmax(270px, 1fr)), khe 18, khung tối đa 960
+        let avail = (a.size.width - crate::layout::RAIL - 48.0).min(960.0);
+        let cols = (((avail + 18.0) / (270.0 + 18.0)).floor() as usize).max(1);
+        let mut grid = Column::new().spacing(18);
+        for ch in a.videos.chunks(cols) {
+            let mut r = Row::new().spacing(18);
+            let cw = ((avail - 18.0 * (cols as f32 - 1.0)) / cols as f32).floor();
+            for v in ch { r = r.push(video_card(a, v, cw)); }
             grid = grid.push(r);
         }
         col = col.push(grid);
