@@ -187,7 +187,7 @@ pub fn annotate(html: &str, extra_head: &str) -> String {
     let map = format!("{{\"v\":{},\"e\":{}}}", serde_json::to_string(&hash(html)).unwrap(), serde_json::to_string(&e).unwrap()).replace('<', "\\u003c");
     let at = ix.doc.head.and_then(|h| ix.doc.element(h).end_tag).map(|(s, _)| s).unwrap_or(0);
     ins.push((at, format!("{extra_head}<script type=\"application/json\" id=\"hp-src\">{map}</script>")));
-    ins.sort_by(|a, b| b.0.cmp(&a.0));
+    ins.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut out = html.to_string();
     for (at, s) in ins {
         out.insert_str(at, &s);
@@ -369,7 +369,7 @@ fn strip_shared(tag: &str) -> String {
     let ws = |i: usize| tag[i..].chars().next().filter(|c| js_ws(*c)).map(char::len_utf8);
     let mut p = 0;
     while p < tag.len() {
-        if let Some(_) = ws(p) {
+        if ws(p).is_some() {
             let mut q = p;
             while let Some(n) = ws(q) { q += n }
             if lo[q..].starts_with("data-shared") {

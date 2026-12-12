@@ -200,6 +200,9 @@ struct List {
     prefix: &'static str,
 }
 
+/// Hàm gọi trước mỗi lần ghi file.
+pub type TouchHook = Box<dyn FnMut(&Path) + Send>;
+
 pub struct Editor {
     deck: Deck,
     components_file: PathBuf,
@@ -208,7 +211,7 @@ pub struct Editor {
     session: String,
     gseq: u64,
     /// gọi trước mỗi lần ghi file (trợ lý AI dùng để biết file nào đổi)
-    pub on_touch: Option<Box<dyn FnMut(&Path) + Send>>,
+    pub on_touch: Option<TouchHook>,
 }
 
 impl Editor {
