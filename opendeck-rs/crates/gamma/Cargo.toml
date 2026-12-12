@@ -1,0 +1,18 @@
+[package]
+name = "gamma"
+version = "0.0.0"
+edition.workspace = true
+description = "Tạo bộ slide bằng Gamma (public-api.gamma.app): gửi mô tả, chờ xong, tải PPTX/PDF."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+tokio-util = "0.7"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+percent-encoding = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

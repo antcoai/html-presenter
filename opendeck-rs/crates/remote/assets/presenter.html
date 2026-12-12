@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Điều khiển trình chiếu</title>
+<style>
+  :root{--bg:#141414;--card:#202020;--line:#323232;--txt:#f2f2f2;--mut:#9c9c9c;--acc:#d35230;--warn:#f5a623;--red:#ff453a;--ok:#4caf7d}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+  body{display:flex;flex-direction:column;padding:12px;gap:10px;max-width:560px;margin:0 auto}
+  .top{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+  .pos{font-size:17px;font-weight:700}
+  .step{font-size:13px;color:var(--acc);font-weight:600;margin-left:6px}
+  .tm{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+  .tm.warn{color:var(--warn)} .tm.over{color:var(--red)}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tabs button{height:38px;border-radius:10px;font-size:13px;font-weight:600;background:var(--card);border:1px solid var(--line);color:var(--mut)}
+  .tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .pane{display:none;flex:1;min-height:0;flex-direction:column;gap:10px}
+  .pane.on{display:flex}
+  .title{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+  .notes{flex:1;min-height:110px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:16px;line-height:1.55;white-space:pre-wrap}
+  .notes.empty{color:var(--mut);font-style:italic}
+  .nav{display:grid;grid-template-columns:1fr 1.35fr;gap:10px}
+  button{border:0;border-radius:12px;font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);cursor:pointer;touch-action:manipulation}
+  button:active{transform:scale(.97);opacity:.9}
+  .nav button{height:72px;font-size:19px;font-weight:700}
+  .nav .next{background:var(--acc);border-color:var(--acc);color:#fff}
+  .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .acts button{height:44px;font-size:12.5px;font-weight:600;padding:0 6px}
+  .acts button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .sec h4{margin:0;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+  .seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .seg3 button,.seg2 button{height:36px;font-size:12.5px;font-weight:600}
+  .seg3 button.on,.seg2 button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .seg2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .qalist{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:120px}
+  .qi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+  .qi.ans{opacity:.55}
+  .qi.spot{border-color:var(--acc)}
+  .qi .qmeta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)}
+  .qi .qtxt{font-size:14.5px;line-height:1.4}
+  .qi .qbtns{display:flex;gap:6px}
+  .qi .qbtns button{flex:1;height:30px;font-size:12px;font-weight:600;border-radius:8px}
+  .qi .qbtns button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .st{text-align:center;font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div><span class="pos" id="pos">Slide - / -</span><span class="step" id="step"></span></div>
+    <div class="tm" id="tm">0:00:00</div>
+  </div>
+  <div class="tabs">
+    <button id="tabCtrl" class="on">Điều khiển</button>
+    <button id="tabAud">Khán giả (<span id="qaBadge">0</span>)</button>
+  </div>
+
+  <div class="pane on" id="paneCtrl">
+    <div class="title" id="title">Đang kết nối…</div>
+    <div class="notes" id="notes">Chưa có ghi chú.</div>
+    <div class="acts">
+      <button id="bBlack">Màn đen</button>
+      <button id="bWhite">Màn trắng</button>
+      <button id="bReplay">Chạy lại</button>
+      <button id="bTimer">Đồng hồ</button>
+    </div>
+    <div class="nav" id="swipeZone">
+      <button id="bPrev">◀ Trước</button>
+      <button class="next" id="bNext">Tiếp ▶</button>
+    </div>
+  </div>
+
+  <div class="pane" id="paneAud">
+    <div class="sec">
+      <h4>Mã QR trên màn chiếu (<span id="audCnt">0</span> đang xem)</h4>
+      <div class="seg3" id="qrModeSeg">
+        <button data-m="hidden">Ẩn</button>
+        <button data-m="pill">Nút mờ</button>
+        <button data-m="card">Mở QR</button>
+      </div>
+      <div class="seg2">
+        <button id="bQaToggle">Nhận Q&amp;A</button>
+        <button id="bReactToggle">Cảm xúc bay</button>
+      </div>
+    </div>
+    <div class="sec" id="pollBox" style="display:none">
+      <h4 id="pollTitle">Bình chọn</h4>
+      <div class="seg2">
+        <button id="bPollShow">Hiện trên màn chiếu</button>
+        <button id="bPollClose">Đóng bình chọn</button>
+      </div>
+    </div>
+    <div class="qalist" id="qaList"></div>
+  </div>
+
+  <div class="st" id="st">Đã kết nối</div>
+<script>
+(() => {
+  const token = "__HP_TOKEN__";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cid = Math.random().toString(36).slice(2, 10);
+  let state = null, deck = null, curRev = 0, polling = false;
+
+  const cmd = (type, arg) => fetch('/cmd?t=' + encodeURIComponent(token), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type, arg }),
+  }).catch(() => {});
+
+  const fmt = ms => {
+    const neg = ms < 0;
+    const t = Math.floor(Math.abs(ms) / 1000);
+    return (neg ? '-' : '') + Math.floor(t / 3600) + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  };
+
+  function tick() {
+    if (!state || !state.timer) return;
+    const t = state.timer;
+    const elapsed = t.acc + (t.running ? Date.now() - t.startedAt : 0);
+    const el = $('tm');
+    if (t.targetMs > 0) {
+      const rem = t.targetMs - elapsed;
+      el.textContent = fmt(rem);
+      el.className = 'tm' + (rem < 0 ? ' over' : rem <= Math.max(120000, t.targetMs * 0.2) ? ' warn' : '');
+    } else {
+      el.textContent = fmt(elapsed);
+      el.className = 'tm';
+    }
+  }
+  setInterval(tick, 500);
+
+  function render() {
+    if (!state) return;
+    const en = state.lang === 'en';
+    const total = state.total || (deck && deck.slides.length) || 0;
+    const i = state.index || 0;
+    $('pos').textContent = 'Slide ' + (i + 1) + ' / ' + total;
+    $('step').textContent = state.stepTotal > 0 ? ' · ' + (en ? 'Step ' : 'Bước ') + state.step + '/' + state.stepTotal : '';
+    const sl = deck && deck.slides[i];
+    $('title').textContent = sl ? sl.title : (deck ? deck.title : '');
+    const n = sl && sl.notes;
+    $('notes').textContent = n || (en ? 'No speaker notes.' : 'Slide này chưa có ghi chú.');
+    $('notes').classList.toggle('empty', !n);
+    $('bBlack').classList.toggle('on', state.screen === 'black');
+    $('bWhite').classList.toggle('on', state.screen === 'white');
+
+    const qa = state.qaList || [];
+    const pending = qa.filter(q => !q.answered).length;
+    $('qaBadge').textContent = String(pending);
+    $('audCnt').textContent = String(state.audienceCount || 0);
+    $('qrModeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === (state.audienceQr || 'hidden')));
+    $('bQaToggle').classList.toggle('on', !!state.qaOpen);
+    $('bQaToggle').textContent = (state.qaOpen ? '✓ ' : '') + (en ? 'Q&A Open' : 'Nhận Q&A');
+    $('bReactToggle').classList.toggle('on', !!state.reactionsOn);
+    $('bReactToggle').textContent = (state.reactionsOn ? '✓ ' : '') + (en ? 'Reactions' : 'Cảm xúc bay');
+
+    if (state.poll) {
+      $('pollBox').style.display = 'flex';
+      $('pollTitle').textContent = (en ? 'Poll: ' : 'Bình chọn: ') + state.poll.question;
+      $('bPollShow').classList.toggle('on', !!state.poll.showOnAudience);
+      $('bPollClose').disabled = !state.poll.open;
+    } else {
+      $('pollBox').style.display = 'none';
+    }
+
+    $('qaList').innerHTML = qa.length ? qa.map(q =>
+      '<div class="qi' + (q.answered ? ' ans' : '') + (q.spotlight ? ' spot' : '') + '" data-id="' + esc(q.id) + '">'
+      + '<div class="qmeta"><span>' + esc(q.author || (en ? 'Anonymous' : 'Ẩn danh')) + '</span><span>' + (q.answered ? '✓' : '') + '</span></div>'
+      + '<div class="qtxt">' + esc(q.text) + '</div>'
+      + '<div class="qbtns">'
+      + '<button data-qa="spot" class="' + (q.spotlight ? 'on' : '') + '">' + (q.spotlight ? (en ? 'Hide Screen' : 'Bỏ chiếu') : (en ? 'Spotlight' : 'Chiếu lên màn')) + '</button>'
+      + '<button data-qa="ans" class="' + (q.answered ? 'on' : '') + '">' + (en ? 'Done' : 'Đã trả lời') + '</button>'
+      + '<button data-qa="del">✕</button>'
+      + '</div></div>'
+    ).join('') : '<div class="st" style="padding:18px">' + (en ? 'No questions yet.' : 'Chưa có câu hỏi nào từ khán giả.') + '</div>';
+    tick();
+  }
+
+  $('tabCtrl').onclick = () => { $('tabCtrl').classList.add('on'); $('tabAud').classList.remove('on'); $('paneCtrl').classList.add('on'); $('paneAud').classList.remove('on'); };
+  $('tabAud').onclick = () => { $('tabAud').classList.add('on'); $('tabCtrl').classList.remove('on'); $('paneAud').classList.add('on'); $('paneCtrl').classList.remove('on'); };
+
+  $('bPrev').onclick = () => cmd('prev');
+  $('bNext').onclick = () => cmd('next');
+  $('bBlack').onclick = () => cmd('black');
+  $('bWhite').onclick = () => cmd('white');
+  $('bReplay').onclick = () => cmd('replay');
+  $('bTimer').onclick = () => cmd('timerToggle');
+  $('qrModeSeg').onclick = e => { const b = e.target.closest('[data-m]'); if (b) cmd('audienceQrMode', b.dataset.m); };
+  $('bQaToggle').onclick = () => cmd('qaToggle');
+  $('bReactToggle').onclick = () => cmd('reactionsToggle');
+  $('bPollShow').onclick = () => cmd('pollToggleShow');
+  $('bPollClose').onclick = () => cmd('pollClose');
+  $('qaList').onclick = e => {
+    const b = e.target.closest('[data-qa]'); if (!b) return;
+    const id = b.closest('.qi').dataset.id;
+    if (b.dataset.qa === 'spot') cmd('qaSpotlight', id);
+    else if (b.dataset.qa === 'ans') cmd('qaAnswer', id);
+    else if (b.dataset.qa === 'del') cmd('qaDelete', id);
+  };
+
+  let sx = null;
+  $('paneCtrl').addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  $('paneCtrl').addEventListener('touchend', e => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    sx = null;
+    if (Math.abs(dx) > 65) cmd(dx < 0 ? 'next' : 'prev');
+  }, { passive: true });
+
+  function applyPayload(d) {
+    if (!d || !d.state) return;
+    if (d.rev) curRev = Math.max(curRev, d.rev);
+    state = d.state;
+    if (d.deck) deck = d.deck;
+    $('st').textContent = state && state.showing ? (state.lang === 'en' ? 'Live' : 'Đang trình chiếu') : (state.lang === 'en' ? 'Waiting' : 'Đang chờ trình chiếu');
+    render();
+  }
+
+  function fetchState() {
+    return fetch('/state?t=' + encodeURIComponent(token) + '&cid=' + cid, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) applyPayload(d); })
+      .catch(() => {});
+  }
+
+  function startPolling() {
+    if (polling) return;
+    polling = true;
+    const pollOnce = () => {
+      fetch('/poll?t=' + encodeURIComponent(token) + '&v=' + curRev + '&cid=' + cid, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then(d => {
+          if (d && d.rev) curRev = Math.max(curRev, d.rev);
+          if (d && d.changed && d.state) applyPayload(d);
+          setTimeout(pollOnce, 60);
+        })
+        .catch(() => {
+          $('st').textContent = 'Đang đồng bộ lại…';
+          setTimeout(pollOnce, 1500);
+        });
+    };
+    pollOnce();
+  }
+
+  fetchState();
+
+  if (/\.trycloudflare\.com$/i.test(location.hostname)) {
+    startPolling();
+  } else {
+    const es = new EventSource('/events?t=' + encodeURIComponent(token));
+    let sseLive = false;
+    let lastSse = 0;
+    const fallback = () => {
+      if (polling) return;
+      try { es.close(); } catch {}
+      startPolling();
+    };
+    es.addEventListener('update', e => {
+      sseLive = true;
+      lastSse = Date.now();
+      applyPayload(JSON.parse(e.data));
+    });
+    es.addEventListener('ping', () => { sseLive = true; lastSse = Date.now(); });
+    es.onerror = () => {
+      if (!sseLive || (lastSse && Date.now() - lastSse > 10000)) fallback();
+      else $('st').textContent = 'Mất kết nối, đang thử lại…';
+    };
+    setTimeout(() => { if (!sseLive) fallback(); }, 1500);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchState(); });
+  window.addEventListener('online', fetchState);
+})();
+</script>
+</body>
+</html>

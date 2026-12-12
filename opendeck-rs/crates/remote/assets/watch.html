@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>HTML Presenter — Xem trực tiếp</title>
+<style>
+  :root{--bg:#0f1112;--card:#1a1d1f;--line:#2b3033;--txt:#f2f4f5;--mut:#9aa4a8;--acc:#d35230;--mint:#2bb68c}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px}
+  .brand{display:flex;align-items:center;gap:8px;min-width:0}
+  .live{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:rgba(43,182,140,.16);color:var(--mint);font-size:11px;font-weight:700}
+  .live.back{background:rgba(211,82,48,.18);color:#ff8a6b;cursor:pointer}
+  .ttl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut)}
+  .nav{display:flex;align-items:center;gap:6px;flex:none}
+  button{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:10px;font:inherit;cursor:pointer;touch-action:manipulation}
+  .nav button{height:30px;padding:0 10px;font-size:12.5px;font-weight:600}
+  .nav button[disabled]{opacity:.35}
+  .stageHost{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+  .stage{position:absolute;left:50%;top:50%;transform-origin:center center;background:#000;overflow:hidden}
+  .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+  .ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+  .laser{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:radial-gradient(circle,#fff 0%,#ff3b30 45%,rgba(255,59,48,0) 75%);box-shadow:0 0 18px 6px rgba(255,59,48,.85);pointer-events:none;z-index:6;display:none}
+  .cover{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;font-size:16px;color:#bbb;background:#000}
+  .cover.white{background:#fff;color:#444} .cover.on{display:flex}
+  .cardPop{margin:8px 12px 0;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:none;flex-direction:column;gap:8px;max-height:34vh;overflow:auto}
+  .cardPop.on{display:flex}
+  .cardPop h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mint)}
+  .pollOpts{display:grid;gap:6px}
+  .pollOpt{position:relative;overflow:hidden;text-align:left;padding:9px 12px;border-radius:10px;display:flex;justify-content:space-between;font-size:13.5px}
+  .pollOpt .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(43,182,140,.22);z-index:0}
+  .pollOpt span{position:relative;z-index:1}
+  .pollOpt.picked{border-color:var(--mint)}
+  .bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line)}
+  .reacts{display:flex;gap:5px;flex:1}
+  .reacts button{flex:1;height:40px;font-size:18px;border-radius:10px}
+  .qaBtn{height:40px;padding:0 12px;background:var(--acc);border-color:var(--acc);color:#fff;font-size:13px;font-weight:700;white-space:nowrap}
+  .qaBtn[disabled]{opacity:.45}
+  .modal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center}
+  .modal.on{display:flex}
+  .sheet{width:min(540px,100%);background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .sheet input,.sheet textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#121415;color:var(--txt);font:inherit;font-size:14px}
+  .sheet textarea{min-height:86px;resize:none}
+  .sheet .row{display:flex;gap:8px;justify-content:flex-end}
+  .sheet .send{background:var(--acc);border-color:var(--acc);color:#fff;padding:9px 16px;font-weight:700}
+  .sheet .cancel{padding:9px 14px}
+  .toast{position:fixed;left:50%;bottom:68px;transform:translateX(-50%);background:#25282b;color:#fff;padding:8px 14px;border-radius:999px;font-size:12.5px;display:none;z-index:40}
+  .toast.on{display:block}
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="live" id="liveTag">● LIVE</span>
+      <span class="ttl" id="deckTitle">HTML Presenter</span>
+    </div>
+    <div class="nav">
+      <button id="bPrev">◀</button>
+      <span id="pos">-/-</span>
+      <button id="bNext">▶</button>
+    </div>
+  </header>
+
+  <div class="cardPop" id="spotBox">
+    <h4 id="spotHead">Câu hỏi nổi bật</h4>
+    <div id="spotText" style="font-size:14px;line-height:1.45"></div>
+  </div>
+
+  <div class="cardPop" id="pollBox">
+    <h4 id="pollHead">Bình chọn trực tiếp</h4>
+    <div id="pollQ" style="font-size:14px;font-weight:600"></div>
+    <div class="pollOpts" id="pollOpts"></div>
+  </div>
+
+  <div class="stageHost" id="host">
+    <div class="stage" id="stage">
+      <iframe id="frame" title="slide"></iframe>
+      <canvas class="ink" id="ink"></canvas>
+      <div class="laser" id="laser"></div>
+    </div>
+    <div class="cover" id="cover"></div>
+  </div>
+
+  <div class="bar">
+    <div class="reacts" id="reacts">
+      <button data-r="👍">👍</button>
+      <button data-r="👏">👏</button>
+      <button data-r="❤️">❤️</button>
+      <button data-r="💡">💡</button>
+      <button data-r="❓">❓</button>
+    </div>
+    <button class="qaBtn" id="bAsk">Hỏi Q&amp;A</button>
+  </div>
+
+  <div class="modal" id="qaModal">
+    <div class="sheet">
+      <b id="qaHead">Gửi câu hỏi cho diễn giả</b>
+      <input id="qaAuthor" maxlength="40" placeholder="Tên của bạn (bỏ trống để ẩn danh)">
+      <textarea id="qaText" maxlength="300" placeholder="Nhập câu hỏi (tối đa 300 ký tự)…"></textarea>
+      <div class="row">
+        <button class="cancel" id="qaCancel">Đóng</button>
+        <button class="send" id="qaSend">Gửi câu hỏi</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+<script>
+(() => {
+  const k = "__HP_CODE__";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const storeGet = key => { try { return localStorage.getItem(key); } catch { return null; } };
+  const storeSet = (key, val) => { try { localStorage.setItem(key, val); } catch {} };
+  let voterId = storeGet('hp_voter');
+  if (!voterId) { voterId = Math.random().toString(36).slice(2) + Date.now().toString(36); storeSet('hp_voter', voterId); }
+  const pickedKey = id => 'hp_vote_' + id;
+
+  const cid = Math.random().toString(36).slice(2, 10);
+  let state = null, deck = null, reviewIdx = null, loadedKey = null, lastPt = null;
+  let curRev = 0, curDrawSeq = 0, polling = false;
+
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400);
+  }
+
+  function fitStage() {
+    if (!deck) return;
+    const [W, H] = deck.size || [1920, 1080];
+    const st = $('stage'), h = $('host');
+    st.style.width = W + 'px'; st.style.height = H + 'px';
+    const ink = $('ink');
+    if (ink.width !== W || ink.height !== H) { ink.width = W; ink.height = H; }
+    const s = Math.min(h.clientWidth / W, h.clientHeight / H) || 0.1;
+    st.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  }
+  new ResizeObserver(fitStage).observe($('host'));
+  window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', () => setTimeout(fitStage, 120));
+
+  function syncFrameStep() {
+    const fw = $('frame').contentWindow;
+    if (!fw || !state) return;
+    try {
+      const fd = $('frame').contentDocument;
+      if (fd && fd.body && !fd.body.classList.contains('go')) fd.body.classList.add('go');
+      fw.postMessage({ deck: 'play' }, '*');
+      fw.postMessage({ deck: 'step', step: reviewIdx == null ? (state.step || 0) : 9999 }, '*');
+    } catch {}
+  }
+
+  $('frame').addEventListener('load', () => setTimeout(syncFrameStep, 80));
+  window.addEventListener('message', e => {
+    if (e.source === $('frame').contentWindow && e.data && e.data.deck === 'ready') syncFrameStep();
+  });
+
+  function render() {
+    if (!state || !deck) return;
+    const en = state.lang === 'en';
+    $('deckTitle').textContent = deck.title;
+    const liveIdx = state.index || 0;
+    const maxR = Math.max(liveIdx, state.maxReached || 0);
+    if (reviewIdx != null && (reviewIdx > maxR || reviewIdx === liveIdx)) reviewIdx = null;
+    const showIdx = reviewIdx != null ? reviewIdx : liveIdx;
+
+    $('pos').textContent = (showIdx + 1) + '/' + deck.slides.length;
+    $('bPrev').disabled = showIdx <= 0;
+    $('bNext').disabled = showIdx >= maxR;
+    const lt = $('liveTag');
+    if (reviewIdx != null) {
+      lt.textContent = en ? '↺ Back to Live' : '↺ Về trực tiếp';
+      lt.classList.add('back');
+    } else {
+      lt.textContent = state.showing ? '● LIVE' : (en ? 'WAITING' : 'CHỜ');
+      lt.classList.remove('back');
+    }
+
+    const sl = deck.slides[showIdx];
+    const nextKey = sl ? (deck.id + ':' + sl.file) : null;
+    if (sl && nextKey !== loadedKey) {
+      loadedKey = nextKey;
+      $('ink').getContext('2d').clearRect(0, 0, $('ink').width, $('ink').height);
+      $('laser').style.display = 'none';
+      $('frame').src = '/watch/' + encodeURIComponent(k) + '/deck/' + encodeURIComponent(deck.id) + '/' + encodeURI(sl.file);
+    } else {
+      syncFrameStep();
+    }
+
+    const cv = $('cover');
+    if (reviewIdx == null && state.screen) {
+      cv.className = 'cover on ' + (state.screen === 'white' ? 'white' : '');
+      cv.textContent = state.screen === 'end' ? (en ? 'Presentation ended.' : 'Kết thúc trình chiếu.') : '';
+    } else {
+      cv.className = 'cover';
+    }
+
+    const spot = (state.qaList || []).find(q => q.spotlight);
+    $('spotBox').classList.toggle('on', !!spot);
+    if (spot) {
+      $('spotHead').textContent = en ? 'Spotlight Question' : 'Câu hỏi đang chiếu';
+      $('spotText').textContent = (spot.author ? spot.author + ': ' : '') + spot.text;
+    }
+
+    const p = state.poll;
+    $('pollBox').classList.toggle('on', !!p);
+    if (p) {
+      $('pollHead').textContent = (en ? 'Live Poll' : 'Bình chọn trực tiếp') + (p.open ? '' : (en ? ' (Closed)' : ' (Đã đóng)'));
+      $('pollQ').textContent = p.question;
+      const totalV = p.options.reduce((s, o) => s + o.votes, 0) || 0;
+      const picked = storeGet(pickedKey(p.id));
+      $('pollOpts').innerHTML = p.options.map((o, idx) => {
+        const pct = totalV ? Math.round((o.votes / totalV) * 100) : 0;
+        return '<button class="pollOpt' + (String(idx) === picked ? ' picked' : '') + '" data-vi="' + idx + '"' + (!p.open || picked != null ? ' disabled' : '') + '>'
+          + '<div class="fill" style="width:' + pct + '%"></div>'
+          + '<span>' + esc(o.text) + '</span><span>' + pct + '% (' + o.votes + ')</span></button>';
+      }).join('');
+    }
+
+    $('bAsk').textContent = state.qaOpen ? (en ? 'Ask Q&A' : 'Hỏi Q&A') : (en ? 'Q&A Closed' : 'Q&A tạm đóng');
+    $('bAsk').disabled = !state.qaOpen;
+    $('qaHead').textContent = en ? 'Ask the speaker' : 'Gửi câu hỏi cho diễn giả';
+    $('qaAuthor').placeholder = en ? 'Your name (optional)' : 'Tên của bạn (bỏ trống để ẩn danh)';
+    $('qaText').placeholder = en ? 'Type your question (max 300 chars)…' : 'Nhập câu hỏi (tối đa 300 ký tự)…';
+    $('qaSend').textContent = en ? 'Send' : 'Gửi câu hỏi';
+    $('qaCancel').textContent = en ? 'Close' : 'Đóng';
+  }
+
+  $('liveTag').onclick = () => { if (reviewIdx != null) { reviewIdx = null; render(); } };
+  $('bPrev').onclick = () => {
+    if (!state) return;
+    const cur = reviewIdx != null ? reviewIdx : (state.index || 0);
+    if (cur > 0) { reviewIdx = cur - 1; render(); }
+  };
+  $('bNext').onclick = () => {
+    if (!state) return;
+    const liveIdx = state.index || 0;
+    const maxR = Math.max(liveIdx, state.maxReached || 0);
+    const cur = reviewIdx != null ? reviewIdx : liveIdx;
+    if (cur < maxR) { reviewIdx = (cur + 1 === liveIdx) ? null : cur + 1; render(); }
+  };
+
+  $('reacts').onclick = async e => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    const r = await fetch('/watch/react?k=' + encodeURIComponent(k), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ emoji: b.dataset.r }),
+    }).then(x => x.json()).catch(() => ({}));
+    if (r.ok) toast(b.dataset.r);
+    else if (r.error) toast(r.error);
+  };
+
+  $('bAsk').onclick = () => { if (state && state.qaOpen) $('qaModal').classList.add('on'); };
+  $('qaCancel').onclick = () => $('qaModal').classList.remove('on');
+  $('qaSend').onclick = async () => {
+    const text = $('qaText').value.trim();
+    if (!text) return;
+    const r = await fetch('/watch/qa?k=' + encodeURIComponent(k), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ author: $('qaAuthor').value.trim(), text }),
+    }).then(x => x.json()).catch(() => ({}));
+    if (r.ok) {
+      $('qaText').value = '';
+      $('qaModal').classList.remove('on');
+      toast(state && state.lang === 'en' ? 'Question sent!' : 'Đã gửi câu hỏi!');
+    } else toast(r.error || 'Lỗi gửi câu hỏi');
+  };
+
+  $('pollOpts').onclick = async e => {
+    const b = e.target.closest('[data-vi]'); if (!b || !state || !state.poll) return;
+    const idx = Number(b.dataset.vi);
+    const pid = state.poll.id;
+    const r = await fetch('/watch/vote?k=' + encodeURIComponent(k), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ option: idx, voterId }),
+    }).then(x => x.json()).catch(() => ({}));
+    if (r.ok) { storeSet(pickedKey(pid), String(idx)); toast('✓'); }
+    else if (r.error) toast(r.error);
+  };
+
+  function onDraw(ev) {
+    if (reviewIdx != null || !deck) return;
+    const c = $('ink'), ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    if (ev.type === 'clear') { ctx.clearRect(0, 0, W, H); lastPt = null; }
+    else if (ev.type === 'start') {
+      lastPt = { x: ev.x * W, y: ev.y * H, color: ev.color || '#ff3b30' };
+      ctx.fillStyle = lastPt.color; ctx.beginPath(); ctx.arc(lastPt.x, lastPt.y, Math.max(3, W * 0.0022), 0, Math.PI * 2); ctx.fill();
+    } else if (ev.type === 'move' && lastPt) {
+      const nx = ev.x * W, ny = ev.y * H;
+      ctx.strokeStyle = lastPt.color; ctx.lineWidth = Math.max(5, W * 0.0038); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(lastPt.x, lastPt.y); ctx.lineTo(nx, ny); ctx.stroke();
+      lastPt = { ...lastPt, x: nx, y: ny };
+    } else if (ev.type === 'end') lastPt = null;
+    else if (ev.type === 'laser') {
+      const ld = $('laser');
+      if (!ev.on) ld.style.display = 'none';
+      else { ld.style.display = 'block'; ld.style.left = (ev.x * 100) + '%'; ld.style.top = (ev.y * 100) + '%'; }
+    }
+  }
+
+  function applyPayload(d) {
+    if (!d || !d.state) return;
+    if (d.rev) curRev = Math.max(curRev, d.rev);
+    if (d.drawSeq != null) curDrawSeq = Math.max(curDrawSeq, d.drawSeq);
+    state = d.state;
+    if (d.deck) { deck = d.deck; fitStage(); }
+    render();
+  }
+
+  function fetchState() {
+    return fetch('/watch/state?k=' + encodeURIComponent(k) + '&cid=' + cid, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) applyPayload(d); })
+      .catch(() => {});
+  }
+
+  function startPolling() {
+    if (polling) return;
+    polling = true;
+    const pollOnce = () => {
+      fetch('/watch/poll?k=' + encodeURIComponent(k) + '&v=' + curRev + '&d=' + curDrawSeq + '&cid=' + cid, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then(d => {
+          if (d) {
+            if (d.rev) curRev = Math.max(curRev, d.rev);
+            if (d.drawSeq != null) curDrawSeq = Math.max(curDrawSeq, d.drawSeq);
+            if (d.changed && d.state) applyPayload(d);
+            if (Array.isArray(d.draws) && d.draws.length) d.draws.forEach(onDraw);
+          }
+          setTimeout(pollOnce, 60);
+        })
+        .catch(() => setTimeout(pollOnce, 1500));
+    };
+    pollOnce();
+  }
+
+  fetchState();
+
+  if (/\.trycloudflare\.com$/i.test(location.hostname)) {
+    startPolling();
+  } else {
+    const es = new EventSource('/watch/events?k=' + encodeURIComponent(k));
+    let sseLive = false;
+    let lastSse = 0;
+    const fallback = () => {
+      if (polling) return;
+      try { es.close(); } catch {}
+      startPolling();
+    };
+    es.addEventListener('update', e => {
+      sseLive = true;
+      lastSse = Date.now();
+      applyPayload(JSON.parse(e.data));
+    });
+    es.addEventListener('draw', e => {
+      sseLive = true;
+      lastSse = Date.now();
+      onDraw(JSON.parse(e.data));
+    });
+    es.addEventListener('ping', () => { sseLive = true; lastSse = Date.now(); });
+    es.onerror = () => {
+      if (!sseLive || (lastSse && Date.now() - lastSse > 10000)) fallback();
+    };
+    setTimeout(() => { if (!sseLive) fallback(); }, 1500);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchState(); });
+  window.addEventListener('online', fetchState);
+})();
+</script>
+</body>
+</html>
