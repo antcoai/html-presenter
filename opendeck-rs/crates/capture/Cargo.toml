@@ -1,0 +1,18 @@
+[package]
+name = "capture"
+version = "0.0.0"
+edition.workspace = true
+
+[dependencies]
+deck = { path = "../deck" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chromiumoxide = { version = "0.9", default-features = false }
+futures = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "time", "sync"] }
+base64 = "0.22"
+rand = "0.9"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
