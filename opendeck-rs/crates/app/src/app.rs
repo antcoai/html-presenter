@@ -825,8 +825,8 @@ impl App {
         self.ppop = None;
         web::drop_slot(Slot::Audience);
         self.views.remove(&Slot::Audience);
-        // đóng ở vòng sau, khi GTK đã gỡ xong webview con
-        Task::batch([Task::done(Msg::CloseAudience(s.audience)), self.sync()])
+        // đóng ở vòng sau, khi GTK đã gỡ xong webview con; rồi vào ngay trình sửa tại slide đang chiếu (endShow)
+        Task::batch([Task::done(Msg::CloseAudience(s.audience)), self.sync(), Task::done(Msg::EditOpen)])
     }
 
     fn show_cmd(&mut self, c: Cmd) -> Task<Msg> {

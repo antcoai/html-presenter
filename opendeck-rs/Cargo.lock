@@ -4230,14 +4230,20 @@ dependencies = [
 name = "opendeck"
 version = "0.1.0"
 dependencies = [
+ "ai",
+ "base64 0.22.1",
  "capture",
  "deck",
  "directories",
+ "edit",
  "export",
+ "futures",
+ "gamma",
  "gtk",
  "iced",
  "open",
  "present",
+ "remote",
  "rfd",
  "serde_json",
  "tokio",
