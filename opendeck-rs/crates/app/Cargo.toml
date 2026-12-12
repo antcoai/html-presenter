@@ -1,0 +1,31 @@
+[package]
+name = "opendeck"
+version = "0.1.0"
+edition.workspace = true
+description = "OpenDeck: mở và trình chiếu bộ slide HTML (bản Rust)"
+license = "MIT"
+default-run = "opendeck"
+
+[dependencies]
+deck = { path = "../deck" }
+present = { path = "../present" }
+iced = { version = "0.14", features = ["tokio"] }
+wry = "0.58"
+serde_json.workspace = true
+directories = "6"
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "*"
+
+[package.metadata.deb]
+name = "opendeck"
+maintainer = "OpenDeck"
+section = "graphics"
+extended-description = "Mở bộ slide HTML (thư mục hoặc .zip), xem ghi chú và trình chiếu hai màn hình."
+depends = "libwebkit2gtk-4.1-0, libgtk-3-0"
+assets = [
+  ["target/release/opendeck", "usr/bin/", "755"],
+  ["assets/opendeck.desktop", "usr/share/applications/", "644"],
+  ["assets/opendeck.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+]

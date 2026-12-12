@@ -1,9 +1,35 @@
-//! Chạy BÊN TRONG trang slide (webview). Bấm vào một phần tử → tô viền + báo về app:
-//! {"kind":"pick","tag","text","x","y","w","h"}. Không còn JS do dự án tự viết.
+//! Chạy BÊN TRONG trang slide (webview), báo về app qua window.ipc. Không còn JS do dự án tự viết.
+//! Chế độ lấy từ tham số URL `od=`:
+//! - `pick`: bấm vào phần tử → tô viền + {"kind":"pick","tag","text","x","y","w","h"}
+//! - `show`: bấm chuột → {"kind":"click"} (app chuyển slide)
+//! - còn lại (`view`): chỉ chuyển phím.
+//! Mọi chế độ: phím → {"kind":"key","key","mods"} và chặn không cho trang tự xử lý
+//! (deck.js trong gói tự chuyển trang bằng mũi tên, sẽ giành quyền với app).
 
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{Element, HtmlElement, MouseEvent};
+use web_sys::{Element, HtmlElement, KeyboardEvent, MouseEvent};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode { View, Show, Pick }
+
+/// Đọc chế độ từ chuỗi query, ví dụ "?final&od=show".
+pub fn mode_from_query(q: &str) -> Mode {
+    for kv in q.trim_start_matches('?').split('&') {
+        match kv { "od=show" => return Mode::Show, "od=pick" => return Mode::Pick, _ => {} }
+    }
+    Mode::View
+}
+
+/// Tin phím gửi về app.
+pub fn key_message(key: &str, mods: bool) -> String {
+    serde_json::json!({ "kind": "key", "key": key, "mods": mods }).to_string()
+}
+
+/// Phím gõ trong ô nhập thì để trang tự xử lý.
+pub fn is_typing_target(tag: &str, editable: bool) -> bool {
+    editable || matches!(tag.to_ascii_lowercase().as_str(), "input" | "textarea" | "select")
+}
 
 /// Nội dung tin gửi về app (tách riêng để kiểm thử ngoài trình duyệt).
 pub fn pick_message(tag: &str, text: &str, x: f64, y: f64, w: f64, h: f64) -> String {
@@ -40,7 +66,31 @@ fn outline(el: Option<HtmlElement>) {
 
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
-    let doc = web_sys::window().and_then(|w| w.document()).ok_or("không có document")?;
+    let win = web_sys::window().ok_or("không có window")?;
+    let doc = win.document().ok_or("không có document")?;
+    let mode = mode_from_query(&win.location().search().unwrap_or_default());
+
+    let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
+        if let Some(t) = e.target().and_then(|t| t.dyn_into::<HtmlElement>().ok()) {
+            if is_typing_target(&t.tag_name(), t.is_content_editable()) { return }
+        }
+        let mods = e.ctrl_key() || e.alt_key() || e.meta_key();
+        post(&key_message(&e.key(), mods));
+        if !mods { e.prevent_default(); e.stop_immediate_propagation(); }
+    });
+    // pha bắt (capture) trên window: chạy trước mọi listener của trang
+    win.add_event_listener_with_callback_and_bool("keydown", keys.as_ref().unchecked_ref(), true)?;
+    keys.forget();
+
+    if mode == Mode::Show {
+        let click = Closure::<dyn FnMut(MouseEvent)>::new(move |e: MouseEvent| {
+            if e.button() == 0 { post(r#"{"kind":"click"}"#) }
+        });
+        doc.add_event_listener_with_callback_and_bool("click", click.as_ref().unchecked_ref(), true)?;
+        click.forget();
+    }
+    if mode != Mode::Pick { post(r#"{"kind":"ready"}"#); return Ok(()) }
+
     let cb = Closure::<dyn FnMut(MouseEvent)>::new(move |e: MouseEvent| {
         let Some(t) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) else { return };
         let r = t.get_bounding_client_rect();
@@ -65,5 +115,15 @@ mod tests {
         let long = "á".repeat(200);
         let m: serde_json::Value = serde_json::from_str(&pick_message("p", &long, 0., 0., 0., 0.)).unwrap();
         assert_eq!(m["text"].as_str().unwrap().chars().count(), 80);
+    }
+
+    #[test]
+    fn mode_and_keys() {
+        assert_eq!(mode_from_query("?final&od=show"), Mode::Show);
+        assert_eq!(mode_from_query("?od=pick"), Mode::Pick);
+        assert_eq!(mode_from_query(""), Mode::View);
+        let m: serde_json::Value = serde_json::from_str(&key_message("ArrowRight", false)).unwrap();
+        assert_eq!((m["kind"].as_str(), m["key"].as_str(), m["mods"].as_bool()), (Some("key"), Some("ArrowRight"), Some(false)));
+        assert!(is_typing_target("INPUT", false) && is_typing_target("div", true) && !is_typing_target("h1", false));
     }
 }

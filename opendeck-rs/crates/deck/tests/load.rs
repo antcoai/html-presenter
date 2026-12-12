@@ -1,4 +1,4 @@
-use deck_mini::*;
+use deck::*;
 use std::path::Path;
 
 const DEMO: &str = "/tmp/claude-1000/s/369824198760/scratchpad/bc/demo";

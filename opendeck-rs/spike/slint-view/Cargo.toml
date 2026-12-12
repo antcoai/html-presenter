@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-deck-mini = { path = "../../crates/deck-mini" }
+deck = { path = "../../crates/deck" }
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "accessibility"] }
 wry = "0.58"
 serde_json.workspace = true

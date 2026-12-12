@@ -1,7 +1,7 @@
 //! Làm thử (bước 0): giao diện gốc Slint + slide HTML trong webview con (wry) + bridge WASM báo về.
 //! Chạy: cargo run -p slint-view -- <thư mục gói slide>
 
-use deck_mini::{load, mime, resolve, Deck};
+use deck::{load, mime, resolve, Deck};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use wry::raw_window_handle::HasWindowHandle;
 use std::cell::RefCell;

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OpenDeck
+Comment=Mở và trình chiếu bộ slide HTML
+Exec=opendeck %f
+Icon=opendeck
+Terminal=false
+Categories=Office;Presentation;

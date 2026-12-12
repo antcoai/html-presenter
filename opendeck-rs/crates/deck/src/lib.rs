@@ -1,11 +1,14 @@
 //! Đọc một gói slide (deck.json hoặc assets/config.js kiểu "Chợ số") và phục vụ file trong gói an toàn.
-//! Mầm của crate `deck` trong bản viết lại bằng Rust.
+//! Crate `deck` của OpenDeck (bản Rust).
 
 use serde_json::{Map, Value};
 use std::path::{Component, Path, PathBuf};
 
 mod literal;
+mod package;
+pub mod recent;
 pub use literal::parse_literal;
+pub use package::{extract_zip, is_package_file, open_package, MAX_BYTES, MAX_FILES};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DeckError {

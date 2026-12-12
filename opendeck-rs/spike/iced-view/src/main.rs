@@ -1,7 +1,7 @@
 //! Làm thử (bước 0): giao diện gốc Iced + slide HTML trong webview con (wry) + bridge WASM báo về.
 //! Chạy: cargo run -p iced-view -- <thư mục gói slide>
 
-use deck_mini::{load, mime, resolve, Deck};
+use deck::{load, mime, resolve, Deck};
 use iced::widget::{button, column, container, scrollable, text, Column};
 use iced::{window, Element, Length, Size, Subscription, Task};
 use raw::{HasWindowHandle, WindowHandle};

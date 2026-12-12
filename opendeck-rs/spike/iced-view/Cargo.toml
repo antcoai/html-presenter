@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-deck-mini = { path = "../../crates/deck-mini" }
+deck = { path = "../../crates/deck" }
 iced = { version = "0.14", features = ["tokio"] }
 wry = "0.58"
 serde_json.workspace = true
