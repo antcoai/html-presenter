@@ -1,0 +1,27 @@
+//! Giao diện Iced, chia theo màn như bản Electron.
+
+pub mod deckview;
+pub mod icons;
+pub mod presenter;
+pub mod shell;
+pub mod start;
+pub mod style;
+
+use crate::app::{App, Msg, Page};
+use iced::widget::{column, container, row, stack};
+use iced::{window, Element, Length};
+
+pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
+    if a.showing.as_ref().is_some_and(|s| s.audience == id) { return presenter::audience(a) }
+    if id != a.main { return container(iced::widget::Space::new()).into() }
+    if a.showing.is_some() { return presenter::view(a) }
+    let page: Element<Msg> = match a.page {
+        Page::Deck if a.deck.is_some() => deckview::view(a),
+        _ => start::view(a),
+    };
+    let base = column![shell::header(a), row![shell::rail(a), container(page).width(Length::Fill).height(Length::Fill)]];
+    let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(iced::Color::WHITE))];
+    if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
+    if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
+    st.into()
+}

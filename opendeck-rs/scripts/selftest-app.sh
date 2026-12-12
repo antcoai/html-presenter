@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Chạy app ở chế độ tự kiểm tra với một bộ slide, chụp màn hình ở mỗi mốc. Dùng: selftest-app.sh <bin> <gói slide> <thư mục ảnh>
+# Chạy app ở chế độ tự kiểm tra với một bộ slide, chụp màn hình ở mỗi mốc.
+# Dùng (chỉ trên màn ảo riêng, vd. DISPLAY=:78): selftest-app.sh <bin> <gói slide> <thư mục ảnh>
+# Dữ liệu app nằm trong <thư mục ảnh>/home (OPENDECK_HOME), không đụng dữ liệu thật.
 set -uo pipefail
-BIN=$1 DECK=$2 OUT=$3; mkdir -p "$OUT"
-OPENDECK_SELFTEST="$DECK" XDG_CONFIG_HOME="$OUT/cfg" XDG_CACHE_HOME="$OUT/cache" "$BIN" 2>"$OUT/stderr.txt" | while read -r a b rest; do
+BIN=$1 DECK=$2 OUT=$3; mkdir -p "$OUT/home/decks"
+cp -r "$DECK" "$OUT/home/decks/" 2>/dev/null
+OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" | while read -r a b rest; do
   echo "$a $b $rest"
-  if [[ $a == MARK && $b =~ ^(home|deck|deck2|show|black)$ ]]; then
-    ffmpeg -loglevel error -y -f x11grab -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|show|timerpop|grid|black|end)$ ]]; then
+    ffmpeg -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

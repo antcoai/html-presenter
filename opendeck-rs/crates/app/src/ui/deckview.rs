@@ -1,0 +1,57 @@
+//! Màn bộ slide đã mở: cột ảnh thu nhỏ, slide xem trước (webview), khay ghi chú (home.html #deckView).
+
+use super::style::*;
+use crate::app::{App, Msg};
+use crate::layout::{self, NOTES};
+use iced::widget::{button, column, container, image, row, scrollable, text, Column, Space};
+use iced::{Alignment, Element, Length};
+
+pub const EMPTY_NOTES: &str = "Slide này chưa có ghi chú. Thêm \"notes\" trong deck.json hoặc <aside class=\"notes\"> trong slide.";
+
+/// Ô ảnh thu nhỏ: ảnh thật nếu đã chụp, không thì thẻ chữ (tên slide).
+pub fn thumb_face<'a>(a: &'a App, i: usize, w: f32, dark: bool) -> Element<'a, Msg> {
+    let h = w / a.ratio();
+    if let Some(Some(img)) = a.thumbs.get(i) {
+        return image(img.clone()).width(w).height(h).content_fit(iced::ContentFit::Cover).into();
+    }
+    let title = a.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.title.clone()).unwrap_or_default();
+    container(text(title).size((w / 16.0).clamp(9.0, 13.0)).color(if dark { P_MUT } else { MUTED }))
+        .padding(8).width(w).height(h).align_y(Alignment::End)
+        .style(fill(if dark { rgb(0x2b2b2b) } else { rgb(0xf6f7f8) })).into()
+}
+
+pub fn view(a: &App) -> Element<'_, Msg> {
+    let Some(d) = &a.deck else { return Space::new().into() };
+    let mut body = row![];
+    if a.side {
+        let sw = layout::side(a.size.width);
+        let tw = sw - 24.0 - 30.0;
+        let mut list = Column::new().spacing(14).padding(iced::Padding { top: 18.0, right: 14.0, bottom: 18.0, left: 10.0 });
+        for i in 0..d.slides.len() {
+            let sel = i == a.idx;
+            list = list.push(row![
+                container(text(format!("{}", i + 1)).size(13).font(if sel { BOLD } else { UI }).color(if sel { BLUE } else { MUTED })).width(22).align_x(Alignment::End),
+                button(thumb_face(a, i, tw, false)).padding(1).style(thumb(sel)).on_press(Msg::Select(i)),
+            ].spacing(8));
+        }
+        body = body.push(row![
+            container(scrollable(list).height(Length::Fill)).width(sw - 1.0).height(Length::Fill).style(fill(BG)),
+            container(Space::new()).width(1).height(Length::Fill).style(fill(HAIR)),
+        ]);
+    }
+    let slide = d.slides.get(a.idx);
+    let notes = slide.map(|s| s.notes.trim().to_string()).unwrap_or_default();
+    let notes_el: Element<Msg> = if notes.is_empty() {
+        text(EMPTY_NOTES).size(15).font(ITALIC).color(rgb(0x3a3d42)).into()
+    } else {
+        scrollable(text(notes).size(16).color(INK).line_height(1.5)).height(Length::Fill).into()
+    };
+    let tray = column![
+        container(Space::new()).height(1).width(Length::Fill).style(fill(TRAY_LINE)),
+        container(column![text("GHI CHÚ").size(12).font(BOLD).color(rgb(0x3a3d42)), notes_el].spacing(8))
+            .padding([14, 14]).width(Length::Fill).height(NOTES - 1.0).style(fill(TRAY)),
+    ];
+    // vùng slide: webview phủ lên (layout::deck_preview); để trống cùng màu nền sân khấu
+    let stage = container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(STAGE));
+    body.push(column![stage, tray].width(Length::Fill)).into()
+}

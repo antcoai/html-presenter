@@ -6,6 +6,8 @@
 //! Mọi chế độ: phím → {"kind":"key","key","mods"} và chặn không cho trang tự xử lý
 //! (deck.js trong gói tự chuyển trang bằng mũi tên, sẽ giành quyền với app).
 
+pub mod stage;
+
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement, KeyboardEvent, MouseEvent};
@@ -38,7 +40,7 @@ pub fn pick_message(tag: &str, text: &str, x: f64, y: f64, w: f64, h: f64) -> St
         "x": x.round(), "y": y.round(), "w": w.round(), "h": h.round() }).to_string()
 }
 
-fn post(msg: &str) {
+pub(crate) fn post(msg: &str) {
     // wry đặt window.ipc.postMessage vào mọi trang
     let Some(win) = web_sys::window() else { return };
     let Ok(ipc) = js_sys::Reflect::get(&win, &"ipc".into()) else { return };
@@ -64,11 +66,20 @@ fn outline(el: Option<HtmlElement>) {
     });
 }
 
+/// Đoạn nạp gọi sau khi đã gắn `window.__od`: sân khấu báo sẵn sàng để app gửi lệnh.
+#[wasm_bindgen]
+pub fn ready() {
+    let path = web_sys::window().and_then(|w| w.location().pathname().ok()).unwrap_or_default();
+    if path == "/__od/stage.html" { post(r#"{"kind":"stage-ready"}"#) }
+}
+
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
     let win = web_sys::window().ok_or("không có window")?;
     let doc = win.document().ok_or("không có document")?;
-    let mode = mode_from_query(&win.location().search().unwrap_or_default());
+    let search = win.location().search().unwrap_or_default();
+    if win.location().pathname().unwrap_or_default() == "/__od/stage.html" { return stage::boot(&search) }
+    let mode = mode_from_query(&search);
 
     let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(move |e: KeyboardEvent| {
         if let Some(t) = e.target().and_then(|t| t.dyn_into::<HtmlElement>().ok()) {

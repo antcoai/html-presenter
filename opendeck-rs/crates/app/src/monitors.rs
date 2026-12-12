@@ -18,12 +18,22 @@ pub fn list() -> Vec<Monitor> {
 #[cfg(not(target_os = "linux"))]
 pub fn list() -> Vec<Monitor> { vec![] }
 
-/// Màn cho khán giả: màn phụ đầu tiên; `swapped` thì dùng màn chính. None = chỉ có một màn.
-pub fn audience_target(ms: &[Monitor], swapped: bool) -> Option<Monitor> {
+impl Monitor {
+    /// Mã màn hình lưu trong prefs: "x,y" (ổn định khi cắm lại cùng chỗ).
+    pub fn id(&self) -> String { format!("{},{}", self.x, self.y) }
+}
+
+/// Màn cho khán giả. `chosen`: màn người dùng chọn (None = tự động: màn ngoài đầu tiên);
+/// `swapped`: đổi chỗ với màn người trình bày. None = chỉ có một màn.
+pub fn pick(ms: &[Monitor], chosen: Option<&str>, swapped: bool) -> Option<Monitor> {
     if ms.len() < 2 { return None }
     let primary = ms.iter().position(|m| m.primary).unwrap_or(0);
-    let other = ms.iter().enumerate().find(|(i, _)| *i != primary).map(|(_, m)| *m);
-    if swapped { Some(ms[primary]) } else { other }
+    let target = chosen.and_then(|c| ms.iter().position(|m| m.id() == c))
+        .unwrap_or_else(|| (0..ms.len()).find(|&i| i != primary).unwrap_or(0));
+    if !swapped { return Some(ms[target]) }
+    // đảo: khán giả sang màn của người trình bày (màn chính, hoặc màn khác nếu đã chọn màn chính)
+    let other = if target == primary { (0..ms.len()).find(|&i| i != primary).unwrap_or(0) } else { primary };
+    Some(ms[other])
 }
 
 #[cfg(test)]
@@ -33,9 +43,12 @@ mod tests {
 
     #[test]
     fn picks_secondary_monitor() {
-        assert_eq!(audience_target(&[m(0, true)], false), None);
-        assert_eq!(audience_target(&[m(0, false), m(1920, true)], false).unwrap().x, 0);
-        assert_eq!(audience_target(&[m(0, true), m(1920, false)], false).unwrap().x, 1920);
-        assert_eq!(audience_target(&[m(0, true), m(1920, false)], true).unwrap().x, 0);
+        assert_eq!(pick(&[m(0, true)], None, false), None);
+        assert_eq!(pick(&[m(0, false), m(1920, true)], None, false).unwrap().x, 0);
+        assert_eq!(pick(&[m(0, true), m(1920, false)], None, false).unwrap().x, 1920);
+        assert_eq!(pick(&[m(0, true), m(1920, false)], None, true).unwrap().x, 0);
+        assert_eq!(pick(&[m(0, true), m(1920, false)], Some("0,0"), false).unwrap().x, 0);
+        assert_eq!(pick(&[m(0, true), m(1920, false)], Some("0,0"), true).unwrap().x, 1920);
+        assert_eq!(pick(&[m(0, true), m(1920, false)], Some("9,9"), false).unwrap().x, 1920);
     }
 }

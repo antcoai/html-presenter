@@ -1,5 +1,6 @@
-//! Webview (wry) gắn làm con của cửa sổ Iced. WebView không chuyển luồng được nên giữ trong
-//! thread_local trên luồng chính, gọi tới qua `window::run`.
+//! Webview (wry) gắn làm con của cửa sổ Iced. Mỗi webview nạp "sân khấu" `__od/stage.html`
+//! (bridge WASM điều khiển hai iframe, chuyển cảnh, co giãn) rồi nhận lệnh `__od.show(...)`.
+//! WebView không chuyển luồng được nên giữ trong thread_local trên luồng chính.
 
 use crate::layout::R;
 use deck::{mime, resolve, Deck};
@@ -13,10 +14,33 @@ use wry::{dpi, http, Rect, WebView, WebViewBuilder};
 
 static BRIDGE_JS: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/bridge/bridge.js"));
 static BRIDGE_WASM: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/bridge/bridge_bg.wasm"));
+static STAGE_HTML: &str = include_str!("../assets/stage.html");
 
 /// Chỗ đặt webview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Slot { Main, Next, Audience }
+pub enum Slot {
+    /// slide xem trước ở màn bộ slide
+    Preview,
+    /// slide đang chiếu ở màn người trình bày
+    Cur,
+    /// ô "Tiếp theo"
+    Next,
+    /// cửa sổ khán giả
+    Audience,
+}
+
+impl Slot {
+    /// Tham số sân khấu cho từng chỗ.
+    pub fn stage_query(self, w: u32, h: u32) -> String {
+        let extra = match self {
+            Slot::Preview => "look=home&pad=28&fadems=250",
+            Slot::Cur => "look=presenter&fadems=350",
+            Slot::Next => "look=next&mode=final&fade=0&freeze=1",
+            Slot::Audience => "look=audience&fadems=350",
+        };
+        format!("?w={w}&h={h}&{extra}")
+    }
+}
 
 thread_local! {
     static VIEWS: RefCell<HashMap<Slot, WebView>> = RefCell::new(HashMap::new());
@@ -30,21 +54,20 @@ impl HasWindowHandle for H<'_> {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> { self.0.window_handle() }
 }
 
-fn rect(r: R) -> Rect {
-    Rect { position: dpi::LogicalPosition::new(r.x as f64, r.y as f64).into(), size: dpi::LogicalSize::new(r.w as f64, r.h as f64).into() }
+/// `r` đã nhân hệ số phóng của cửa sổ Iced (px vật lý); wry tự chia cho hệ số của GTK.
+pub fn rect(r: R) -> Rect {
+    Rect { position: dpi::PhysicalPosition::new(r.x.round() as i32, r.y.round() as i32).into(), size: dpi::PhysicalSize::new(r.w.max(1.0).round() as u32, r.h.max(1.0).round() as u32).into() }
 }
 
 fn respond(status: u16, ctype: &str, body: Cow<'static, [u8]>) -> http::Response<Cow<'static, [u8]>> {
-    http::Response::builder().status(status).header("content-type", ctype)
-        // chặn trang slide gọi ra mạng ngoài ý muốn qua fetch tới gói khác
-        .header("cache-control", "no-store")
-        .body(body).unwrap()
+    http::Response::builder().status(status).header("content-type", ctype).header("cache-control", "no-store").body(body).unwrap()
 }
 
 fn serve(current: &Current, path: &str) -> http::Response<Cow<'static, [u8]>> {
     match path {
         "/__od/bridge.js" => return respond(200, "text/javascript", Cow::Borrowed(BRIDGE_JS)),
         "/__od/bridge_bg.wasm" => return respond(200, "application/wasm", Cow::Borrowed(BRIDGE_WASM)),
+        "/__od/stage.html" => return respond(200, "text/html; charset=utf-8", Cow::Borrowed(STAGE_HTML.as_bytes())),
         _ => {}
     }
     let deck = current.read().ok().and_then(|d| d.clone());
@@ -55,27 +78,22 @@ fn serve(current: &Current, path: &str) -> http::Response<Cow<'static, [u8]>> {
     }
 }
 
-/// URL của slide i. `mode`: view | show (bridge đọc), `final`: hiện trạng thái cuối (không hiệu ứng).
-pub fn slide_url(deck: &Deck, i: usize, mode: &str, final_state: bool) -> String {
-    let f = deck.slides.get(i).map(|s| s.file.as_str()).unwrap_or("");
-    let path: String = f.split('/').map(|seg| seg.replace('%', "%25").replace(' ', "%20").replace('#', "%23").replace('?', "%3F")).collect::<Vec<_>>().join("/");
-    format!("deck://localhost/{path}?od={mode}{}", if final_state { "&final" } else { "" })
-}
-
-/// Tạo webview cho `slot` trong cửa sổ `id`.
-pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, tx: mpsc::Sender<(Slot, String)>, url: String, r: R, zoom: f64, done: M) -> Task<M> {
+/// Tạo webview sân khấu cho `slot` trong cửa sổ `id`.
+pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, tx: mpsc::Sender<(Slot, String)>, size: (u32, u32), r: R, visible: bool, done: M) -> Task<M> {
+    let url = format!("deck://localhost/__od/stage.html{}", slot.stage_query(size.0, size.1));
     window::run(id, move |w| {
         let v = WebViewBuilder::new()
             .with_custom_protocol("deck".into(), move |_id, req| serve(&current, req.uri().path()))
             // đoạn nối tối thiểu để nạp gói WASM do wasm-bindgen sinh; không chứa logic
-            .with_initialization_script("import('deck://localhost/__od/bridge.js').then(m => m.default())")
+            .with_initialization_script("import('deck://localhost/__od/bridge.js').then(async m => { await m.default(); window.__od = m; m.ready(); })")
             .with_ipc_handler(move |req| { let _ = tx.send((slot, req.body().clone())); })
-            .with_background_color((0, 0, 0, 255))
+            .with_background_color(match slot { Slot::Preview => (0xec, 0xee, 0xf1, 255), Slot::Audience => (0, 0, 0, 255), _ => (0x1b, 0x1b, 0x1b, 255) })
             .with_url(url)
             .with_bounds(rect(r))
+            .with_visible(visible)
             .build_as_child(&H(w));
         match v {
-            Ok(v) => { let _ = v.zoom(zoom); VIEWS.with(|m| { m.borrow_mut().insert(slot, v); }) }
+            Ok(v) => VIEWS.with(|m| { m.borrow_mut().insert(slot, v); }),
             Err(e) => eprintln!("Không tạo được webview: {e}"),
         }
         done
@@ -85,6 +103,12 @@ pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, t
 /// Chạy `f` với webview của `slot` (nếu có) trong cửa sổ `id`.
 pub fn with<M: Send + 'static>(id: window::Id, slot: Slot, done: M, f: impl FnOnce(&WebView) + Send + 'static) -> Task<M> {
     window::run(id, move |_| { VIEWS.with(|m| { if let Some(v) = m.borrow().get(&slot) { f(v) } }); done })
+}
+
+/// Gọi một hàm của sân khấu: `__od.<name>(args...)`; tham số đã mã hoá JSON.
+pub fn call(name: &str, args: &[serde_json::Value]) -> String {
+    let a: Vec<String> = args.iter().map(|v| v.to_string()).collect();
+    format!("window.__od && __od.{name}({})", a.join(","))
 }
 
 /// Gỡ webview TRƯỚC khi đóng cửa sổ chứa nó (gọi trên luồng chính, trong update).
@@ -113,8 +137,12 @@ fn flush() {
 mod tests {
     use super::*;
     #[test]
-    fn url_escapes_names() {
-        let d = Deck { root: "/x".into(), title: String::new(), size: (1920, 1080), slides: vec![deck::Slide { file: "slides/a b#1.html".into(), title: String::new(), notes: String::new() }] };
-        assert_eq!(slide_url(&d, 0, "show", true), "deck://localhost/slides/a%20b%231.html?od=show&final");
+    fn call_escapes_args() {
+        assert_eq!(call("show", &["slides/a\"b.html".into(), "fade".into(), 0.5.into()]), r#"window.__od && __od.show("slides/a\"b.html","fade",0.5)"#);
+    }
+    #[test]
+    fn stage_queries() {
+        assert!(Slot::Next.stage_query(1920, 1080).contains("mode=final&fade=0&freeze=1"));
+        assert!(Slot::Preview.stage_query(1280, 720).starts_with("?w=1280&h=720&look=home"));
     }
 }

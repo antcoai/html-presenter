@@ -1,0 +1,572 @@
+//! Trạng thái và xử lý của app (thay `main.js` của bản Electron).
+
+use crate::layout::{self, R};
+use crate::library::{self, DeckItem, VideoItem};
+use crate::prefs::{Dirs, Prefs, RecentItem};
+use crate::web::{self, Slot};
+use crate::monitors;
+use deck::Deck;
+use iced::widget::{image, text_editor};
+use iced::{keyboard, window, Size, Subscription, Task};
+use present::{Cmd, Screen, Show};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, RwLock};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page { Start, Slides, Videos, Deck }
+
+/// Menu thả xuống trên thanh trên.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu { File, Export, Add, Ai }
+
+/// Popup trên thanh của màn người trình bày.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PPop { Timer, Engage, Remote, Display }
+
+pub struct Showing {
+    pub show: Show,
+    pub audience: window::Id,
+    pub audience_size: Size,
+    pub audience_ready: bool,
+    pub typed_at: Option<Instant>,
+    /// chỉ một màn hình: cửa sổ chiếu đang thu nhỏ để xem màn người trình bày
+    pub audience_hidden: bool,
+}
+
+/// Những gì đã gửi cho một webview (để không gửi lặp).
+#[derive(Default, Clone)]
+struct ViewSt {
+    ready: bool,
+    rect: Option<R>,
+    visible: Option<bool>,
+    file: Option<String>,
+    prefetch: Option<String>,
+    step: Option<u32>,
+    cover: Option<(String, String)>,
+    jump: Option<String>,
+    replay: u32,
+}
+
+pub struct App {
+    pub main: window::Id,
+    pub size: Size,
+    pub dirs: Dirs,
+    pub prefs: Prefs,
+    pub page: Page,
+    pub menu: Option<Menu>,
+    pub side: bool,
+    pub library: Vec<DeckItem>,
+    pub videos: Vec<VideoItem>,
+    pub confirm_remove: Option<PathBuf>,
+    pub spec_open: bool,
+    pub deck: Option<Arc<Deck>>,
+    pub deck_path: Option<PathBuf>,
+    pub current: web::Current,
+    pub idx: usize,
+    pub thumbs: Vec<Option<image::Handle>>,
+    pub showing: Option<Showing>,
+    pub ppop: Option<PPop>,
+    pub timer_custom: String,
+    pub error: Option<String>,
+    pub toast: Option<(String, Instant)>,
+    pub ai_text: text_editor::Content,
+    pub ai_files: Vec<PathBuf>,
+    pub notes_size: f32,
+    main_ready: bool,
+    /// hệ số phóng của từng cửa sổ (Iced vẽ theo px logic, webview đặt theo px vật lý)
+    scales: HashMap<window::Id, f32>,
+    views: HashMap<Slot, ViewSt>,
+    tx: mpsc::Sender<(Slot, String)>,
+    rx: mpsc::Receiver<(Slot, String)>,
+    selftest: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Msg {
+    MainOpened(Size),
+    /// (cửa sổ, hệ số phóng, cỡ logic thật)
+    Scale(window::Id, f32, Size),
+    Resized(window::Id, Size),
+    CloseRequested(window::Id),
+    Closed(window::Id),
+    AudienceOpened(window::Id),
+    CloseAudience(window::Id),
+    Tick,
+    Key(keyboard::Key, keyboard::Modifiers),
+    Dropped(PathBuf),
+    Ignore,
+    // trang chủ, thư viện
+    Page(Page),
+    Menu(Option<Menu>),
+    ToggleSide,
+    PickFolder,
+    PickFile,
+    Picked(Option<PathBuf>),
+    Open(PathBuf),
+    AskRemove(Option<PathBuf>),
+    Remove(PathBuf),
+    SpecToggle,
+    AiEdit(text_editor::Action),
+    AiAttach,
+    AiAttached(Vec<PathBuf>),
+    AiUnattach(usize),
+    AiGo,
+    VideoOpen(PathBuf),
+    VideoReveal(PathBuf),
+    Soon(&'static str),
+    // bộ slide
+    Select(usize),
+    Start(usize),
+    // trình chiếu
+    Show(Cmd),
+    PPop(Option<PPop>),
+    TimerCustom(String),
+    TimerCustomSet,
+    NotesSize(f32),
+    SetDisplay(Option<String>),
+}
+
+/// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
+fn measure(id: window::Id, then: Msg) -> Task<Msg> {
+    window::scale_factor(id).then(move |s| { let then = then.clone(); window::size(id).map(move |sz| Msg::Scale(id, s, sz)).chain(Task::done(then)) })
+}
+
+/// Tên phím theo chuẩn KeyboardEvent.key (dùng chung bảng phím với sân khấu trong webview).
+fn key_name(k: &keyboard::Key) -> Option<String> {
+    use keyboard::key::Named as N;
+    Some(match k {
+        keyboard::Key::Character(c) => c.to_string(),
+        keyboard::Key::Named(n) => match n {
+            N::ArrowRight => "ArrowRight", N::ArrowLeft => "ArrowLeft", N::ArrowUp => "ArrowUp", N::ArrowDown => "ArrowDown",
+            N::PageDown => "PageDown", N::PageUp => "PageUp", N::Home => "Home", N::End => "End", N::Tab => "Tab",
+            N::Space => " ", N::Enter => "Enter", N::Backspace => "Backspace", N::Escape => "Escape", N::F5 => "F5",
+            _ => return None,
+        }.to_string(),
+        _ => return None,
+    })
+}
+
+impl App {
+    pub fn boot() -> (Self, Task<Msg>) {
+        #[cfg(target_os = "linux")]
+        {
+            // WebKitGTK dựng bằng DMA-BUF thì đụng bộ bắt lỗi X11 của winit (GLXBadWindow) → tắt riêng chế độ đó
+            if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1"); }
+            gtk::init().expect("Không khởi động được GTK");
+        }
+        let dirs = Dirs::detect();
+        let prefs = Prefs::load(&dirs.data.join("prefs.json"));
+        let (tx, rx) = mpsc::channel();
+        let size = Size::new(1280.0, 820.0);
+        let (main, open) = window::open(window::Settings {
+            size, min_size: Some(Size::new(900.0, 600.0)), exit_on_close_request: false,
+            icon: window::icon::from_rgba(include_bytes!("../assets/icon-64.rgba").to_vec(), 64, 64).ok(),
+            ..Default::default()
+        });
+        let selftest = std::env::var("OPENDECK_SELFTEST").ok().map(|_| 0);
+        let arg = std::env::args_os().nth(1).map(PathBuf::from);
+        let notes_size = prefs.notes_size();
+        let side = !prefs.bool("noSide");
+        let mut app = App {
+            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
+            deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
+            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
+            main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+        };
+        app.refresh_library();
+        let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
+        if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
+        (app, Task::batch(t))
+    }
+
+    pub fn refresh_library(&mut self) {
+        self.library = library::library(&self.prefs.recent(), &self.dirs.decks);
+        self.videos = library::videos(&self.dirs.videos());
+    }
+
+    fn save_prefs(&self) {
+        if let Err(e) = self.prefs.save(&self.dirs.data.join("prefs.json")) { eprintln!("Không lưu được thiết lập: {e}") }
+    }
+
+    pub fn toast(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())) }
+
+    pub fn ratio(&self) -> f32 { self.deck.as_ref().map(|d| d.size.0 as f32 / d.size.1.max(1) as f32).unwrap_or(16.0 / 9.0) }
+
+    pub fn deck_size(&self) -> (u32, u32) { self.deck.as_ref().map(|d| d.size).unwrap_or((1920, 1080)) }
+
+    fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
+
+    /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() }
+
+    /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
+    #[allow(clippy::type_complexity)]
+    fn wanted(&self) -> Vec<(Slot, window::Id, R, bool, Option<String>, Option<String>, u32, (String, String), String)> {
+        let mut v = Vec::new();
+        let (w, h) = (self.size.width, self.size.height);
+        let none = || (String::new(), String::new());
+        match &self.showing {
+            None => {
+                let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
+                v.push((Slot::Preview, self.main, layout::deck_preview(w, h, self.side), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
+            }
+            Some(s) => {
+                let sh = &s.show;
+                let (cur, next) = layout::presenter(w, h);
+                let calm = self.ppop.is_none() && !sh.grid;
+                let cover = match sh.screen {
+                    Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen — bấm B hoặc → để tiếp tục".to_string()),
+                    Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng — bấm W hoặc → để tiếp tục".into()),
+                    Some(Screen::End) => ("end".into(), "Hết slide. Bấm tiếp để thoát.".into()),
+                    None => none(),
+                };
+                let jump = sh.typed.map(|n| format!("Tới slide {n} ↵")).unwrap_or_default();
+                v.push((Slot::Preview, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new()));
+                v.push((Slot::Cur, self.main, cur, calm, self.file(sh.index), self.file(sh.index + 1), sh.step, cover.clone(), jump));
+                v.push((Slot::Next, self.main, next, calm && sh.next_index().is_some(), sh.next_index().and_then(|n| self.file(n)), None, 0, none(), String::new()));
+                if s.audience_ready {
+                    let acover = match sh.screen { Some(Screen::Black) | Some(Screen::End) => ("black".to_string(), String::new()), Some(Screen::White) => ("white".into(), String::new()), None => none() };
+                    v.push((Slot::Audience, s.audience, layout::audience(s.audience_size.width, s.audience_size.height), true, self.file(sh.index), self.file(sh.index + 1), sh.step, acover, String::new()));
+                }
+            }
+        }
+        v
+    }
+
+    /// Đồng bộ mọi webview với trạng thái: tạo nếu cần, đặt chỗ, ẩn/hiện, gửi lệnh cho sân khấu.
+    pub fn sync(&mut self) -> Task<Msg> {
+        let mut t = Vec::new();
+        let size = self.deck_size();
+        let replay = self.showing.as_ref().map(|s| s.show.replay).unwrap_or(0);
+        for (slot, win, r, vis, file, pre, step, cover, jump) in self.wanted() {
+            let k = self.scales.get(&win).copied().unwrap_or(1.0);
+            let r = R { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k };
+            if self.deck.is_none() && !self.views.contains_key(&slot) { continue }
+            if !self.views.contains_key(&slot) {
+                if !vis || (win == self.main && !self.main_ready) { continue }
+                self.views.insert(slot, ViewSt { rect: Some(r), visible: Some(true), ..Default::default() });
+                t.push(web::create(win, slot, self.current.clone(), self.tx.clone(), size, r, true, Msg::Ignore));
+                continue;
+            }
+            let st = self.views.get_mut(&slot).unwrap();
+            let mut js: Vec<String> = Vec::new();
+            let bounds = (st.rect != Some(r)).then_some(r);
+            st.rect = Some(r);
+            let visible = (st.visible != Some(vis)).then_some(vis);
+            st.visible = Some(vis);
+            if st.ready {
+                if file != st.file {
+                    if let Some(f) = &file { js.push(web::call("show", &[f.clone().into(), "".into(), 0.into()])) }
+                    st.file = file.clone(); st.step = Some(0);
+                }
+                if pre != st.prefetch { js.push(web::call("prefetch", &[pre.clone().unwrap_or_default().into()])); st.prefetch = pre; }
+                if st.step != Some(step) { js.push(web::call("set_step", &[step.into()])); st.step = Some(step); }
+                if st.cover.as_ref() != Some(&cover) { js.push(web::call("cover", &[cover.0.clone().into(), cover.1.clone().into()])); st.cover = Some(cover); }
+                if st.jump.as_ref() != Some(&jump) { js.push(web::call("jump", &[jump.clone().into()])); st.jump = Some(jump); }
+                if (slot == Slot::Audience || slot == Slot::Cur) && st.replay != replay { st.replay = replay; js.push(web::call("replay", &[])) }
+            }
+            if bounds.is_none() && visible.is_none() && js.is_empty() { continue }
+            t.push(web::with(win, slot, Msg::Ignore, move |v| {
+                if let Some(r) = bounds { let _ = v.set_bounds(web::rect(r)); }
+                if let Some(b) = visible { let _ = v.set_visible(b); }
+                for s in js { let _ = v.evaluate_script(&s); }
+            }));
+        }
+        Task::batch(t)
+    }
+
+    fn reset_views(&mut self) {
+        // bộ slide khác: sân khấu phải nạp lại từ đầu (kích thước có thể khác)
+        for (_, st) in self.views.iter_mut() { st.file = None; st.prefetch = None; st.step = None; }
+    }
+
+    fn open(&mut self, p: PathBuf) -> Task<Msg> {
+        self.error = None;
+        self.menu = None;
+        match deck::open_package(&p, &self.dirs.cache.join("goi")) {
+            Ok(d) if d.slides.is_empty() => { self.error = Some("Bộ slide không có slide nào.".into()); Task::none() }
+            Ok(d) => {
+                let p = std::fs::canonicalize(&p).unwrap_or(p);
+                let title = if d.title.is_empty() { p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { d.title.clone() };
+                self.prefs.push_recent(RecentItem { path: p.clone(), title, count: d.slides.len() });
+                self.save_prefs();
+                let size_changed = self.deck.as_ref().map(|o| o.size != d.size).unwrap_or(false);
+                let d = Arc::new(d);
+                *self.current.write().unwrap() = Some(d.clone());
+                self.thumbs = vec![None; d.slides.len()];
+                self.deck = Some(d);
+                self.deck_path = Some(p);
+                self.idx = 0;
+                self.page = Page::Deck;
+                self.refresh_library();
+                self.reset_views();
+                let mut t = Vec::new();
+                if size_changed {
+                    // sân khấu dựng theo cỡ slide: tạo lại
+                    for s in [Slot::Preview, Slot::Cur, Slot::Next] {
+                        if self.views.remove(&s).is_some() { t.push(web::with(self.main, s, Msg::Ignore, |v| { let _ = v.set_visible(false); })); web::drop_slot(s); }
+                    }
+                }
+                t.push(self.sync());
+                Task::batch(t)
+            }
+            Err(e) => { self.error = Some(format!("Không mở được {}: {e}", p.display())); self.page = Page::Start; Task::none() }
+        }
+    }
+
+    fn start(&mut self, from: usize) -> Task<Msg> {
+        if self.showing.is_some() || self.deck.is_none() { return Task::none() }
+        self.menu = None;
+        let total = self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0);
+        let ms = monitors::list();
+        let target = monitors::pick(&ms, self.prefs.audience_display().as_deref(), self.prefs.swapped());
+        let position = match target {
+            Some(m) => window::Position::Specific(iced::Point::new(m.x as f32 + 40.0, m.y as f32 + 40.0)),
+            // tự kiểm tra trên màn ảo không có trình quản lý cửa sổ: đặt cạnh cửa sổ chính để chụp được cả hai
+            None if self.selftest.is_some() => window::Position::Specific(iced::Point::new(self.size.width + 20.0, 0.0)),
+            None => window::Position::Centered,
+        };
+        let size = Size::new(1280.0, 720.0);
+        let (id, open) = window::open(window::Settings { size, position, decorations: false, exit_on_close_request: false, ..Default::default() });
+        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false });
+        self.ppop = None;
+        Task::batch([open.then(|id| measure(id, Msg::AudienceOpened(id))), self.sync()])
+    }
+
+    fn end_show(&mut self) -> Task<Msg> {
+        let Some(s) = self.showing.take() else { return Task::none() };
+        self.idx = s.show.index;
+        self.ppop = None;
+        web::drop_slot(Slot::Audience);
+        self.views.remove(&Slot::Audience);
+        // đóng ở vòng sau, khi GTK đã gỡ xong webview con
+        Task::batch([Task::done(Msg::CloseAudience(s.audience)), self.sync()])
+    }
+
+    fn show_cmd(&mut self, c: Cmd) -> Task<Msg> {
+        let single = monitors::list().len() < 2;
+        let Some(s) = self.showing.as_mut() else { return Task::none() };
+        let was_swapped = s.show.swapped;
+        s.show.run(c, Instant::now());
+        s.typed_at = s.show.typed.map(|_| Instant::now());
+        if s.show.ended { return self.end_show() }
+        let mut t = vec![];
+        if s.show.swapped != was_swapped {
+            let id = s.audience;
+            if single {
+                // một màn hình: Tab ẩn/hiện cửa sổ chiếu để xem màn người trình bày
+                s.audience_hidden = !s.audience_hidden;
+                if s.audience_hidden { t.push(window::minimize(id, true)); t.push(window::gain_focus(self.main)); }
+                else { t.push(window::minimize(id, false)); t.push(window::set_mode(id, window::Mode::Fullscreen)); t.push(window::gain_focus(id)); }
+            } else {
+                self.prefs.set_swapped(!self.prefs.swapped());
+                self.save_prefs();
+                if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), self.prefs.swapped()) {
+                    t.push(window::set_mode(id, window::Mode::Windowed));
+                    t.push(window::move_to(id, iced::Point::new(m.x as f32 + 40.0, m.y as f32 + 40.0)));
+                    t.push(window::set_mode(id, window::Mode::Fullscreen));
+                }
+            }
+        }
+        t.push(self.sync());
+        Task::batch(t)
+    }
+
+    /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
+    fn key(&mut self, name: &str, mods: bool) -> Task<Msg> {
+        if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
+        if self.showing.is_some() {
+            if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
+            return match present::key_cmd(name, mods) { Some(c) => self.show_cmd(c), None => Task::none() };
+        }
+        if mods || self.page != Page::Deck { return Task::none() }
+        let Some(d) = &self.deck else { return Task::none() };
+        let last = d.slides.len().saturating_sub(1);
+        match name {
+            "ArrowDown" | "ArrowRight" | "PageDown" => self.update(Msg::Select((self.idx + 1).min(last))),
+            "ArrowUp" | "ArrowLeft" | "PageUp" => self.update(Msg::Select(self.idx.saturating_sub(1))),
+            "Home" => self.update(Msg::Select(0)),
+            "End" => self.update(Msg::Select(last)),
+            "Enter" => self.start(self.idx),
+            "F5" => self.start(0),
+            _ => Task::none(),
+        }
+    }
+
+    fn stage_msg(&mut self, slot: Slot, s: &str) -> Task<Msg> {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(s) else { return Task::none() };
+        match v["kind"].as_str() {
+            Some("stage-ready") => {
+                let st = self.views.entry(slot).or_default();
+                *st = ViewSt { ready: true, rect: st.rect, visible: st.visible, ..Default::default() };
+                self.sync()
+            }
+            Some("key") => self.key(v["key"].as_str().unwrap_or(""), v["mods"].as_bool().unwrap_or(false)),
+            Some("steps") if slot == Slot::Audience => self.show_cmd(Cmd::StepTotal(v["n"].as_u64().unwrap_or(0) as u32)),
+            Some("nav") if slot == Slot::Audience || slot == Slot::Cur => self.show_cmd(if v["delta"].as_f64().unwrap_or(1.0) < 0.0 { Cmd::Prev } else { Cmd::Next }),
+            Some("click") => match slot {
+                Slot::Audience => self.show_cmd(if v["button"].as_u64() == Some(2) { Cmd::Prev } else { Cmd::Next }),
+                Slot::Cur if self.showing.as_ref().is_some_and(|s| s.show.draw.is_none()) && v["button"].as_u64() == Some(0) => self.show_cmd(Cmd::Next),
+                _ => Task::none(),
+            },
+            Some("dblclick") if slot == Slot::Preview => self.start(self.idx),
+            _ => Task::none(),
+        }
+    }
+
+    pub fn update(&mut self, m: Msg) -> Task<Msg> {
+        match m {
+            Msg::MainOpened(_) => { self.main_ready = true; self.sync() }
+            Msg::Scale(id, k, size) => {
+                self.scales.insert(id, k);
+                if id == self.main { self.size = size } else if let Some(s) = self.showing.as_mut().filter(|s| s.audience == id) { s.audience_size = size }
+                self.sync()
+            }
+            Msg::Resized(id, size) if id == self.main => { self.size = size; self.sync() }
+            Msg::Resized(id, size) => {
+                if let Some(s) = self.showing.as_mut().filter(|s| s.audience == id) { s.audience_size = size; }
+                self.sync()
+            }
+            Msg::AudienceOpened(id) => {
+                let Some(s) = self.showing.as_mut().filter(|s| s.audience == id) else { return Task::none() };
+                s.audience_ready = true;
+                // màn ảo khi tự kiểm tra không có trình quản lý cửa sổ: toàn màn hình sẽ kéo cửa sổ về góc
+                let full = if self.selftest.is_some() { Task::none() } else { window::set_mode(id, window::Mode::Fullscreen) };
+                Task::batch([full, window::gain_focus(id), self.sync()])
+            }
+            Msg::CloseRequested(id) if id == self.main => { web::drop_all(); iced::exit() }
+            Msg::CloseRequested(id) => if self.showing.as_ref().is_some_and(|s| s.audience == id) { self.end_show() } else { window::close(id) },
+            Msg::CloseAudience(id) => window::close(id),
+            Msg::Closed(_) | Msg::Ignore => Task::none(),
+            Msg::Tick => self.tick(),
+            Msg::Key(k, mods) => match key_name(&k) {
+                Some(n) => self.key(&n, mods.control() || mods.alt() || mods.logo()),
+                None => Task::none(),
+            },
+            Msg::Dropped(p) | Msg::Open(p) => self.open(p),
+            Msg::Page(p) => {
+                if p == Page::Deck && self.deck.is_none() { return Task::none() }
+                self.page = p; self.menu = None; self.confirm_remove = None;
+                if p != Page::Deck { self.refresh_library() }
+                self.sync()
+            }
+            Msg::Menu(m) => { self.menu = if self.menu == m { None } else { m }; self.sync() }
+            Msg::ToggleSide => { self.side = !self.side; self.prefs.set_bool("noSide", !self.side); self.save_prefs(); self.sync() }
+            Msg::PickFolder => { self.menu = None; Task::batch([self.sync(), Task::perform(async { rfd::AsyncFileDialog::new().set_title("Mở thư mục bộ slide").pick_folder().await.map(|h| h.path().to_path_buf()) }, Msg::Picked)]) }
+            Msg::PickFile => { self.menu = None; Task::batch([self.sync(), Task::perform(async {
+                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Gói slide (.zip, .hpdeck)", &["zip", "hpdeck"]).pick_file().await.map(|h| h.path().to_path_buf())
+            }, Msg::Picked)]) }
+            Msg::Picked(Some(p)) => self.open(p),
+            Msg::Picked(None) => Task::none(),
+            Msg::AskRemove(p) => { self.confirm_remove = p; Task::none() }
+            Msg::Remove(p) => {
+                self.confirm_remove = None;
+                let own = self.library.iter().find(|d| d.path == p).map(|d| d.own).unwrap_or(false);
+                if own {
+                    match library::trash(&self.dirs.decks, &p) { Ok(true) => self.toast("Đã chuyển vào thùng rác"), _ => self.toast("Không chuyển được vào thùng rác") }
+                } else { self.toast("Đã bỏ khỏi danh sách") }
+                self.prefs.forget_recent(&p);
+                self.save_prefs();
+                self.refresh_library();
+                Task::none()
+            }
+            Msg::SpecToggle => { self.spec_open = !self.spec_open; Task::none() }
+            Msg::AiEdit(a) => { self.ai_text.perform(a); Task::none() }
+            Msg::AiAttach => Task::perform(async {
+                rfd::AsyncFileDialog::new().set_title("Đính kèm").add_filter("Tài liệu, ảnh", &["pdf", "docx", "pptx", "xlsx", "txt", "md", "csv", "png", "jpg", "jpeg", "webp", "gif"])
+                    .pick_files().await.map(|v| v.into_iter().map(|h| h.path().to_path_buf()).collect()).unwrap_or_default()
+            }, Msg::AiAttached),
+            Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
+            Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
+            Msg::AiGo => { self.toast("Chưa kết nối AI. Mở Cài đặt AI để kết nối."); Task::none() }
+            Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
+            Msg::Soon(what) => { self.menu = None; self.toast(format!("{what}: đang chuyển sang bản Rust, sắp có.")); self.sync() }
+            Msg::Select(i) => {
+                let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
+                self.idx = i.min(last);
+                self.sync()
+            }
+            Msg::Start(i) => self.start(i),
+            Msg::Show(c) => self.show_cmd(c),
+            Msg::PPop(p) => { self.ppop = if self.ppop == p { None } else { p }; self.sync() }
+            Msg::TimerCustom(s) => { self.timer_custom = s.chars().filter(|c| c.is_ascii_digit()).take(3).collect(); Task::none() }
+            Msg::TimerCustomSet => {
+                let m: u64 = self.timer_custom.parse().unwrap_or(0);
+                self.ppop = None;
+                Task::batch([self.show_cmd(Cmd::TimerTarget(m * 60)), self.sync()])
+            }
+            Msg::NotesSize(d) => { self.notes_size = (self.notes_size + d).clamp(14.0, 48.0); self.prefs.set_notes_size(self.notes_size); self.save_prefs(); Task::none() }
+            Msg::SetDisplay(d) => {
+                self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
+                let mut t = vec![self.sync()];
+                if let Some(s) = &self.showing {
+                    if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), false) {
+                        let id = s.audience;
+                        t.push(window::set_mode(id, window::Mode::Windowed));
+                        t.push(window::move_to(id, iced::Point::new(m.x as f32 + 40.0, m.y as f32 + 40.0)));
+                        t.push(window::set_mode(id, window::Mode::Fullscreen));
+                    }
+                }
+                Task::batch(t)
+            }
+        }
+    }
+
+    fn tick(&mut self) -> Task<Msg> {
+        #[cfg(target_os = "linux")]
+        while gtk::events_pending() { gtk::main_iteration_do(false); }
+        let mut t = vec![];
+        while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
+        if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(3200)) { self.toast = None }
+        // số đang gõ tự bỏ sau 2,5 giây
+        if let Some(s) = self.showing.as_mut() {
+            if s.typed_at.is_some_and(|at| at.elapsed() > Duration::from_millis(2500)) { s.show.typed = None; s.typed_at = None; t.push(self.sync()); }
+        }
+        if let Some(n) = self.selftest.as_mut() { *n += 1; let n = *n; t.push(self.selftest_step(n)); }
+        Task::batch(t)
+    }
+
+    /// OPENDECK_SELFTEST=<gói>: chạy kịch bản và in mốc "MARK <tên>" để script bên ngoài chụp màn hình.
+    fn selftest_step(&mut self, n: u32) -> Task<Msg> {
+        let mark = |s: &str| { use std::io::Write; println!("MARK {s}"); let _ = std::io::stdout().flush(); };
+        match n {
+            120 => { mark("home"); Task::none() }
+            140 => self.update(Msg::Page(Page::Videos)),
+            180 => { mark("videos"); Task::none() }
+            200 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); self.update(Msg::Open(p.into())) }
+            280 => self.update(Msg::Select(3)),
+            360 => { mark("deck"); self.update(Msg::Menu(Some(Menu::Export))) }
+            400 => { mark("menu"); self.update(Msg::Menu(None)) }
+            420 => self.update(Msg::Start(3)),
+            560 => { mark("show"); self.key("ArrowRight", false) }
+            640 => { mark(&format!("idx {}", self.showing.as_ref().map(|s| s.show.index).unwrap_or(99))); self.update(Msg::PPop(Some(PPop::Timer))) }
+            700 => { mark("timerpop"); self.update(Msg::PPop(None)) }
+            720 => self.key("g", false),
+            780 => { mark("grid"); self.key("Escape", false) }
+            800 => self.key("b", false),
+            860 => { mark("black"); self.key("b", false) }
+            870 => self.key("End", false),
+            930 => self.key("ArrowRight", false),
+            990 => { mark("end"); self.key("Escape", false) }
+            1060 => { mark(&format!("ended {}", self.showing.is_none())); self.update(Msg::CloseRequested(self.main)) }
+            _ => Task::none(),
+        }
+    }
+
+    pub fn subscription(&self) -> Subscription<Msg> {
+        Subscription::batch([
+            iced::time::every(Duration::from_millis(16)).map(|_| Msg::Tick),
+            window::resize_events().map(|(id, s)| Msg::Resized(id, s)),
+            window::close_events().map(Msg::Closed),
+            window::close_requests().map(Msg::CloseRequested),
+            window::events().map(|(_, e)| match e { window::Event::FileDropped(p) => Msg::Dropped(p), _ => Msg::Ignore }),
+            keyboard::listen().map(|e| match e {
+                keyboard::Event::KeyPressed { key, modifiers, .. } => Msg::Key(key, modifiers),
+                _ => Msg::Ignore,
+            }),
+        ])
+    }
+}

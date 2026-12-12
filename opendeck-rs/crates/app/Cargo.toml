@@ -9,7 +9,8 @@ default-run = "opendeck"
 [dependencies]
 deck = { path = "../deck" }
 present = { path = "../present" }
-iced = { version = "0.14", features = ["tokio"] }
+iced = { version = "0.14", features = ["tokio", "image", "svg"] }
+open = "5"
 wry = "0.58"
 serde_json.workspace = true
 directories = "6"

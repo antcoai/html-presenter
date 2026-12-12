@@ -1,0 +1,116 @@
+//! Thiết lập và dữ liệu dùng CHUNG với bản Electron: `prefs.json` trong thư mục dữ liệu của app
+//! ("HTML Presenter") và thư mục bộ slide `~/Documents/HTML Presenter`. Giữ nguyên các khoá lạ
+//! để bản Electron đọc lại không mất gì.
+
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+
+pub const MAX_RECENT: usize = 60;
+
+#[derive(Debug, Clone)]
+pub struct Dirs {
+    /// thư mục dữ liệu app (prefs.json, components.json, ai/, gamma.key…)
+    pub data: PathBuf,
+    /// thư mục bộ slide của người dùng
+    pub decks: PathBuf,
+    /// thư mục đệm (giải nén .zip, ảnh thu nhỏ)
+    pub cache: PathBuf,
+}
+
+impl Dirs {
+    pub fn detect() -> Self {
+        // OPENDECK_HOME: dùng khi tự kiểm tra, không đụng dữ liệu thật
+        if let Some(h) = std::env::var_os("OPENDECK_HOME").map(PathBuf::from) {
+            return Dirs { data: h.join("data"), decks: h.join("decks"), cache: h.join("cache") };
+        }
+        let base = directories::BaseDirs::new();
+        let data = base.as_ref().map(|b| b.config_dir().join("HTML Presenter")).unwrap_or_else(|| std::env::temp_dir().join("HTML Presenter"));
+        let cache = base.as_ref().map(|b| b.cache_dir().join("opendeck")).unwrap_or_else(|| std::env::temp_dir().join("opendeck-cache"));
+        let docs = directories::UserDirs::new().and_then(|u| u.document_dir().map(Path::to_path_buf))
+            .or_else(|| base.as_ref().map(|b| b.home_dir().join("Documents"))).unwrap_or_else(std::env::temp_dir);
+        Dirs { data, decks: docs.join("HTML Presenter"), cache }
+    }
+    pub fn videos(&self) -> PathBuf { self.decks.join("videos") }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecentItem { pub path: PathBuf, pub title: String, pub count: usize }
+
+#[derive(Debug, Clone, Default)]
+pub struct Prefs { raw: Map<String, Value> }
+
+impl Prefs {
+    pub fn load(file: &Path) -> Self {
+        let raw = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        Prefs { raw }
+    }
+    pub fn save(&self, file: &Path) -> std::io::Result<()> {
+        if let Some(d) = file.parent() { std::fs::create_dir_all(d)?; }
+        let tmp = file.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&Value::Object(self.raw.clone())).unwrap_or_default())?;
+        std::fs::rename(tmp, file)
+    }
+    pub fn recent(&self) -> Vec<RecentItem> {
+        self.raw.get("recent").and_then(Value::as_array).map(|a| a.iter().filter_map(|r| Some(RecentItem {
+            path: PathBuf::from(r.get("path")?.as_str()?),
+            title: r.get("title").and_then(Value::as_str).unwrap_or("").to_string(),
+            count: r.get("count").and_then(Value::as_u64).unwrap_or(0) as usize,
+        })).collect()).unwrap_or_default()
+    }
+    /// Đưa lên đầu danh sách gần đây (trùng đường dẫn thì thay), giữ tối đa 60.
+    pub fn push_recent(&mut self, it: RecentItem) {
+        let mut list = self.recent();
+        list.retain(|r| r.path != it.path);
+        list.insert(0, it);
+        list.truncate(MAX_RECENT);
+        self.set_recent(list);
+    }
+    pub fn forget_recent(&mut self, p: &Path) {
+        let mut list = self.recent();
+        list.retain(|r| r.path != p);
+        self.set_recent(list);
+    }
+    fn set_recent(&mut self, list: Vec<RecentItem>) {
+        self.raw.insert("recent".into(), Value::Array(list.into_iter().map(|r| json!({"path": r.path.to_string_lossy(), "title": r.title, "count": r.count})).collect()));
+    }
+    pub fn notes_size(&self) -> f32 { self.raw.get("notesSize").and_then(Value::as_f64).unwrap_or(22.0).clamp(14.0, 48.0) as f32 }
+    pub fn set_notes_size(&mut self, v: f32) { self.raw.insert("notesSize".into(), json!(v.clamp(14.0, 48.0).round())); }
+    pub fn swapped(&self) -> bool { self.raw.get("swapped").and_then(Value::as_bool).unwrap_or(false) }
+    pub fn set_swapped(&mut self, v: bool) { self.raw.insert("swapped".into(), json!(v)); }
+    /// Màn cho khán giả đã chọn ("x,y" của màn); None = tự động
+    pub fn audience_display(&self) -> Option<String> { self.raw.get("audienceDisplayId").and_then(|v| v.as_str().map(str::to_string)) }
+    pub fn set_audience_display(&mut self, v: Option<String>) { self.raw.insert("audienceDisplayId".into(), v.map(Value::String).unwrap_or(Value::Null)); }
+    pub fn qr_pos(&self) -> (f64, f64) {
+        let p = self.raw.get("audienceQrPos");
+        let g = |k| p.and_then(|p| p.get(k)).and_then(Value::as_f64).unwrap_or(0.9).clamp(0.05, 0.95);
+        (g("x"), g("y"))
+    }
+    pub fn set_qr_pos(&mut self, x: f64, y: f64) { self.raw.insert("audienceQrPos".into(), json!({"x": x.clamp(0.05, 0.95), "y": y.clamp(0.05, 0.95)})); }
+    pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
+    pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_unknown_keys_and_limits_recent() {
+        let d = std::env::temp_dir().join(format!("od-prefs-{}", std::process::id()));
+        let f = d.join("prefs.json");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(&f, r#"{"recent":[{"path":"/a","title":"A","count":3}],"lạ":{"x":1},"notesSize":30}"#).unwrap();
+        let mut p = Prefs::load(&f);
+        assert_eq!(p.recent()[0].count, 3);
+        assert_eq!(p.notes_size(), 30.0);
+        for i in 0..70 { p.push_recent(RecentItem { path: format!("/p{i}").into(), title: String::new(), count: 1 }) }
+        p.push_recent(RecentItem { path: "/p5".into(), title: "mới".into(), count: 2 });
+        assert_eq!(p.recent().len(), MAX_RECENT);
+        assert_eq!(p.recent()[0].title, "mới");
+        p.save(&f).unwrap();
+        let s = std::fs::read_to_string(&f).unwrap();
+        assert!(s.contains("\"lạ\""));
+        assert_eq!(Prefs::load(&f).recent().len(), MAX_RECENT);
+    }
+}

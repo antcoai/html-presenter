@@ -3,6 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
-cargo build -p bridge --release --target wasm32-unknown-unknown
+CARGO_PROFILE_RELEASE_STRIP=false cargo build -p bridge --release --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir target/bridge target/wasm32-unknown-unknown/release/bridge.wasm
 ls -l target/bridge

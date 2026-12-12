@@ -1,0 +1,166 @@
+//! Trang chủ / thư viện Slides / Videos (home.html: #start, #lib-videos).
+
+use super::icons as ic;
+use super::style::*;
+use crate::app::{App, Msg, Page};
+use crate::library::{when, DeckItem, VideoItem};
+use iced::widget::{button, column, container, image, mouse_area, row, scrollable, stack, text, text_editor, Column, Row, Space};
+use iced::{Alignment, Element, Length};
+
+const SPEC: &str = r#"{
+  "title": "Tên bài trình bày",
+  "size": [1920, 1080],
+  "slides": [
+    { "file": "slides/01-bia.html", "title": "Trang bìa",
+      "notes": "Ghi chú người nói…" },
+    "slides/02-noi-dung.html"
+  ]
+}"#;
+
+pub fn view(a: &App) -> Element<'_, Msg> {
+    let inner: Element<Msg> = match a.page {
+        Page::Videos => videos(a),
+        _ => slides(a),
+    };
+    container(scrollable(container(container(inner).max_width(760)).center_x(Length::Fill).padding([56, 24])).height(Length::Fill))
+        .width(Length::Fill).height(Length::Fill).style(fill(iced::Color::WHITE)).into()
+}
+
+fn ai_box(a: &App) -> Element<'_, Msg> {
+    let editor = text_editor(&a.ai_text)
+        .placeholder("Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng")
+        .on_action(Msg::AiEdit).size(15.5).padding([12, 14]).height(92).style(editor_plain);
+    let mut files = Row::new().spacing(6);
+    for (i, f) in a.ai_files.iter().enumerate() {
+        let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        files = files.push(container(row![text(name).size(12).color(INK), button(text("×").size(12).color(MUTED)).padding([0, 4]).style(flat).on_press(Msg::AiUnattach(i))].spacing(4).align_y(Alignment::Center))
+            .padding([3, 8]).style(panel(HOV, 999.0, Some(LINE))));
+    }
+    let picker = button(row![
+        container(text("C").size(11).font(BOLD).color(iced::Color::WHITE)).center(18).style(panel(rgb(0xd97757), 5.0, None)),
+        text("Claude").size(14).font(SEMI).color(INK),
+        text("máy này").size(12).color(MUTED2),
+        text("⌄").size(13).color(ICO),
+    ].spacing(6).align_y(Alignment::Center)).padding([6, 10]).style(flat).on_press(Msg::Soon("Chọn AI"));
+    let go = button(text("Tạo slide").size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
+    let go = if a.ai_text.text().trim().is_empty() { go } else { go.on_press(Msg::AiGo) };
+    let bar = row![
+        button(row![icon(ic::AICLIP, 16.0, ICO), text("Đính kèm").size(14).color(ICO)].spacing(7).align_y(Alignment::Center)).padding([8, 12]).style(flat_muted).on_press(Msg::AiAttach),
+        picker,
+        Space::new().width(Length::Fill),
+        go,
+    ].spacing(6).align_y(Alignment::Center);
+    let mut col = column![editor];
+    if !a.ai_files.is_empty() { col = col.push(container(files).padding([0, 8])); }
+    container(col.push(bar).spacing(6)).padding(8).style(card()).into()
+}
+
+fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
+    let badge = container(text(if d.zip { "ZIP" } else { "HTML" }).size(10).font(BOLD).color(BLUE)).padding([4, 6]).style(panel(BLUE_SOFT, 6.0, None));
+    let sub = if d.missing { "Không còn trên máy".to_string() } else if d.at > 0 { format!("Sửa lần cuối {}", when(d.at)) } else { String::new() };
+    let asking = a.confirm_remove.as_ref() == Some(&d.path);
+    let right: Element<Msg> = if asking {
+        row![
+            text(if d.own { "Chuyển vào thùng rác?" } else { "Bỏ khỏi danh sách?" }).size(13).color(RED),
+            button(text("Có").size(13)).padding([3, 10]).style(small).on_press(Msg::Remove(d.path.clone())),
+            button(text("Không").size(13)).padding([3, 10]).style(small).on_press(Msg::AskRemove(None)),
+        ].spacing(6).align_y(Alignment::Center).into()
+    } else {
+        row![
+            text(format!("{} slide", d.count)).size(13).color(MUTED2),
+            button(text("×").size(16).color(MUTED2)).padding([0, 8]).style(flat).on_press(Msg::AskRemove(Some(d.path.clone()))),
+        ].spacing(8).align_y(Alignment::Center).into()
+    };
+    let body = row![
+        badge,
+        column![text(d.title.clone()).size(14).font(SEMI).color(if d.missing { MUTED2 } else { INK }), text(sub).size(12).color(MUTED2)].spacing(2),
+        Space::new().width(Length::Fill),
+        right,
+    ].spacing(12).align_y(Alignment::Center);
+    let b = button(body).width(Length::Fill).padding([10, 16]).style(row_item);
+    if d.missing { b.into() } else { b.on_press(Msg::Open(d.path.clone())).into() }
+}
+
+fn slides(a: &App) -> Element<'_, Msg> {
+    let mut col = Column::new().spacing(0);
+    if let Some(e) = &a.error {
+        col = col.push(container(text(e.clone()).size(14).color(RED)).padding(12).width(Length::Fill).style(panel(rgb(0xfef3f2), 10.0, Some(rgb(0xfecdca))))).push(Space::new().height(16));
+    }
+    col = col.push(container(text("Bạn muốn trình bày về điều gì?").size(28).font(SEMI).color(INK)).center_x(Length::Fill)).push(Space::new().height(24));
+    col = col.push(ai_box(a));
+    col = col.push(container(row![
+        icon(ic::BOPEN, 18.0, ICO),
+        text("Kéo thả thư mục gói slide hoặc file .zip vào đây").size(14).color(ICO),
+        text("hoặc").size(14).color(ICO),
+        button(text("chọn từ máy…").size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::PickFolder),
+    ].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill).padding([24, 16]));
+    col = col.push(Space::new().height(16)).push(text("Bộ slide của tôi").size(14).font(SEMI).color(INK)).push(Space::new().height(10));
+    if a.library.is_empty() {
+        col = col.push(container(text("Chưa có bộ slide nào. Mở một gói slide hoặc nhờ AI tạo.").size(14).color(MUTED2)).padding(16).width(Length::Fill).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));
+    } else {
+        let mut list = Column::new();
+        for (i, d) in a.library.iter().enumerate() {
+            if i > 0 { list = list.push(container(Space::new()).height(1).width(Length::Fill).style(fill(LINE))); }
+            list = list.push(deck_row(a, d));
+        }
+        col = col.push(container(list).clip(true).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));
+    }
+    col = col.push(Space::new().height(18));
+    col = col.push(button(row![text(if a.spec_open { "▾" } else { "▸" }).size(12).color(ICO), text("Chuẩn gói slide").size(14).color(ICO)].spacing(6)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::SpecToggle));
+    if a.spec_open {
+        col = col.push(column![
+            text("Một thư mục (hoặc file .zip) có deck.json ở gốc. Mỗi slide là một file HTML 1920×1080:").size(14).color(MUTED),
+            container(text(SPEC).size(13).font(iced::Font::MONOSPACE).color(INK)).padding(12).width(Length::Fill).style(panel(rgb(0xf6f7f8), 10.0, Some(LINE))),
+            text("Có thể viết ghi chú ngay trong slide bằng <aside class=\"notes\">…</aside>. Phần này không hiện trên màn chiếu. Gói kiểu assets/config.js (window.SLIDES) cũng mở được.").size(14).color(MUTED),
+            text("Để hiệu ứng chạy đúng lúc slide xuất hiện, slide có thể gửi parent.postMessage({deck:'ready'},'*') khi đã tải xong và lắng nghe {deck:'play'} để bắt đầu hiệu ứng.").size(14).color(MUTED),
+        ].spacing(10).padding([10, 0]));
+    }
+    col.into()
+}
+
+fn duration(s: f64) -> String { let s = s.round() as u64; format!("{}:{:02}", s / 60, s % 60) }
+fn mb(b: u64) -> String { format!("{:.1} MB", b as f64 / 1_048_576.0) }
+fn date(ms: u64) -> String { let w = when(ms); let d = w.split(' ').nth(1).unwrap_or(""); let p: Vec<&str> = d.split('/').collect(); if p.len() == 3 { format!("{}/{}/20{}", p[0], p[1], p[2]) } else { d.to_string() } }
+
+fn video_card(v: &VideoItem) -> Element<'_, Msg> {
+    let poster: Element<Msg> = if v.has_poster {
+        image(image::Handle::from_path(v.dir.join("poster.jpg"))).width(Length::Fill).height(172).content_fit(iced::ContentFit::Cover).into()
+    } else { container(Space::new()).width(Length::Fill).height(172).style(fill(rgb(0x1f2937))).into() };
+    let mut over = stack![poster];
+    if v.status == "done" {
+        over = over.push(container(container(text("▶").size(16).color(iced::Color::WHITE)).center(52).style(panel(rgba(0x000000, 0.45), 26.0, None))).center(Length::Fill));
+        over = over.push(container(container(text(duration(v.duration)).size(12).font(SEMI).color(iced::Color::WHITE)).padding([2, 6]).style(panel(rgba(0x000000, 0.75), 4.0, None))).width(Length::Fill).height(172).align_x(Alignment::End).align_y(Alignment::End).padding(8));
+    }
+    let poster = mouse_area(container(over).height(172).clip(true)).on_press(if v.status == "done" { Msg::VideoOpen(v.dir.join("video.mp4")) } else { Msg::Ignore });
+    let meta = format!("{} · {} slide · {} · từ “{}”", date(v.created_at), v.count, mb(v.bytes), v.deck_title);
+    let status: Element<Msg> = match v.status.as_str() {
+        "done" => row![
+            button(text("Tải về").size(13)).padding([5, 12]).style(small).on_press(Msg::VideoReveal(v.dir.join("video.mp4"))),
+            button(text("Chỉnh sửa").size(13)).padding([5, 12]).style(small).on_press(Msg::Soon("Chỉnh sửa video")),
+            Space::new().width(Length::Fill),
+            button(text("Xoá").size(13)).padding([5, 12]).style(small).on_press(Msg::Soon("Xoá video")),
+        ].spacing(6).into(),
+        "error" => text(if v.error.is_empty() { "Lỗi khi làm video".to_string() } else { v.error.clone() }).size(12).color(RED).into(),
+        s => text(format!("{} · {:.0}%", if s == "draft" { "Bản nháp" } else { "Đang làm" }, v.progress * 100.0)).size(12).color(MUTED2).into(),
+    };
+    container(column![
+        poster,
+        column![text(v.title.clone()).size(14).font(SEMI).color(INK), text(meta).size(12).color(MUTED2).wrapping(iced::widget::text::Wrapping::None), Space::new().height(6), status].spacing(4).padding([12, 12]),
+    ]).width(308).clip(true).style(panel(iced::Color::WHITE, 12.0, Some(LINE))).into()
+}
+
+fn videos(a: &App) -> Element<'_, Msg> {
+    let mut col = column![text("Video của tôi").size(30).font(BOLD).color(INK), Space::new().height(12)];
+    if a.videos.is_empty() {
+        col = col.push(container(text("Chưa có video nào. Mở một bộ slide rồi bấm “Tạo video”.").size(14).color(MUTED2)).padding(24).width(Length::Fill).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));
+    } else {
+        let mut grid = Column::new().spacing(16);
+        for ch in a.videos.chunks(2) {
+            let mut r = Row::new().spacing(16);
+            for v in ch { r = r.push(video_card(v)); }
+            grid = grid.push(r);
+        }
+        col = col.push(grid);
+    }
+    col.into()
+}

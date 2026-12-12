@@ -1,0 +1,116 @@
+//! Khung cửa sổ chính: thanh trên 36px + rail 56px, menu thả xuống (header.css, home.html).
+
+use super::icons as ic;
+use super::style::*;
+use crate::app::{App, Menu, Msg, Page};
+use crate::layout::{HEADER, RAIL};
+use iced::widget::{button, column, container, mouse_area, row, stack, text, tooltip, Column, Space};
+use iced::{Alignment, Element, Length, Padding};
+
+fn icon_btn<'a>(src: &'static str, tip: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
+    let b = button(icon(src, 18.0, if m.is_some() { ICO } else { LINE2 })).padding([5, 7]).style(flat);
+    let b = match m { Some(m) => b.on_press(m), None => b };
+    tooltip(b, container(text(tip).size(12)).padding([4, 8]).style(panel(INK, 6.0, None)).style(|_| iced::widget::container::Style { text_color: Some(iced::Color::WHITE), background: Some(INK.into()), border: iced::border::rounded(6), ..Default::default() }), tooltip::Position::Bottom).into()
+}
+
+fn menu_btn<'a>(label: &'a str, m: Msg, on: bool) -> Element<'a, Msg> {
+    button(text(label).size(14).color(if on { INK } else { MUTED })).padding([4, 9]).style(if on { rail_on } else { flat }).on_press(m).into()
+}
+
+/// Thanh trên của cửa sổ chính.
+pub fn header(a: &App) -> Element<'_, Msg> {
+    let has = a.deck.is_some();
+    let in_deck = a.page == Page::Deck && has;
+    let mut left = row![text("OpenDeck").size(14).font(BOLD).color(INK)].spacing(6).align_y(Alignment::Center);
+    left = left.push(Space::new().width(10));
+    if in_deck { left = left.push(icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide))); }
+    left = left.push(icon_btn(ic::BAINEW, "Về trang cá nhân", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
+    left = left.push(icon_btn(ic::BBACKDECK, "Tới bộ slide đang mở", if has && !in_deck { Some(Msg::Page(Page::Deck)) } else { None }));
+    if in_deck {
+        left = left.push(Space::new().width(14));
+        left = left.push(menu_btn("Tệp", Msg::Menu(Some(Menu::File)), a.menu == Some(Menu::File)));
+        left = left.push(menu_btn("Chỉnh sửa", Msg::Soon("Chỉnh sửa"), false));
+        left = left.push(menu_btn("Tạo video", Msg::Soon("Tạo video"), false));
+        left = left.push(menu_btn("Xuất", Msg::Menu(Some(Menu::Export)), a.menu == Some(Menu::Export)));
+        left = left.push(button(icon(ic::BADD, 18.0, ICO)).padding([5, 7]).style(if a.menu == Some(Menu::Add) { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::Add))));
+    }
+    let right: Element<Msg> = if in_deck {
+        button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center))
+            .padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)).into()
+    } else { Space::new().into() };
+    column![
+        container(row![left, Space::new().width(Length::Fill), right, Space::new().width(120)].align_y(Alignment::Center))
+            .padding(Padding { left: 12.0, right: 8.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(BG)),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
+    ].into()
+}
+
+fn rail_btn<'a>(src: &'static str, tip: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
+    let b = button(container(icon(src, 20.0, if on { INK } else { ICO })).center(36)).padding(0).width(36).height(36).style(if on { rail_on } else { flat }).on_press(m);
+    tooltip(b, container(text(tip).size(12).color(iced::Color::WHITE)).padding([4, 8]).style(panel(INK, 6.0, None)), tooltip::Position::Right).into()
+}
+
+/// Rail biểu tượng bên trái.
+pub fn rail(a: &App) -> Element<'_, Msg> {
+    let col = column![
+        rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, Msg::Page(Page::Start)),
+        rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, Msg::Page(Page::Slides)),
+        rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, Msg::Page(Page::Videos)),
+        Space::new().height(Length::Fill),
+        rail_btn(ic::BHELP, "Hướng dẫn sử dụng", false, Msg::Soon("Hướng dẫn sử dụng")),
+    ].spacing(4).padding([10, 10]).align_x(Alignment::Center);
+    row![
+        container(col).width(RAIL - 1.0).height(Length::Fill).style(fill(BG)),
+        container(Space::new()).width(1).height(Length::Fill).style(fill(HAIR)),
+    ].into()
+}
+
+fn item<'a>(icon_src: Option<&'static str>, title: &'a str, sub: Option<&'a str>, m: Msg) -> Element<'a, Msg> {
+    let mut r = row![].spacing(10).align_y(Alignment::Center);
+    if let Some(s) = icon_src { r = r.push(icon(s, 16.0, ICO)); }
+    let mut c = column![text(title).size(14).color(INK)];
+    if let Some(s) = sub { c = c.push(text(s).size(12).color(MUTED2)); }
+    r = r.push(c);
+    button(r).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(m).into()
+}
+
+fn sep<'a>() -> Element<'a, Msg> { container(Space::new()).height(1).width(Length::Fill).style(fill(HAIR)).padding([0, 4]).into() }
+
+/// Hộp menu thả xuống đang mở (vẽ đè, bấm ra ngoài để đóng).
+pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
+    let m = a.menu?;
+    let (x, body): (f32, Column<Msg>) = match m {
+        Menu::File => (190.0, column![
+            item(Some(ic::BOPEN), "Mở bộ slide…", None, Msg::PickFolder),
+            item(Some(ic::BZIP), "Mở file .zip…", None, Msg::PickFile),
+            sep(),
+            item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
+            item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Soon("Hướng dẫn sử dụng")),
+        ]),
+        Menu::Export => (395.0, column![
+            item(None, "PDF", Some("In, gửi đi"), Msg::Soon("Xuất PDF")),
+            item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Soon("Xuất PowerPoint")),
+            item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Soon("Xuất HTML")),
+        ]),
+        Menu::Add => {
+            let mut c = column![container(text("Mở bộ slide có sẵn").size(12).font(SEMI).color(MUTED2)).padding([6, 10])];
+            for d in a.library.iter().filter(|d| !d.missing && Some(&d.path) != a.deck_path.as_ref()).take(8) {
+                c = c.push(item(None, d.title.as_str(), None, Msg::Open(d.path.clone())));
+            }
+            c = c.push(sep()).push(item(Some(ic::BADDUP), "Tải lên từ máy…", None, Msg::PickFile));
+            (440.0, c)
+        }
+        Menu::Ai => return None,
+    };
+    let boxed = container(body.spacing(2).width(280)).padding(6).style(pop(iced::Color::WHITE, LINE));
+    let layer = column![Space::new().height(HEADER + 2.0), row![Space::new().width(x), boxed]];
+    // nền trong suốt bắt bấm chuột để đóng menu
+    Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
+}
+
+/// Thông báo ngắn dưới đáy.
+pub fn toast_layer(a: &App) -> Option<Element<'_, Msg>> {
+    let (t, _) = a.toast.as_ref()?;
+    Some(container(container(text(t.clone()).size(13).color(iced::Color::WHITE)).padding([9, 16]).style(panel(INK, 10.0, None)))
+        .width(Length::Fill).height(Length::Fill).align_x(Alignment::Center).align_y(Alignment::End).padding(28).into())
+}
