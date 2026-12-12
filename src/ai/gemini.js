@@ -100,4 +100,17 @@ async function runGemini({ account, message, system, tools = [], callTool, signa
     return signal.aborted ? null : /fetch failed/i.test(e.message) ? 'Không nối được tới Gemini. Kiểm tra mạng rồi thử lại.' : `Gemini lỗi: ${e.message}`;
   }
 }
-module.exports = { runGemini, checkKey, MODEL };
+/** Các mô hình Gemini khoá này dùng được (để chọn trong Cài đặt). */
+async function listModels(key) {
+  const out = [];
+  let tok = '';
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(BASE() + '/models?pageSize=200' + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''), { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) break;
+    const j = await r.json();
+    for (const m of j.models || []) if ((m.supportedGenerationMethods || []).includes('generateContent') && /^models\/gemini/.test(m.name) && !/embedding|tts|image|audio|live/i.test(m.name)) out.push({ id: m.name.replace(/^models\//, ''), name: m.displayName || m.name });
+    if (!(tok = j.nextPageToken)) break;
+  }
+  return out;
+}
+module.exports = { runGemini, checkKey, listModels, MODEL };

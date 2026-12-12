@@ -14,6 +14,12 @@ const { startMcp } = require('./mcp');
 const { makeTools, Turn } = require('./tools');
 const { hash } = require('../lib/htmledit');
 const { SYSTEM, newDeckDir } = require('./prompt');
+// Mô hình chọn được trong Cài đặt. Claude dùng tên tắt của Claude Code (luôn trỏ bản mới nhất); Gemini hỏi thẳng Google.
+async function models(a) {
+  if (a.provider === 'claude') return [{ id: 'opus', name: 'Opus · mạnh nhất' }, { id: 'sonnet', name: 'Sonnet · nhanh, cân bằng' }, { id: 'haiku', name: 'Haiku · nhanh nhất' }];
+  if (a.provider === 'gemini' && a.apiKey) { try { return await require('./gemini').listModels(a.apiKey); } catch { return []; } }
+  return [];
+}
 
 const keyOf = d => (d ? d.zip || d.root : '');
 
@@ -108,6 +114,7 @@ class AiService {
       case 'install': if (!this.host.canInstall) throw new Error('Chỉ chủ máy mới cài được.'); return { install: A.install(args[0]) };
       case 'installState': return { install: A.installState(args[0]) };
       case 'check': return require('./ask').ping(this, args[0]);
+      case 'models': return { list: await models(A.need(args[0])) };
       case 'brief': { const b = this.now(); return { brief: b.brief, text: C.briefText(b.brief) }; }
       case 'briefRemove': { const b = this.now(); b.brief = C.applyBrief(b.brief, { remove: [String(args[0] || '')] }); this.store(b.key); this.emit({ type: 'brief', key: b.key }); return { brief: b.brief }; }
       case 'login': return { login: await A.login(args[0]) };

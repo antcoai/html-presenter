@@ -41,3 +41,11 @@
 .aiChats[hidden]{display:none}
 .aiChats select{flex:1;min-width:0;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:13.5px;text-overflow:ellipsis}
 .m .err button{display:block;margin-top:8px;min-height:34px;padding:0 13px;border:0;border-radius:9px;background:#1a1c1f;color:#fff;font-weight:600}
+/* Mô hình mặc định + Gamma */
+.acModel{margin:8px 0 0 22px;font-size:13.5px;color:var(--mut)}
+.acModel select,.acGrid select{margin-left:6px;padding:4px 8px;border:1px solid var(--line2,#dcdee2);border-radius:7px;background:#fff;font:inherit;color:var(--ink,#1a1c1f);max-width:260px}
+.acModel input{flex:1;min-width:160px}
+.acGamma .acRow{margin-left:22px}
+.acGamma .acRow input{flex:1;min-width:200px}
+.acGrid{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0 0 22px;font-size:13.5px;color:var(--mut)}
+.acGrid p{flex-basis:100%;margin:0;color:var(--ink,#1a1c1f);font-weight:500}

@@ -107,3 +107,37 @@ body:not(.has) #bFromStart{display:none}
 .pop .it[disabled]{display:none}
 .pop .it[hidden]{display:none}
 .pop .sub{position:static;box-shadow:none;border:0;border-left:2px solid var(--line);border-radius:0;margin:2px 0 4px 16px;padding:0 0 0 6px;min-width:0}
+/* Gamma (thử): tuỳ chọn, kết quả, khoá API */
+.gmOut{margin-top:14px;padding:14px 16px;border:1px solid #e3e5e8;border-radius:14px;background:#fafbfc}
+.gmOut.done{border-color:#bfe3d4;background:#f2fbf7}.gmOut.failed{border-color:#f3c9c4;background:#fdf4f3}
+.gmH{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}.gmH b{font-size:15px}.gmH span{font-size:13px;color:#5f6368}
+.gmB{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gmB .aiErr{margin:0;flex-basis:100%}
+/* Nút chọn AI + bảng chọn */
+.amBtn{margin-left:0;display:inline-flex;align-items:center;gap:7px;height:34px;max-width:280px;padding:0 8px 0 6px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink,#1a1c1f);font:inherit;cursor:pointer;transition:background .12s,border-color .12s}
+.amBtn:hover,.amBtn[aria-expanded=true]{background:#f2f3f5;border-color:#e3e5e8}
+.amBtn:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
+.amBtn .amTxt{display:flex;align-items:baseline;gap:6px;line-height:1;min-width:0;white-space:nowrap}
+.amBtn .amTxt b{font-size:13.5px;font-weight:600}
+.amBtn .amTxt small{font-size:12.5px;color:#6b7078;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.amBtn.off .amIc{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #f59e0b}
+.amIc{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;color:#fff;font-size:11.5px;font-weight:700;line-height:1}
+.amChev svg{width:16px;height:16px;fill:none;stroke:#6b7078;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;transition:transform .15s}
+.amBtn[aria-expanded=true] .amChev svg{transform:rotate(180deg)}
+.amMenu{position:fixed;z-index:1000;padding:6px;border:1px solid #e3e5e8;border-radius:14px;background:#fff;box-shadow:0 12px 32px rgba(17,24,39,.14),0 2px 6px rgba(17,24,39,.06);animation:amIn .14s ease-out}
+@keyframes amIn{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.amHd{padding:8px 10px 4px;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#8a8f98}
+.amItem,.amSet{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:9px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.amItem:hover,.amItem:focus-visible,.amSet:hover,.amSet:focus-visible{background:#f2f3f5;outline:none}
+.amItem.sel{background:#eef3fe}
+.amItem .amIc{width:28px;height:28px;border-radius:8px;font-size:14px}
+.amItem .amTxt{flex:1;display:flex;flex-direction:column;min-width:0}
+.amItem .amTxt b{font-size:14px;font-weight:600}
+.amItem .amTxt small{font-size:12px;color:#6b7078;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.amSt{flex:none;font-size:11.5px;padding:2px 8px;border-radius:999px;background:#f1f2f4;color:#6b7078}
+.amSt.ok{background:#e7f6ee;color:#17803d}.amSt.no{background:#fdf0e7;color:#c2410c}
+.amCk{flex:none;width:18px;height:18px}.amCk svg{width:18px;height:18px;fill:none;stroke:#2563eb;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.amMenu hr{margin:6px 4px;border:0;border-top:1px solid #eceef1}
+.amSet{color:#3d4249;font-size:13.5px}.amSet svg{width:18px;height:18px;margin:0 5px;fill:none;stroke:#6b7078;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){.amMenu{animation:none}}
+.aiNew .aiRow #aiGo{margin-left:auto}
+.aiNew .aiClip[hidden],.aiNew .aiFiles[hidden]{display:none}

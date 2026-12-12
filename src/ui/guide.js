@@ -7,7 +7,7 @@
     { t: 'Chào mừng tới OpenDeck', d: 'Tạo bài trình bày bằng AI, sửa theo ý bạn, rồi trình chiếu hoặc xuất ra file. Mình chỉ nhanh từng chỗ trên màn hình, chừng nửa phút.' },
     { at: '#aiText', t: 'Gõ bạn muốn trình bày gì', d: 'Càng rõ càng tốt: chủ đề, số slide, ai nghe, tông màu, giọng văn. Ví dụ: “10 slide giới thiệu sản phẩm cho ban giám đốc, tông xanh đậm”.' },
     { at: '#aiClip', t: 'Đính kèm tài liệu nếu có', d: 'PDF, Word, PowerPoint, Excel, ảnh… AI đọc và lấy nội dung từ đó để làm slide.' },
-    { at: '#aiAcc', t: 'Chọn AI sẽ làm', d: 'Claude, ChatGPT hoặc Gemini, cái nào bạn đã kết nối. Đổi lúc nào cũng được.' },
+    { at: '#aiModel', t: 'Chọn AI sẽ làm', d: 'Claude, ChatGPT hoặc Gemini, cái nào bạn đã kết nối. Đổi lúc nào cũng được.' },
     { at: '#aiGo', t: 'Bấm Tạo slide', d: 'App mở trình sửa và AI bắt đầu làm. Xong thì bạn sửa bằng tay (kéo thả, đổi chữ, đổi ảnh) hoặc nói với trợ lý ở cột bên phải, ví dụ “đổi slide 3 thành biểu đồ cột”.' },
     { at: '#drop', t: 'Đã có sẵn bộ slide?', d: 'Kéo thả thư mục hoặc file .zip vào đây để mở, không cần AI.' },
     { at: '.rail', t: 'Slides và Videos của bạn', d: 'Mọi bộ slide và video đã làm đều nằm ở đây. Bấm vào để mở lại.' },

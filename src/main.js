@@ -12,6 +12,7 @@ const { AiService } = require('./ai/service');
 const { ask } = require('./ai/ask');
 const { VideoService } = require('./video/service');
 const { Blaze } = require('./video/blaze');
+const { Gamma } = require('./gamma');
 const { library, trash } = require('./lib/library');
 const { pickDisplays } = require('./lib/displays');
 const { keyAction } = require('./lib/keys');
@@ -553,6 +554,9 @@ ipcMain.handle('export', ed(async kind => {
 ipcMain.handle('export:stop', () => { if (exporting) exporting.abort(); });
 ipcMain.handle('export:show', (_e, p) => { if (typeof p === 'string' && Object.values(EXT).includes(path.extname(p).slice(1))) shell.showItemInFolder(p); });
 ipcMain.handle('video', ed((name, args) => videos.api(name, args)));
+// ───────────────────────── Gamma (thử): tạo slide bằng API Gamma ─────────────────────────
+let gamma = null;
+const gammaOf = () => gamma || (gamma = new Gamma({ dataDir: app.getPath(OFF ? 'temp' : 'userData'), outDir: path.join(decksDir(), 'gamma') }));
 ipcMain.handle('video:save', ed(async id => {
   const m = videos.meta(id), src = videos.file(id, 'video.mp4');
   if (!src) throw new Error('Video chưa xong');

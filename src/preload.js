@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('hp', {
   ai: (name, ...args) => ipcRenderer.invoke('ai', name, args),
   video: (name, ...args) => ipcRenderer.invoke('video', name, args),
   saveVideo: id => ipcRenderer.invoke('video:save', id),
+  gamma: (name, arg) => ipcRenderer.invoke('gamma', name, [arg]),
   mediaUrl: (id, f) => `/media/${id}/${f}`,
   exportFile: kind => ipcRenderer.invoke('export', kind),
   exportStop: () => ipcRenderer.invoke('export:stop'),
