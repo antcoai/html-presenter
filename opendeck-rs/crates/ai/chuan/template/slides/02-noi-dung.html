@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nội dung trình bày</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .left{position:absolute;left:140px;top:150px;width:560px}
+  .left .h1{font-size:76px;margin-top:26px}
+  .left .lead{font-size:24px;margin-top:26px}
+  .list{position:absolute;left:820px;right:140px;top:130px;bottom:140px;display:flex;flex-direction:column;justify-content:space-between}
+  .it{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:20px;padding:22px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+  .it:last-child{border-bottom:0}
+  .it .n{font-size:60px;font-weight:800;color:transparent;-webkit-text-stroke:1.5px rgba(127,220,193,.65);font-variant-numeric:tabular-nums}
+  .it .t{font-size:32px;font-weight:700;color:#fff;line-height:1.25}
+  .it .s{font-size:19px;color:rgba(255,255,255,.55);margin-top:6px}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage dark">
+  <div class="left">
+    <div class="kicker" style="position:static" data-a="up">Nội dung</div>
+    <h2 class="h1" data-a="up" style="--d:1">Nội dung<br><em>trình bày</em></h2>
+    <p class="lead" data-a="up" style="--d:3">Một câu tóm tắt cả bài: nói gì, cho ai, để quyết định điều gì.</p>
+  </div>
+  <div class="list">
+    <div class="it" data-a="left" style="--d:2"><div class="n">01</div><div><div class="t">Phần thứ nhất</div><div class="s">Mô tả ngắn phần thứ nhất</div></div></div>
+    <div class="it" data-a="left" style="--d:4"><div class="n">02</div><div><div class="t">Phần thứ hai</div><div class="s">Mô tả ngắn phần thứ hai</div></div></div>
+    <div class="it" data-a="left" style="--d:6"><div class="n">03</div><div><div class="t">Phần thứ ba</div><div class="s">Mô tả ngắn phần thứ ba</div></div></div>
+    <div class="it" data-a="left" style="--d:8"><div class="n">04</div><div><div class="t">Đề xuất</div><div class="s">Việc cần quyết định hôm nay</div></div></div>
+  </div>
+</section></div>
+</body>
+</html>
