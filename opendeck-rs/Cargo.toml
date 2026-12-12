@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/deck-mini", "crates/bridge"]
+members = ["crates/deck-mini", "crates/bridge", "spike/iced-view"]
 
 [workspace.package]
 edition = "2021"
