@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ảnh màn hình + chú thích</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+.ph{position:absolute;border-radius:var(--r);background:linear-gradient(135deg,var(--mint-soft),var(--sky-soft));display:grid;place-items:center;color:var(--muted);font-size:20px;font-weight:600;overflow:hidden}
+.ph::after{content:"Ảnh"}
+.browser{position:absolute;left:520px;right:140px;top:300px;height:640px}.browser .scr{height:calc(100% - 38px);position:relative}.browser .ph{inset:0;border-radius:0}.l{position:absolute;left:140px;top:330px;width:330px}.l .h2{font-size:48px}.l p{font-size:21px;color:var(--body);line-height:1.5;margin-top:20px}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Màn hình</div>
+  <div class="l"><h2 class="h2" data-a="up">Tạo báo cáo trong 3 bước</h2><p data-a="up" style="--d:1">Chỉ vào đúng chỗ người dùng cần bấm.</p></div>
+  <div class="browser" data-a="tilt" style="--d:1"><div class="bar"><i></i><i></i><i></i><span>app.example.vn</span></div><div class="scr"><div class="ph"></div></div></div>
+  <div class="callout" data-a="pop" style="left:600px;top:420px;--d:4"><div class="ico sm c-mint"><i data-i="check"></i></div><div>1. Chọn mẫu<small>Có sẵn 20 mẫu</small></div></div>
+  <div class="callout" data-a="pop" style="left:1180px;top:600px;--d:5"><div class="ico sm c-clay"><i data-i="edit"></i></div><div>2. Điền số liệu<small>Tự kiểm tra lỗi</small></div></div>
+  <div class="callout" data-a="pop" style="left:900px;top:820px;--d:6"><div class="ico sm c-sky"><i data-i="file"></i></div><div>3. Xuất PDF<small>Một chạm</small></div></div>
+</section></div>
+</body>
+</html>

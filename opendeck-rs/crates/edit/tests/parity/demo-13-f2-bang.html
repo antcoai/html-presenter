@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bảng</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+.ph{position:absolute;border-radius:var(--r);background:linear-gradient(135deg,var(--mint-soft),var(--sky-soft));display:grid;place-items:center;color:var(--muted);font-size:20px;font-weight:600;overflow:hidden}
+.ph::after{content:"Ảnh"}
+table{position:absolute;left:140px;right:140px;top:340px;width:1640px;border-collapse:separate;border-spacing:0;font-size:22px}th{text-align:left;font-size:17px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 24px 16px;border-bottom:2px solid var(--ink)}td{padding:22px 24px;border-bottom:1px solid var(--line);color:var(--body)}td:first-child{font-weight:700;color:var(--ink)}tr.hl td{background:var(--mint-soft)}tr.hl td:first-child{box-shadow:inset 4px 0 var(--mint)}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Đề xuất</div>
+  <div class="head">
+    <h2 class="h2" data-a="up">Phương án B <em>cân bằng nhất</em></h2>
+  </div>
+  <table data-a="up" style="--d:1"><tr><th>Phương án</th><th>Chi phí</th><th>Thời gian</th><th>Rủi ro</th><th>Đơn vị chủ trì</th></tr>
+  <tr><td>A. Giữ nguyên</td><td>0</td><td>—</td><td>Cao</td><td>—</td></tr>
+  <tr class="hl"><td>B. Nâng cấp từng phần</td><td>1,2 tỷ</td><td>6 tháng</td><td>Thấp</td><td>Phòng CNTT</td></tr>
+  <tr><td>C. Làm mới toàn bộ</td><td>3,5 tỷ</td><td>14 tháng</td><td>Trung bình</td><td>Thuê ngoài</td></tr></table>
+</section></div>
+</body>
+</html>
