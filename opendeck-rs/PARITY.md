@@ -34,7 +34,7 @@ Nguồn: `src/` của bản Electron (nhánh chính). Đánh dấu [x] khi bản
 - [ ] Tab Slide (nhân bản, xoá, kéo đổi thứ tự, Slide mới), tab Thành phần (Chữ, Ảnh, thư viện component) _(phía app xong; khung sửa trên slide đang ghép)_
 - [ ] Khung sửa: chọn, chọn nhiều, kéo, đổi cỡ, sửa chữ tại chỗ, căn hít, đường gióng _(đang ghép từ nhánh rs-editor)_
 - [ ] Thuộc tính: vị trí/kích thước, chữ, nền & viền, ảnh, component, nâng cao; chuyển động (xuất hiện, nhảy số, lặp); nhóm; khối dùng chung; thuộc tính slide (tiêu đề, chuyển cảnh, nền tối, chân trang, màu nền); tên bài _(đang ghép từ nhánh rs-editor)_
-- [x] Lời đọc · ghi chú tự lưu; hoàn tác/làm lại; phím tắt; Xem hiệu ứng (P)
+- [ ] Lời đọc · ghi chú tự lưu; hoàn tác/làm lại; phím tắt; Xem hiệu ứng (P) _(lời đọc tự lưu, hoàn tác/làm lại xong; Xem hiệu ứng nằm trong khung sửa đang ghép)_
 
 ## F. AI (crate `ai`, `gamma`)
 - [x] Claude CLI / Codex CLI / Gemini API, cài CLI, đăng nhập mã thiết bị, khoá API, nhiều tài khoản, mô hình mặc định
