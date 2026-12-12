@@ -2,6 +2,7 @@
 //! Giao diện gốc bằng Iced; slide hiển thị trong webview của hệ điều hành (wry).
 
 mod app;
+mod jobs;
 mod layout;
 mod library;
 mod monitors;

@@ -7,7 +7,7 @@ BIN=$1 DECK=$2 OUT=$3; mkdir -p "$OUT/home/decks"
 cp -r "$DECK" "$OUT/home/decks/" 2>/dev/null
 OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" | while read -r a b rest; do
   echo "$a $b $rest"
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|show|timerpop|grid|black|end)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|timerpop|grid|black|end)$ ]]; then
     ffmpeg -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

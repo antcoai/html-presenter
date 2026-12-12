@@ -2,7 +2,7 @@
 
 use super::icons as ic;
 use super::style::*;
-use crate::app::{App, Menu, Msg, Page};
+use crate::app::{App, Menu, Msg, Page, XState};
 use crate::layout::{HEADER, RAIL};
 use iced::widget::{button, column, container, mouse_area, row, stack, text, tooltip, Column, Space};
 use iced::{Alignment, Element, Length, Padding};
@@ -88,9 +88,9 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Soon("Hướng dẫn sử dụng")),
         ]),
         Menu::Export => (395.0, column![
-            item(None, "PDF", Some("In, gửi đi"), Msg::Soon("Xuất PDF")),
-            item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Soon("Xuất PowerPoint")),
-            item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Soon("Xuất HTML")),
+            item(None, "PDF", Some("In, gửi đi"), Msg::Export(export::Kind::Pdf)),
+            item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Export(export::Kind::Pptx)),
+            item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Export(export::Kind::Html)),
         ]),
         Menu::Add => {
             let mut c = column![container(text("Mở bộ slide có sẵn").size(12).font(SEMI).color(MUTED2)).padding([6, 10])];
@@ -113,4 +113,24 @@ pub fn toast_layer(a: &App) -> Option<Element<'_, Msg>> {
     let (t, _) = a.toast.as_ref()?;
     Some(container(container(text(t.clone()).size(13).color(iced::Color::WHITE)).padding([9, 16]).style(panel(INK, 10.0, None)))
         .width(Length::Fill).height(Length::Fill).align_x(Alignment::Center).align_y(Alignment::End).padding(28).into())
+}
+
+/// Bảng tiến độ xuất file, góc phải dưới (export.js `.xp`).
+pub fn export_layer(a: &App) -> Option<Element<'_, Msg>> {
+    let x = a.export.as_ref()?;
+    let act = |t: &'static str, m: Msg| button(text(t).size(13.5).font(MEDIUM)).padding([6, 13]).on_press(m)
+        .style(|_, s| button::Style { background: Some(if matches!(s, button::Status::Hovered | button::Status::Pressed) { rgb(0xe6e7e7) } else { HOV }.into()), text_color: INK, border: iced::border::rounded(999), ..Default::default() });
+    let acts: Element<Msg> = match &x.state {
+        XState::Running => row![act("Dừng", Msg::ExportStop)].into(),
+        XState::Failed => row![act("Thử lại", Msg::Export(x.kind)), act("Đóng", Msg::ExportClose)].spacing(6).into(),
+        XState::Done(p) => row![act("Mở thư mục", Msg::ExportShow(p.clone())), act("Đóng", Msg::ExportClose)].spacing(6).into(),
+    };
+    let mut c = column![text(x.text.clone()).size(14).color(INK)].spacing(10);
+    if let Some(part) = x.part {
+        c = c.push(iced::widget::progress_bar(0.0..=1.0, part).girth(5).style(|_| iced::widget::progress_bar::Style {
+            background: HOV.into(), bar: INK.into(), border: iced::border::rounded(3) }));
+    }
+    c = c.push(container(acts).width(Length::Fill).align_x(Alignment::End));
+    let card = container(c).width(320).padding([14, 16]).style(pop(iced::Color::WHITE, HAIR));
+    Some(container(card).width(Length::Fill).height(Length::Fill).align_x(Alignment::End).align_y(Alignment::End).padding(Padding { right: 18.0, bottom: 44.0, top: 0.0, left: 0.0 }).into())
 }

@@ -11,6 +11,9 @@ deck = { path = "../deck" }
 present = { path = "../present" }
 iced = { version = "0.14", features = ["tokio", "image", "svg"] }
 open = "5"
+capture = { path = "../capture" }
+export = { path = "../export" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
 wry = "0.58"
 serde_json.workspace = true
 directories = "6"

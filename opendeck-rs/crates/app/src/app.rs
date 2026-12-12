@@ -5,6 +5,7 @@ use crate::library::{self, DeckItem, VideoItem};
 use crate::prefs::{Dirs, Prefs, RecentItem};
 use crate::web::{self, Slot};
 use crate::monitors;
+use crate::jobs;
 use deck::Deck;
 use iced::widget::{image, text_editor};
 use iced::{keyboard, window, Size, Subscription, Task};
@@ -24,6 +25,20 @@ pub enum Menu { File, Export, Add, Ai }
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PPop { Timer, Engage, Remote, Display }
+
+/// Bảng nhỏ góc phải khi xuất file (export.js).
+pub struct ExportPanel {
+    pub kind: export::Kind,
+    pub text: String,
+    /// tiến độ 0..1; None = không có thanh
+    pub part: Option<f32>,
+    pub state: XState,
+    pub shown_at: Instant,
+}
+#[derive(Clone, PartialEq)]
+pub enum XState { Running, Failed, Done(PathBuf) }
+
+pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML" } }
 
 pub struct Showing {
     pub show: Show,
@@ -74,6 +89,13 @@ pub struct App {
     pub ai_text: text_editor::Content,
     pub ai_files: Vec<PathBuf>,
     pub notes_size: f32,
+    pub export: Option<ExportPanel>,
+    export_cancel: Option<capture::Cancel>,
+    thumb_gen: u64,
+    thumb_cancel: Option<capture::Cancel>,
+    thumb_error_shown: bool,
+    jobs_tx: mpsc::Sender<jobs::Event>,
+    jobs_rx: mpsc::Receiver<jobs::Event>,
     main_ready: bool,
     /// hệ số phóng của từng cửa sổ (Iced vẽ theo px logic, webview đặt theo px vật lý)
     scales: HashMap<window::Id, f32>,
@@ -126,6 +148,12 @@ pub enum Msg {
     TimerCustomSet,
     NotesSize(f32),
     SetDisplay(Option<String>),
+    // xuất file
+    Export(export::Kind),
+    ExportTo(export::Kind, Option<PathBuf>),
+    ExportStop,
+    ExportClose,
+    ExportShow(PathBuf),
 }
 
 /// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
@@ -159,6 +187,7 @@ impl App {
         let dirs = Dirs::detect();
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
         let (tx, rx) = mpsc::channel();
+        let (jobs_tx, jobs_rx) = mpsc::channel();
         let size = Size::new(1280.0, 820.0);
         let (main, open) = window::open(window::Settings {
             size, min_size: Some(Size::new(900.0, 600.0)), exit_on_close_request: false,
@@ -173,7 +202,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -297,6 +326,7 @@ impl App {
                 let d = Arc::new(d);
                 *self.current.write().unwrap() = Some(d.clone());
                 self.thumbs = vec![None; d.slides.len()];
+                self.start_thumbs(&d);
                 self.deck = Some(d);
                 self.deck_path = Some(p);
                 self.idx = 0;
@@ -314,6 +344,48 @@ impl App {
                 Task::batch(t)
             }
             Err(e) => { self.error = Some(format!("Không mở được {}: {e}", p.display())); self.page = Page::Start; Task::none() }
+        }
+    }
+
+    /// Ảnh thu nhỏ: lấy từ đệm, còn thiếu thì chụp nền bằng Chrome ẩn.
+    fn start_thumbs(&mut self, d: &Arc<deck::Deck>) {
+        if let Some(c) = self.thumb_cancel.take() { c.cancel() }
+        self.thumb_gen += 1;
+        let cache = self.dirs.cache.clone();
+        let mut missing = vec![];
+        for i in 0..d.slides.len() {
+            match jobs::thumb_path(&cache, d, i).filter(|p| p.is_file()) {
+                Some(p) => self.thumbs[i] = Some(image::Handle::from_path(p)),
+                None => missing.push(i),
+            }
+        }
+        if std::env::var_os("OPENDECK_NO_THUMBS").is_some() { return }
+        self.thumb_cancel = Some(jobs::thumbnails(self.thumb_gen, d.clone(), cache, missing, self.jobs_tx.clone()));
+    }
+
+    fn job_event(&mut self, e: jobs::Event) {
+        match e {
+            jobs::Event::Thumb(g, i, b) if g == self.thumb_gen => { if let Some(t) = self.thumbs.get_mut(i) { *t = Some(image::Handle::from_bytes(b)) } }
+            jobs::Event::ThumbError(g, e) if g == self.thumb_gen => {
+                eprintln!("Ảnh thu nhỏ: {e}");
+                if !self.thumb_error_shown { self.thumb_error_shown = true; self.toast(format!("Không làm được ảnh thu nhỏ: {e}")) }
+            }
+            jobs::Event::ExportProgress(k, done, total) => {
+                if let Some(x) = self.export.as_mut().filter(|x| x.state == XState::Running) {
+                    x.text = format!("Đang xuất {}…  {done}/{total} slide", kind_name(k));
+                    x.part = Some(if total > 0 { done as f32 / total as f32 } else { 0.0 });
+                }
+            }
+            jobs::Event::ExportDone(k, r) => {
+                self.export_cancel = None;
+                let (text, state) = match r {
+                    Ok(p) => (format!("Đã xuất xong: {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), XState::Done(p)),
+                    Err(e) if e == "Đã dừng" => ("Đã dừng xuất.".into(), XState::Failed),
+                    Err(e) => (format!("Không xuất được: {e}"), XState::Failed),
+                };
+                self.export = Some(ExportPanel { kind: k, text, part: None, state, shown_at: Instant::now() });
+            }
+            _ => {}
         }
     }
 
@@ -499,6 +571,35 @@ impl App {
                 Task::batch([self.show_cmd(Cmd::TimerTarget(m * 60)), self.sync()])
             }
             Msg::NotesSize(d) => { self.notes_size = (self.notes_size + d).clamp(14.0, 48.0); self.prefs.set_notes_size(self.notes_size); self.save_prefs(); Task::none() }
+            Msg::Export(k) => {
+                self.menu = None;
+                if self.export.as_ref().is_some_and(|x| x.state == XState::Running) { return self.sync() }
+                let Some(d) = self.deck.clone() else { return self.sync() };
+                self.export = Some(ExportPanel { kind: k, text: "Chọn nơi lưu…".into(), part: Some(0.0), state: XState::Running, shown_at: Instant::now() });
+                let name = export::file_name(&d, k);
+                let dir = directories::UserDirs::new().and_then(|u| u.download_dir().map(|p| p.to_path_buf()));
+                let ext = k.ext();
+                Task::batch([self.sync(), Task::perform(async move {
+                    let mut f = rfd::AsyncFileDialog::new().set_title("Xuất ra file").set_file_name(name).add_filter(ext.to_uppercase(), &[ext]);
+                    if let Some(d) = dir { f = f.set_directory(d) }
+                    f.save_file().await.map(|h| h.path().to_path_buf())
+                }, move |p| Msg::ExportTo(k, p))])
+            }
+            Msg::ExportTo(_, None) => { self.export = None; Task::none() }
+            Msg::ExportTo(k, Some(p)) => {
+                let Some(d) = self.deck.clone() else { self.export = None; return Task::none() };
+                let total = d.slides.len();
+                self.export = Some(ExportPanel { kind: k, text: format!("Đang xuất {}…  0/{total} slide", kind_name(k)), part: Some(0.0), state: XState::Running, shown_at: Instant::now() });
+                self.export_cancel = Some(jobs::export(k, d, p, self.jobs_tx.clone()));
+                Task::none()
+            }
+            Msg::ExportStop => { if let Some(c) = &self.export_cancel { c.cancel() } else { self.export = None } Task::none() }
+            Msg::ExportClose => { self.export = None; Task::none() }
+            Msg::ExportShow(p) => {
+                let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or(p);
+                if let Err(e) = open::that_detached(&dir) { self.toast(format!("Không mở được thư mục: {e}")) }
+                Task::none()
+            }
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
@@ -520,6 +621,9 @@ impl App {
         while gtk::events_pending() { gtk::main_iteration_do(false); }
         let mut t = vec![];
         while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
+        while let Ok(e) = self.jobs_rx.try_recv() { self.job_event(e); }
+        // "Đã xuất xong" tự đóng sau 12 giây
+        if self.export.as_ref().is_some_and(|x| matches!(x.state, XState::Done(_)) && x.shown_at.elapsed() > Duration::from_secs(12)) { self.export = None }
         if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(3200)) { self.toast = None }
         // số đang gõ tự bỏ sau 2,5 giây
         if let Some(s) = self.showing.as_mut() {
@@ -532,26 +636,35 @@ impl App {
     /// OPENDECK_SELFTEST=<gói>: chạy kịch bản và in mốc "MARK <tên>" để script bên ngoài chụp màn hình.
     fn selftest_step(&mut self, n: u32) -> Task<Msg> {
         let mark = |s: &str| { use std::io::Write; println!("MARK {s}"); let _ = std::io::stdout().flush(); };
+        // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
             120 => { mark("home"); Task::none() }
-            140 => self.update(Msg::Page(Page::Videos)),
-            180 => { mark("videos"); Task::none() }
-            200 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); self.update(Msg::Open(p.into())) }
-            280 => self.update(Msg::Select(3)),
-            360 => { mark("deck"); self.update(Msg::Menu(Some(Menu::Export))) }
-            400 => { mark("menu"); self.update(Msg::Menu(None)) }
-            420 => self.update(Msg::Start(3)),
-            560 => { mark("show"); self.key("ArrowRight", false) }
-            640 => { mark(&format!("idx {}", self.showing.as_ref().map(|s| s.show.index).unwrap_or(99))); self.update(Msg::PPop(Some(PPop::Timer))) }
-            700 => { mark("timerpop"); self.update(Msg::PPop(None)) }
-            720 => self.key("g", false),
-            780 => { mark("grid"); self.key("Escape", false) }
-            800 => self.key("b", false),
-            860 => { mark("black"); self.key("b", false) }
-            870 => self.key("End", false),
-            930 => self.key("ArrowRight", false),
-            990 => { mark("end"); self.key("Escape", false) }
-            1060 => { mark(&format!("ended {}", self.showing.is_none())); self.update(Msg::CloseRequested(self.main)) }
+            160 => self.update(Msg::Page(Page::Videos)),
+            200 => { mark("videos"); Task::none() }
+            240 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); self.update(Msg::Open(p.into())) }
+            300 => self.update(Msg::Select(3)),
+            520 => { mark(&format!("thumbs {}/{}", self.thumbs.iter().filter(|t| t.is_some()).count(), self.thumbs.len())); mark("deck"); Task::none() }
+            560 => self.update(Msg::Menu(Some(Menu::Export))),
+            600 => { mark("menu"); Task::none() }
+            640 => {
+                let out = std::path::PathBuf::from(std::env::var("OPENDECK_HOME").unwrap_or_default()).join("xuat.html");
+                Task::batch([self.update(Msg::Menu(None)), self.update(Msg::ExportTo(export::Kind::Html, Some(out)))])
+            }
+            700 => { mark(&format!("export {}", self.export.as_ref().map(|x| x.text.clone()).unwrap_or_default())); mark("exportpanel"); Task::none() }
+            740 => Task::batch([self.update(Msg::ExportClose), self.update(Msg::Start(3))]),
+            860 => self.key("ArrowRight", false),
+            920 => { mark("show"); mark(&format!("idx {}", self.showing.as_ref().map(|s| s.show.index).unwrap_or(99))); Task::none() }
+            960 => self.update(Msg::PPop(Some(PPop::Timer))),
+            1000 => { mark("timerpop"); Task::none() }
+            1040 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
+            1080 => { mark("grid"); Task::none() }
+            1120 => Task::batch([self.key("Escape", false), self.key("b", false)]),
+            1170 => { mark("black"); Task::none() }
+            1210 => Task::batch([self.key("b", false), self.key("End", false)]),
+            1260 => self.key("ArrowRight", false),
+            1320 => { mark("end"); Task::none() }
+            1360 => self.key("Escape", false),
+            1420 => { mark(&format!("ended {}", self.showing.is_none())); self.update(Msg::CloseRequested(self.main)) }
             _ => Task::none(),
         }
     }

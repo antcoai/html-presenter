@@ -22,6 +22,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     let base = column![shell::header(a), row![shell::rail(a), container(page).width(Length::Fill).height(Length::Fill)]];
     let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(iced::Color::WHITE))];
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
+    if let Some(x) = shell::export_layer(a) { st = st.push(x); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     st.into()
 }

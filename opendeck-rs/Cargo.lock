@@ -4079,14 +4079,17 @@ dependencies = [
 name = "opendeck"
 version = "0.1.0"
 dependencies = [
+ "capture",
  "deck",
  "directories",
+ "export",
  "gtk",
  "iced",
  "open",
  "present",
  "rfd",
  "serde_json",
+ "tokio",
  "wry",
 ]
 
