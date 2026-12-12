@@ -22,7 +22,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         Page::Videos => videos(a),
         _ => slides(a),
     };
-    container(scrollable(container(container(inner).max_width(760)).center_x(Length::Fill).padding([56, 24])).height(Length::Fill))
+    container(scrollable(container(container(inner).max_width(820)).center_x(Length::Fill).padding([56, 24])).height(Length::Fill))
         .width(Length::Fill).height(Length::Fill).style(fill(iced::Color::WHITE)).into()
 }
 
@@ -88,7 +88,7 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
     let picker = ai_picker(a);
     let busy = a.gm.selected && a.gm.busy;
     let go = button(text(if busy { "Gamma đang tạo…" } else { "Tạo slide" }).size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
-    let go = if a.ai_text.text().trim().is_empty() || busy { go } else { go.on_press(Msg::AiGo) };
+    let go = if busy { go } else { go.on_press(Msg::AiGo) };
     let mut bar = row![].spacing(6).align_y(Alignment::Center);
     if !a.gm.selected {
         bar = bar.push(button(row![icon(ic::AICLIP, 16.0, ICO), text("Đính kèm").size(14).color(ICO)].spacing(7).align_y(Alignment::Center)).padding([8, 12]).style(flat_muted).on_press(Msg::AiAttach));
@@ -123,7 +123,7 @@ fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
 }
 
 fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
-    let badge = container(text(if d.zip { "ZIP" } else { "HTML" }).size(10).font(BOLD).color(BLUE)).padding([4, 6]).style(panel(BLUE_SOFT, 6.0, None));
+    let badge = container(text(if d.zip { "ZIP" } else { "HTML" }).size(11).font(BOLD).color(BLUE)).center_x(38).center_y(28).style(panel(BLUE_SOFT, 4.0, None));
     let sub = if d.missing { "Không còn trên máy".to_string() } else if d.at > 0 { format!("Sửa lần cuối {}", when(d.at)) } else { String::new() };
     let asking = a.confirm_remove.as_ref() == Some(&d.path);
     let right: Element<Msg> = if asking {
@@ -135,7 +135,10 @@ fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
     } else {
         row![
             text(format!("{} slide", d.count)).size(13).color(MUTED2),
-            button(text("×").size(16).color(MUTED2)).padding([0, 8]).style(flat).on_press(Msg::AskRemove(Some(d.path.clone()))),
+            // .recent .x: chỉ hiện khi rê chuột lên dòng
+            if a.hover_deck.as_ref() == Some(&d.path) {
+                Element::from(button(text("×").size(16).color(MUTED2)).padding([2, 9]).style(flat).on_press(Msg::AskRemove(Some(d.path.clone()))))
+            } else { Space::new().width(30).into() },
         ].spacing(8).align_y(Alignment::Center).into()
     };
     let body = row![
@@ -143,9 +146,10 @@ fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
         column![text(d.title.clone()).size(14).font(SEMI).color(if d.missing { MUTED2 } else { INK }), text(sub).size(12).color(MUTED2)].spacing(2),
         Space::new().width(Length::Fill),
         right,
-    ].spacing(12).align_y(Alignment::Center);
-    let b = button(body).width(Length::Fill).padding([10, 16]).style(row_item);
-    if d.missing { b.into() } else { b.on_press(Msg::Open(d.path.clone())).into() }
+    ].spacing(14).align_y(Alignment::Center);
+    let b = button(body).width(Length::Fill).padding([12, 16]).style(row_item);
+    let b: Element<Msg> = if d.missing { b.into() } else { b.on_press(Msg::Open(d.path.clone())).into() };
+    mouse_area(b).on_enter(Msg::HoverDeck(Some(d.path.clone()))).on_exit(Msg::HoverDeck(None)).into()
 }
 
 fn slides(a: &App) -> Element<'_, Msg> {
@@ -170,7 +174,7 @@ fn slides(a: &App) -> Element<'_, Msg> {
             if i > 0 { list = list.push(container(Space::new()).height(1).width(Length::Fill).style(fill(LINE))); }
             list = list.push(deck_row(a, d));
         }
-        col = col.push(container(list).clip(true).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));
+        col = col.push(container(list).padding(1).clip(true).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));
     }
     col = col.push(Space::new().height(18));
     col = col.push(button(row![text(if a.spec_open { "▾" } else { "▸" }).size(12).color(ICO), text("Chuẩn gói slide").size(14).color(ICO)].spacing(6)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::SpecToggle));

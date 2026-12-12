@@ -25,14 +25,14 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let mut body = row![];
     if a.side {
         let sw = layout::side(a.size.width);
-        let tw = sw - 24.0 - 30.0;
-        let mut list = Column::new().spacing(14).padding(iced::Padding { top: 18.0, right: 14.0, bottom: 18.0, left: 10.0 });
+        let tw = sw - 65.0; // .list 8+12, .it2 4+4, số 20, khe 6, thanh cuộn
+        let mut list = Column::new().spacing(10).padding(iced::Padding { top: 18.0, right: 16.0, bottom: 20.0, left: 12.0 });
         for i in 0..d.slides.len() {
             let sel = i == a.idx;
             list = list.push(row![
-                container(text(format!("{}", i + 1)).size(13).font(if sel { BOLD } else { UI }).color(if sel { BLUE } else { MUTED })).width(22).align_x(Alignment::End),
+                container(text(format!("{}", i + 1)).size(13).font(if sel { BOLD } else { UI }).color(if sel { BLUE } else { MUTED })).width(20).align_x(Alignment::End),
                 button(thumb_face(a, i, tw, false)).padding(1).style(thumb(sel)).on_press(Msg::Select(i)),
-            ].spacing(8));
+            ].spacing(6));
         }
         body = body.push(row![
             container(scrollable(list).height(Length::Fill)).width(sw - 1.0).height(Length::Fill).style(fill(BG)),

@@ -137,20 +137,33 @@ fn right(a: &App, rw: f32, nh: f32) -> Element<'_, Msg> {
     ].width(rw).into()
 }
 
+pub const STRIP_ID: &str = "p-strip";
+pub const GRID_ID: &str = "p-grid";
+
+/// Bề ngang một ô lưới và chiều cao một hàng (ảnh + chú thích + khe).
+pub fn grid_cell(a: &App) -> (f32, f32) {
+    let cols = 5.0;
+    let w = ((a.size.width - 2.0 * 36.0 - (cols - 1.0) * 16.0) / cols).max(120.0);
+    (w, (w - 4.0) / a.ratio() + 4.0 + 6.0 + 18.0 + 16.0)
+}
+
 fn strip(a: &App) -> Element<'_, Msg> {
     let s = &a.showing.as_ref().unwrap().show;
     let h = layout::STRIP_THUMB_H - 4.0;
     let w = h * a.ratio();
     let mut r = Row::new().spacing(12).padding(iced::Padding { top: 12.0, right: 18.0, bottom: 12.0, left: 18.0 });
     for i in 0..s.total {
-        let badge = container(text(format!("{}", i + 1)).size(11).font(BOLD).color(if i == s.index { Color::WHITE } else { P_TXT }))
-            .padding([1, 6]).style(panel(if i == s.index { BLUE } else { rgba(0x000000, 0.7) }, 4.0, None));
-        let face = stack![thumb_face(a, i, w, true), container(badge).width(w).height(h).align_y(Alignment::End).padding(5)];
-        r = r.push(button(face).padding(0).style(p_thumb(i == s.index)).on_press(Msg::Show(Cmd::Goto(i))));
+        // .th: nhãn số nền đen; slide khác mờ (opacity .72), rê chuột thì rõ; slide đang chiếu viền xanh
+        let cur = i == s.index;
+        let badge = container(text(format!("{}", i + 1)).size(11).font(BOLD).color(P_TXT)).padding([1, 6]).style(panel(rgba(0x000000, 0.72), 4.0, None));
+        let mut face = stack![thumb_face(a, i, w, true), container(badge).width(w).height(h).align_y(Alignment::End).padding(5)];
+        if !cur && a.hover_strip != Some(i) { face = face.push(container(Space::new()).width(w).height(h).style(fill(rgba(0x1b1b1b, 0.28)))); }
+        let b = button(face).padding(0).style(p_thumb(cur)).on_press(Msg::Show(Cmd::Goto(i)));
+        r = r.push(mouse_area(b).on_enter(Msg::HoverStrip(Some(i))).on_exit(Msg::HoverStrip(None)));
     }
     column![
         container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE)),
-        container(scrollable(r).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(6).scroller_width(6)))).height(P_STRIP - 1.0).width(Length::Fill).style(fill(P_BAR)),
+        container(scrollable(r).id(STRIP_ID).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(6).scroller_width(6)))).height(P_STRIP - 1.0).width(Length::Fill).style(fill(P_BAR)),
     ].into()
 }
 
@@ -165,7 +178,11 @@ fn grid(a: &App) -> Element<'_, Msg> {
             let title = a.deck.as_ref().map(|d| d.slides[i].title.clone()).unwrap_or_default();
             r = r.push(column![
                 button(thumb_face(a, i, w - 4.0, true)).padding(0).style(p_thumb(i == s.index)).on_press(Msg::Show(Cmd::Goto(i))),
-                text(format!("{}. {}", i + 1, title)).size(13).color(if i == s.index { P_TXT } else { P_MUT }),
+                // .cap: số đậm sáng, tên mờ
+                iced::widget::rich_text([
+                    iced::widget::span(format!("{}  ", i + 1)).font(BOLD).color(P_TXT),
+                    iced::widget::span(title).color(P_MUT),
+                ]).size(12).on_link_click(|_: ()| Msg::Ignore),
             ].spacing(6).width(w));
         }
         g = g.push(r);
@@ -173,7 +190,7 @@ fn grid(a: &App) -> Element<'_, Msg> {
     container(column![
         row![text("Tất cả slide").size(20).font(SEMI).color(P_TXT), Space::new().width(Length::Fill),
             button(text("Đóng (Esc)").size(14)).padding([7, 14]).style(p_tb).on_press(Msg::Show(Cmd::Grid))].align_y(Alignment::Center),
-        scrollable(g).height(Length::Fill),
+        scrollable(g).id(GRID_ID).height(Length::Fill),
     ].spacing(20)).padding(36).width(Length::Fill).height(Length::Fill).style(fill(rgba(0x141414, 0.97))).into()
 }
 

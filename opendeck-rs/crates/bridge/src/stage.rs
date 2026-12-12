@@ -246,6 +246,23 @@ fn fit() {
             let p = st.o.pad.min(cw / 4.0).min(ch / 4.0);
             let t = fit_transform(st.o.w, st.o.h, cw - 2.0 * p, ch - 2.0 * p);
             set_style(&s, "transform", &format!("translate({p}px, {p}px) {t}"));
+            // màn người trình bày: lớp "Màn chiếu đang đen…" chỉ phủ đúng khung slide (#curCover)
+            let presenter = doc().body().is_some_and(|b| b.class_list().contains("presenter"));
+            if let Some(m) = doc().get_element_by_id("msg").map(|e| e.unchecked_into::<HtmlElement>()) {
+                if presenter {
+                    let (aw, ah) = (cw - 2.0 * p, ch - 2.0 * p);
+                    let k = (aw / st.o.w).min(ah / st.o.h);
+                    let (sw, sh) = (st.o.w * k, st.o.h * k);
+                    set_style(&m, "inset", "auto");
+                    set_style(&m, "left", &format!("{}px", p + (aw - sw) / 2.0));
+                    set_style(&m, "top", &format!("{}px", p + (ah - sh) / 2.0));
+                    set_style(&m, "width", &format!("{sw}px"));
+                    set_style(&m, "height", &format!("{sh}px"));
+                } else {
+                    for k in ["left", "top", "width", "height"] { let _ = m.style().remove_property(k); }
+                    set_style(&m, "inset", "0");
+                }
+            }
         }
     });
 }

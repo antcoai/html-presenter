@@ -148,6 +148,9 @@ pub struct App {
     pub guide_first: bool,
     /// video đang chờ bấm "Xoá" lần hai
     pub confirm_video: Option<PathBuf>,
+    /// dòng bộ slide đang rê chuột (hiện nút ×)
+    pub hover_deck: Option<PathBuf>,
+    pub hover_strip: Option<usize>,
     pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
@@ -243,6 +246,8 @@ pub enum Msg {
     Gm(Gm),
     Guide(Guide),
     RevealDeck,
+    HoverDeck(Option<PathBuf>),
+    HoverStrip(Option<usize>),
     ReloadDeck,
     // màn sửa slide
     EditOpen,
@@ -329,7 +334,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -391,8 +396,8 @@ impl App {
                 let (cur, next) = layout::presenter(w, h);
                 let calm = self.ppop.is_none() && !sh.grid;
                 let cover = match sh.screen {
-                    Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen — bấm B hoặc → để tiếp tục".to_string()),
-                    Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng — bấm W hoặc → để tiếp tục".into()),
+                    Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
+                    Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
                     Some(Screen::End) => ("end".into(), "Hết slide. Bấm tiếp để thoát.".into()),
                     None => none(),
                 };
@@ -885,6 +890,26 @@ impl App {
             }
         }
         t.push(self.sync());
+        t.push(self.scroll_show());
+        Task::batch(t)
+    }
+
+    /// Giữ slide đang chiếu trong tầm nhìn: dải ảnh dưới đáy (ở giữa) và lưới "Tất cả slide".
+    fn scroll_show(&self) -> Task<Msg> {
+        use iced::widget::operation::{scroll_to, AbsoluteOffset};
+        let Some(s) = &self.showing else { return Task::none() };
+        let i = s.show.index as f32;
+        let h = layout::STRIP_THUMB_H - 4.0;
+        let w = h * self.ratio();
+        let x = (18.0 + i * (w + 4.0 + 12.0) + w / 2.0 - self.size.width / 2.0).max(0.0);
+        let mut t = vec![scroll_to(crate::ui::presenter::STRIP_ID, AbsoluteOffset { x: Some(x), y: None })];
+        if s.show.grid {
+            let (gw, rowh) = crate::ui::presenter::grid_cell(self);
+            let _ = gw;
+            let row = (s.show.index / 5) as f32;
+            let y = (row * rowh - 80.0).max(0.0);
+            t.push(scroll_to(crate::ui::presenter::GRID_ID, AbsoluteOffset { x: None, y: Some(y) }));
+        }
         Task::batch(t)
     }
 
@@ -1043,6 +1068,7 @@ impl App {
             Msg::AiGo => {
                 self.ai.home_err = None;
                 let t = self.ai_text.text();
+                if t.trim().is_empty() && self.ai_files.is_empty() { return Task::none() }
                 self.ai.files = self.ai_files.iter().filter_map(|p| {
                     let name = p.file_name()?.to_string_lossy().into_owned();
                     let b = std::fs::read(p).ok()?;
@@ -1205,6 +1231,8 @@ impl App {
             }
             Msg::Ac(m) => self.connect_update(m),
             Msg::Gm(m) => self.gamma_update(m),
+            Msg::HoverDeck(p) => { self.hover_deck = p; Task::none() }
+            Msg::HoverStrip(i) => { self.hover_strip = i; Task::none() }
             Msg::RevealDeck => {
                 self.menu = None;
                 if let Some(d) = &self.deck { if let Err(e) = open::that_detached(&d.root) { self.toast(format!("Không mở được thư mục: {e}")) } }

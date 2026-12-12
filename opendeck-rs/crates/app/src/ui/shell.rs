@@ -51,13 +51,12 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     if a.page == Page::Edit && a.deck.is_some() { return edit_header(a) }
     let has = a.deck.is_some();
     let in_deck = a.page == Page::Deck && has;
-    let mut left = row![text("OpenDeck").size(14).font(BOLD).color(INK)].spacing(6).align_y(Alignment::Center);
-    left = left.push(Space::new().width(10));
+    let mut left = row![text("OpenDeck").size(14).font(BOLD).color(INK)].spacing(4).align_y(Alignment::Center);
+    left = left.push(Space::new().width(4));
     if in_deck { left = left.push(icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide))); }
     left = left.push(icon_btn(ic::BAINEW, "Về trang cá nhân", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
     left = left.push(icon_btn(ic::BBACKDECK, "Tới bộ slide đang mở", if has && !in_deck { Some(Msg::Page(Page::Deck)) } else { None }));
     if in_deck {
-        left = left.push(Space::new().width(14));
         left = left.push(menu_btn("Tệp", Msg::Menu(Some(Menu::File)), a.menu == Some(Menu::File)));
         left = left.push(menu_btn("Chỉnh sửa", Msg::EditOpen, false));
         left = left.push(menu_btn("Tạo video", Msg::Soon("Tạo video"), false));
@@ -189,7 +188,7 @@ fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
     ].spacing(10).align_y(Alignment::Center)).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::Gm(crate::app::Gm::Select(true))));
     c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Ac(crate::app::Ac::Open)));
     let avail = a.size.width - RAIL;
-    let left = RAIL + ((avail - 760.0) / 2.0).max(24.0) + 8.0 + 112.0;
+    let left = RAIL + ((avail - 820.0) / 2.0).max(24.0) + 8.0 + 112.0;
     let top = HEADER + 56.0 + 38.0 + 24.0 + 8.0 + 92.0 + 6.0 + 40.0 + if a.error.is_some() { 60.0 } else { 0.0 };
     let boxed = container(c.width(360)).padding(6).style(pop(iced::Color::WHITE, LINE));
     let layer = column![Space::new().height(top), row![Space::new().width(left.min(a.size.width - 370.0).max(8.0)), boxed]];

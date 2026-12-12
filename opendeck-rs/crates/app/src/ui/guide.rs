@@ -26,7 +26,7 @@ pub const STEPS: [Step; 10] = [
 fn target(a: &App, at: &str) -> Option<R> {
     let (w, h) = (a.size.width, a.size.height);
     let avail = w - RAIL;
-    let cw = (avail - 48.0).min(760.0);
+    let cw = (avail - 48.0).min(820.0);
     let left = RAIL + (avail - cw) / 2.0;
     let top = HEADER + 56.0 + 38.0 + 24.0 + if a.error.is_some() { 60.0 } else { 0.0 };
     let bar_y = top + 8.0 + 92.0 + 6.0;
