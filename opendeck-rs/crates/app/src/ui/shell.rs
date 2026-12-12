@@ -111,8 +111,11 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let m = a.menu?;
     let (x, body): (f32, Column<Msg>) = match m {
         Menu::File => (190.0, column![
-            item(Some(ic::BOPEN), "Mở bộ slide…", None, Msg::PickFolder),
+            item(Some(ic::BOPEN), "Mở bộ slide…", Some("Ctrl O"), Msg::PickFolder),
             item(Some(ic::BZIP), "Mở file .zip…", None, Msg::PickFile),
+            sep(),
+            item(None, "Mở thư mục gói", None, Msg::RevealDeck),
+            item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),
             sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::Open)),

@@ -237,6 +237,8 @@ pub enum Msg {
     OpenUrl(String),
     Gm(Gm),
     Guide(Guide),
+    RevealDeck,
+    ReloadDeck,
     // màn sửa slide
     EditOpen,
     EditLeft(LeftTab),
@@ -857,6 +859,28 @@ impl App {
     }
 
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
+    /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
+    fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
+        if self.guide.is_some() || self.ai.conn.open { return None }
+        let showing = self.showing.is_some();
+        let lower = name.to_lowercase();
+        match (ctrl, shift, lower.as_str()) {
+            (true, false, "o") if !showing => Some(self.update(Msg::PickFolder)),
+            (true, false, "r") if !showing && self.deck.is_some() => {
+                let p = self.deck_path.clone().or_else(|| self.prefs.recent().first().map(|r| PathBuf::from(&r.path)))?;
+                Some(self.open(p))
+            }
+            (true, false, "e") if !showing && self.deck.is_some() && self.page != Page::Edit => Some(self.update(Msg::EditOpen)),
+            (true, true, "enter") if self.deck.is_some() && !showing => Some(self.start(0)),
+            (true, false, "enter") if self.deck.is_some() && !showing && self.page != Page::Edit => Some(self.start(self.idx)),
+            (false, _, "f5") if self.deck.is_some() && !showing => Some(self.start(0)),
+            (true, true, "s") if showing => Some(self.show_cmd(present::Cmd::Swap)),
+            (true, false, "z") if self.page == Page::Edit && !showing => Some(self.update(Msg::EditCmd("undo", serde_json::Value::Null))),
+            (true, true, "z") if self.page == Page::Edit && !showing => Some(self.update(Msg::EditCmd("redo", serde_json::Value::Null))),
+            _ => None,
+        }
+    }
+
     fn key(&mut self, name: &str, mods: bool) -> Task<Msg> {
         if self.guide.is_some() {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
@@ -941,7 +965,12 @@ impl App {
             Msg::Closed(_) | Msg::Ignore => Task::none(),
             Msg::Tick => self.tick(),
             Msg::Key(k, mods) => match key_name(&k) {
-                Some(n) => self.key(&n, mods.control() || mods.alt() || mods.logo()),
+                Some(n) => {
+                    // phím tắt của menu ứng dụng (buildMenu trong main.js)
+                    let ctrl = mods.control() || mods.logo();
+                    if let Some(t) = self.app_shortcut(&n, ctrl, mods.shift()) { return t }
+                    self.key(&n, mods.control() || mods.alt() || mods.logo())
+                }
                 None => Task::none(),
             },
             Msg::Dropped(p) | Msg::Open(p) => self.open(p),
@@ -1123,6 +1152,15 @@ impl App {
             }
             Msg::Ac(m) => self.connect_update(m),
             Msg::Gm(m) => self.gamma_update(m),
+            Msg::RevealDeck => {
+                self.menu = None;
+                if let Some(d) = &self.deck { if let Err(e) = open::that_detached(&d.root) { self.toast(format!("Không mở được thư mục: {e}")) } }
+                self.sync()
+            }
+            Msg::ReloadDeck => {
+                self.menu = None;
+                match self.deck_path.clone() { Some(p) => self.open(p), None => self.sync() }
+            }
             Msg::Guide(Guide::Open) => {
                 self.menu = None;
                 self.guide = Some(0);
