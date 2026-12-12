@@ -39,12 +39,12 @@
   const box = $('aiBox');
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; };
 
-  // ───── cột phải: 2 tab. Ô chat nằm trong tab Trợ lý AI, hoặc dưới slide khi ở tab Thuộc tính ─────
+  // ───── cột phải: 2 tab. Ô chat chỉ nằm trong tab Trợ lý AI; dưới slide là khung lời đọc ─────
   function tab(t) {
     document.querySelectorAll('[data-rtab]').forEach(b => b.classList.toggle('on', b.dataset.rtab === t));
     $('inspector').hidden = t !== 'props'; pane.hidden = t !== 'ai';
     localStorage.setItem('hp-rtab', t);
-    if (t === 'ai') pane.append(box); else $('aiDock').append(box);
+    pane.append(box);
     grow();
   }
   document.querySelectorAll('[data-rtab]').forEach(b => { b.onclick = () => (b.dataset.rtab === 'ai' ? showChat() : tab('props')); });
@@ -237,7 +237,7 @@
   $('aiClip').onclick = () => { $('aiPick').value = ''; $('aiPick').click(); };
   $('aiPick').onchange = () => addFiles([...$('aiPick').files]);
   ta.onpaste = e => { const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
-  for (const z of [pane, $('aiDock')]) {
+  for (const z of [pane]) {
     z.ondragover = e => { e.preventDefault(); box.classList.add('drop'); };
     z.ondragleave = () => box.classList.remove('drop');
     z.ondrop = e => { e.preventDefault(); box.classList.remove('drop'); const i = e.dataTransfer.getData('text/x-hp-slide'); if (i !== '') pin(+i); else addFiles([...e.dataTransfer.files]); };

@@ -15,34 +15,35 @@
 <!-- ───── Header theo app ChatGPT: một dải trên cùng; bên dưới là cột biểu tượng và nội dung ───── -->
 <header class="top">
   <div class="hStrip">
-    <div class="hLogo" aria-label="PowerSlide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5" class="lgBg"/><path d="M9.5 8.2v7.6l6.4-3.8z" class="lgFg"/></svg><span>PowerSlide</span></div>
-    <button class="icb" id="bSide" title="Ẩn/hiện cột slide" aria-label="Ẩn/hiện cột slide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button>
+    <div class="hLogo">OpenDeck</div>
+    <button class="icb" data-show="deck" id="bSide" title="Ẩn/hiện cột slide" aria-label="Ẩn/hiện cột slide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button>
     <button class="icb" id="bAiNew" title="Về trang cá nhân" aria-label="Về trang cá nhân" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button class="icb" id="bBackDeck" title="Tới bộ slide đang mở" aria-label="Tới bộ slide đang mở" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-    <div class="menu"><button class="mn" data-menu>Tệp</button><div class="pop">
-      <button class="it" id="bOpen">Mở bộ slide…</button>
-      <button class="it" id="mHome">Trang cá nhân</button>
-      <button class="it" id="mGuide">Hướng dẫn sử dụng</button>
+    <div class="menu" data-show="deck"><button class="mn" data-menu>Tệp</button><div class="pop">
+      <button class="it" id="bOpen"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a1.5 1.5 0 0 1 1.5-1.5H9.5l2 2.5h8A1.5 1.5 0 0 1 21 9.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/></svg>Mở bộ slide…</button>
+      <button class="it" id="mHome"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5h-6v5.5H5.5A1.5 1.5 0 0 1 4 19z"/></svg>Trang chủ</button>
+      <hr><button class="it" id="mGuide"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 0 1 4.6.9c0 1.6-2.3 2-2.3 3.5"/><path d="M12 17h.01"/></svg>Hướng dẫn sử dụng</button>
     </div></div>
     <div hidden><button id="bFromStart" disabled></button><button id="bScreen" disabled><span id="screenLbl"></span></button><div id="screenPop"></div></div>
-    <button class="mn xs" id="bEdit" disabled title="Chỉnh sửa slide">Chỉnh sửa</button>
-    <button class="mn xs" id="bVideo" disabled title="Tạo video có giọng đọc">Tạo video</button>
-    <div class="menu xs" id="mXuat"><button class="mn" data-menu title="Xuất ra file">Xuất</button><div class="pop"><button class="it" data-export="pdf" disabled>PDF<small>in, gửi</small></button><button class="it" data-export="pptx" disabled>PowerPoint<small>.pptx, sửa được chữ</small></button><button class="it" data-export="html" disabled>Một file HTML<small>mở bằng trình duyệt</small></button></div></div>
-    <div class="menu" id="mAdd"><button class="icb ink" id="bAdd" data-menu title="Mở thêm bộ slide" aria-label="Mở thêm bộ slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><div class="pop">
+    <button class="mn xs" data-show="deck" id="bEdit" disabled title="Chỉnh sửa slide">Chỉnh sửa</button>
+    <button class="mn xs" data-show="deck" id="bVideo" disabled title="Tạo video có giọng đọc">Tạo video</button>
+    <div class="menu xs" data-show="deck" id="mXuat"><button class="mn" data-menu title="Xuất ra file">Xuất</button><div class="pop"><button class="it" data-export="pdf" disabled><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/></svg><span class="t">PDF<small>In, gửi đi</small></span></button><button class="it" data-export="pptx" disabled><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M12 16v3.5M8.5 19.5h7"/></svg><span class="t">PowerPoint<small>.pptx, sửa được chữ</small></span></button><button class="it" data-export="html" disabled><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4"/></svg><span class="t">Một file HTML<small>Mở bằng trình duyệt</small></span></button></div></div>
+    <div class="menu" data-show="deck" id="mAdd"><button class="icb ink" id="bAdd" data-menu title="Mở thêm bộ slide" aria-label="Mở thêm bộ slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><div class="pop">
       <div class="h">Mở bộ slide có sẵn</div>
       <div id="addList"></div>
       <hr>
-      <button class="it" id="bAddUp">Tải lên từ máy…</button>
+      <button class="it" id="bAddUp"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 19.5h15"/></svg>Tải lên từ máy…</button>
     </div></div>
-    <div class="acts"><button class="tb primary xs" id="bFromCur" disabled title="Trình chiếu từ slide đang xem (F5: từ đầu)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" class="fill"/></svg>Trình chiếu</button></div>
+    <div class="acts" data-show="deck"><button class="tb primary xs" id="bFromCur" disabled title="Trình chiếu từ slide đang xem (F5: từ đầu)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a.6.6 0 0 0 .9.5l10.2-6.4a.6.6 0 0 0 0-1L8.9 5.1a.6.6 0 0 0-.9.5z" stroke-linejoin="round"/></svg>Trình chiếu</button></div>
   </div>
   <div class="hSide">
     <button class="brand tile" data-lib="home" title="Trang chủ" aria-label="Trang chủ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6 4 10.4V19a1.5 1.5 0 0 0 1.5 1.5h3.8V15a2.7 2.7 0 0 1 5.4 0v5.5h3.8A1.5 1.5 0 0 0 20 19v-8.6z"/></svg><span>Trang chủ</span></button>
   </div>
 </header>
 <nav class="rail" role="tablist" aria-label="Trang cá nhân" aria-orientation="vertical">
-  <button role="tab" data-lib="slides" title="Slides của tôi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M7 20h10"/></svg><span>Slides</span><small id="nDeck">0</small></button>
-  <button role="tab" data-lib="videos" title="Videos của tôi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2v5.6l4.8-2.8z" class="fill"/></svg><span>Videos</span><small id="nVid">0</small></button>
+  <button role="tab" data-lib="slides" title="Slides của tôi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M7 20h10"/></svg><span>Slides</span></button>
+  <button role="tab" data-lib="videos" title="Videos của tôi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2v5.6l4.8-2.8z" class="fill"/></svg><span>Videos</span></button>
+  <button class="railHelp" id="bHelp" title="Hướng dẫn sử dụng" aria-label="Hướng dẫn sử dụng"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 17.2h.01"/></svg></button>
 </nav>
 
 

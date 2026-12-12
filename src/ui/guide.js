@@ -4,7 +4,7 @@
 (() => {
   const KEY = 'hp-guide-done';
   const STEPS = [
-    { t: 'Chào mừng tới HTML Presenter', d: 'Tạo bài trình bày bằng AI, sửa theo ý bạn, rồi trình chiếu hoặc xuất ra file. Mình chỉ nhanh từng chỗ trên màn hình, chừng nửa phút.' },
+    { t: 'Chào mừng tới OpenDeck', d: 'Tạo bài trình bày bằng AI, sửa theo ý bạn, rồi trình chiếu hoặc xuất ra file. Mình chỉ nhanh từng chỗ trên màn hình, chừng nửa phút.' },
     { at: '#aiText', t: 'Gõ bạn muốn trình bày gì', d: 'Càng rõ càng tốt: chủ đề, số slide, ai nghe, tông màu, giọng văn. Ví dụ: “10 slide giới thiệu sản phẩm cho ban giám đốc, tông xanh đậm”.' },
     { at: '#aiClip', t: 'Đính kèm tài liệu nếu có', d: 'PDF, Word, PowerPoint, Excel, ảnh… AI đọc và lấy nội dung từ đó để làm slide.' },
     { at: '#aiAcc', t: 'Chọn AI sẽ làm', d: 'Claude, ChatGPT hoặc Gemini, cái nào bạn đã kết nối. Đổi lúc nào cũng được.' },
@@ -12,7 +12,7 @@
     { at: '#drop', t: 'Đã có sẵn bộ slide?', d: 'Kéo thả thư mục hoặc file .zip vào đây để mở, không cần AI.' },
     { at: '.rail', t: 'Slides và Videos của bạn', d: 'Mọi bộ slide và video đã làm đều nằm ở đây. Bấm vào để mở lại.' },
     { t: 'Trình chiếu, xuất file, làm video', d: 'Mở một bộ slide thì thanh trên cùng có thêm: <b>Trình chiếu</b> (F5), <b>Chỉnh sửa</b>, <b>Tạo video</b> có giọng đọc, và <b>Xuất</b> ra PDF, PowerPoint hoặc một file HTML. Có máy chiếu thì slide lên màn ngoài, bạn thấy ghi chú ở màn mình.' },
-    { at: '.top [data-menu]', t: 'Xem lại hướng dẫn', d: 'Lúc nào cần, vào <b>Tệp → Hướng dẫn sử dụng</b> để xem lại tour này.' },
+    { at: '#bHelp', t: 'Xem lại hướng dẫn', d: 'Lúc nào cần, bấm nút <b>?</b> ở góc dưới bên trái (hoặc <b>Tệp → Hướng dẫn sử dụng</b> khi đang mở bộ slide) để xem lại tour này.' },
     { t: 'Cuối cùng: kết nối AI', d: 'Trợ lý cần ít nhất một trong ba: <b>Claude</b>, <b>ChatGPT</b> hoặc <b>Gemini</b>. Bước sau bạn chọn cái mình đang có và đăng nhập. App sẽ hỏi thử một câu để chắc là dùng được.', first: true },
   ];
   const seen = () => { try { return !!localStorage.getItem(KEY); } catch { return true; } };
@@ -61,7 +61,14 @@
   dlg.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); });
   addEventListener('resize', () => { if (dlg.open) place(); });
   // Đóng bằng cách nào (xong, Bỏ qua, Esc) cũng coi là đã xem. Lần đầu thì kiểm tra kết nối AI tiếp.
+  // Nút thu nhỏ/phóng to/đóng của hệ điều hành nằm ngoài trang: lớp phủ không che được → nhờ app nhuộm tối.
+  const dim = on => { try { if (window.hp && hp.dimFrame) hp.dimFrame(on); } catch {} };
+  // Tour chỉ chỗ trên trang chủ. Bản desktop tự mở lại bộ slide gần nhất SAU khi tour đã bật (home.js chờ hp.init)
+  // → hễ đang có tour mà bộ slide hiện ra thì về trang chủ, kẻo tour đè lên màn bộ slide (hiện cả nút cột trái).
+  const toHome = () => { const h = document.getElementById('mHome'); if (h) h.click(); };
+  const watch = new MutationObserver(() => { if (dlg.open && document.body.classList.contains('has')) { toHome(); requestAnimationFrame(place); } });
   dlg.addEventListener('close', () => {
+    watch.disconnect(); dim(false);
     try { localStorage.setItem(KEY, Date.now()); } catch {}
     G.active = false;
     if (first && window.AiConnect) AiConnect.boot().catch(() => {});
@@ -69,13 +76,15 @@
   });
   function open() {
     // Đang xem một bộ slide thì về trang chủ trước, để tour chỉ đúng chỗ.
-    if (document.body.classList.contains('has')) { const h = document.getElementById('mHome'); if (h) h.click(); }
+    if (document.body.classList.contains('has')) toHome();
     i = 0; if (!dlg.open) dlg.showModal();
+    watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    dim(true);
     requestAnimationFrame(draw);
   }
   const G = window.HpGuide = { open, active: false };
   const off = new URLSearchParams(location.search).has('noguide');
   // Nạp ở cuối <body> nên các nút đã có sẵn.
-  const b = document.getElementById('mGuide'); if (b) b.onclick = () => open();
+  for (const id of ['mGuide', 'bHelp']) { const b = document.getElementById(id); if (b) b.onclick = () => open(); }
   if (window.parent === window && !seen() && !off) { first = G.active = true; open(); }
 })();

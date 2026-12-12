@@ -431,6 +431,14 @@ ipcMain.handle('open-dialog', () => openDialog());
 ipcMain.handle('open-path', (_e, p) => tryOpen(p));
 ipcMain.handle('forget-recent', (_e, p) => { prefs.recent = prefs.recent.filter(r => r.path !== p); savePrefs(); buildMenu(); return prefs; });
 ipcMain.on('cmd', (_e, type, arg) => run(type, arg));
+// Lớp phủ tối của trang (tour…) không che được nút cửa sổ do hệ điều hành vẽ → nhuộm tối theo (mac: ẩn tạm)
+ipcMain.on('dim-frame', (e, on) => {
+  const w = BrowserWindow.fromWebContents(e.sender); if (!w || w.isDestroyed()) return;
+  try {
+    if (isMac) w.setWindowButtonVisibility(!on);
+    else w.setTitleBarOverlay(on ? { color: '#797e88', symbolColor: '#141925' } : { color: '#fbfbfb', symbolColor: '#1a1c1f' });
+  } catch {}
+});
 ipcMain.on('select', (_e, i) => { if (deck && !st.showing) { st.index = Math.max(0, Math.min(deck.slides.length - 1, i)); broadcast(); } });
 
 // ───────────────────────── Chỉnh sửa ─────────────────────────

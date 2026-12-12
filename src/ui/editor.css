@@ -33,7 +33,7 @@ body.mac .top{padding-left:84px}
 main{display:grid;grid-template-columns:clamp(180px,16vw,232px) minmax(0,1fr) clamp(300px,24vw,340px);min-height:0}
 /* hàng cố định: thanh báo .zip có thể ẩn, không được làm lệch các hàng dưới */
 .top{grid-row:1}.banner{grid-row:2}main{grid-row:3}.status{grid-row:4}
-.mid{display:flex;flex-direction:column;min-width:0;min-height:0}
+.mid{display:flex;flex-direction:column;min-width:0;min-height:0;background:#eceef1}
 .mid .canvas{flex:1;min-height:0}
 .rightCol{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:#fff}
 /* cột phải: 2 tab, bề ngang cố định nên đổi tab không làm slide nhảy */
@@ -191,3 +191,11 @@ main{display:grid;grid-template-columns:clamp(180px,16vw,232px) minmax(0,1fr) cl
 .shsug{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px}
 .shsug span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shsug i{color:var(--mut);font-style:normal}
+/* khung lời đọc dưới slide (ô chat AI chỉ nằm ở cột phải) */
+.noteDock{flex:none;display:flex;flex-direction:column;height:150px;min-height:110px;max-height:45%;resize:vertical;overflow:hidden;margin:0 16px 14px;background:#fff;border:1px solid var(--line,#e3e4e6);border-radius:12px}
+.ndHead{display:flex;align-items:baseline;gap:10px;padding:9px 14px 0;font-size:13px}
+.ndHead b{font-weight:600;color:var(--ink,#1f1e1d)}
+.ndHead span{color:#8a8986;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ndHead em{margin-left:auto;font-style:normal;font-size:12px;color:#8a8986}
+.noteDock textarea{flex:1;min-height:0;width:100%;padding:6px 14px 12px;border:0;outline:0;resize:none;background:none;font:inherit;font-size:14px;line-height:1.55;color:var(--ink,#1f1e1d)}
+.noteDock:focus-within{border-color:#bdbbb5}

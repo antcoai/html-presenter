@@ -9,7 +9,6 @@
   // ───── màn bắt đầu ─────
   let decks = [];
   function renderRecent() {
-    $('nDeck').textContent = decks.length;
     $('recentBox').style.display = decks.length ? '' : 'none';
     $('recent').innerHTML = decks.map(x => `
       <div class="r${x.missing ? ' gone' : ''}" data-p="${esc(x.path)}" ${x.own ? 'data-own' : ''} tabindex="0" role="button">
@@ -37,7 +36,7 @@
   $('bAdd').addEventListener('click', async () => {
     await refresh();
     const list = decks.filter(x => !x.missing);
-    $('addList').innerHTML = list.map(x => `<button class="it" data-p="${esc(x.path)}" title="${esc(x.path)}"><span>${esc(x.title)}</span><small>${x.count} slide</small></button>`).join('') || '<div class="tip">Chưa có bộ slide nào khác.</div>';
+    $('addList').innerHTML = list.map(x => `<button class="it" data-p="${esc(x.path)}" title="${esc(x.path)}"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M12 16v3.5M8.5 19.5h7"/></svg><span>${esc(x.title)}</span><small>${x.count} slide</small></button>`).join('') || '<div class="tip">Chưa có bộ slide nào khác.</div>';
   });
   $('addList').onclick = e => { const b = e.target.closest('[data-p]'); if (b) hp.openPath(b.dataset.p); };
   $('bAddUp').onclick = () => $('aOpen').click();

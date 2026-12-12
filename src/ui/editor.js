@@ -109,6 +109,21 @@
       : [{ opacity: 0 }, { opacity: 1 }];
     frame.animate(K, { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
+  // ───────────── khung lời đọc dưới slide: sửa ghi chú người nói, tự lưu ─────────────
+  const nd = $('ndText'), ndState = $('ndState');
+  let ndTimer = null, ndFile = null;
+  function fillNotes() { const s = deck.slides[idx]; if (s && s.file === ndFile && document.activeElement === nd) return; saveNotes(); ndFile = s && s.file; nd.value = (s && s.notes) || ''; ndState.textContent = ''; }
+  function saveNotes() {
+    clearTimeout(ndTimer); ndTimer = null;
+    const i = deck.slides.findIndex(s => s.file === ndFile); if (i < 0) return;
+    const v = nd.value.trim(); if (v === (deck.slides[i].notes || '').trim()) return;
+    deck.slides[i].notes = v; ndState.textContent = 'Đang lưu…';
+    hp.edit.slides('meta', { i, notes: v }).then(r => { if (!r.ok) { ndState.textContent = ''; toast(r.error, true); } else { ndState.textContent = 'Đã lưu'; saved(); } });
+  }
+  nd.addEventListener('input', () => { ndState.textContent = ''; clearTimeout(ndTimer); ndTimer = setTimeout(saveNotes, 800); });
+  nd.addEventListener('blur', saveNotes);
+  nd.addEventListener('keydown', e => e.stopPropagation()); // phím tắt của trình sửa không ăn chữ đang gõ
+
   function loadSlide(i, selectId = null) {
     if (previewEnd) previewEnd();
     commitEdit(); flushStyle();
@@ -121,7 +136,7 @@
     const lo = $('loading'); clearTimeout(loadSlide.t); loadSlide.t = setTimeout(() => lo.classList.add('on'), 300);
     frame.contentWindow.location.replace(deck.base + encodeURI(file) + '?hpedit=1&t=' + Date.now()); // replace: nút Back của trình duyệt không lùi từng slide
     if (!HOST || HOST.on) hp.select(idx);
-    markList(); renderInspector(); updateHistory();
+    markList(); renderInspector(); updateHistory(); fillNotes();
     $('stLeft').title = file;
   }
   frame.addEventListener('load', () => {
@@ -979,7 +994,6 @@
     const dark = st && st.classList.contains('dark'), nofoot = st && st.hasAttribute('data-nofoot');
     return `<div class="sec"><h4>Thông tin</h4><div class="grid2">
         ${fld('Tiêu đề slide', `<input type="text" id="sTitle" value="${esc(s.title)}">`, 'full')}
-        ${fld('Ghi chú người nói', `<textarea id="sNotes" placeholder="Chỉ hiện trên màn người trình bày">${esc(s.notes || '')}</textarea>`, 'full')}
       </div></div>
       <div class="sec"><h4>Chuyển slide</h4><div class="grid2">
         ${fld('Hiệu ứng khi chuyển tới slide này', `<select id="sTrans">${TRANS.map(([v, l]) => `<option value="${v}" ${(s.transition || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, 'full')}
@@ -1180,6 +1194,7 @@
     if (d.slides.map(s => s.file).join('|') !== prev) thumbs = d.slides.map(() => null);
     renderList(); markList();
     if (!sel) renderInspector();
+    if (document.activeElement !== $('ndText')) fillNotes();
     $('docTitle').textContent = d.title;
     if (other || gone) { if (pend) { clearTimeout(pend.t); pend = null; } editing = null; sel = null; loadSlide(other ? 0 : idx); }
     if (deckUpdatedResolve) deckUpdatedResolve();

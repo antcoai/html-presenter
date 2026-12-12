@@ -102,7 +102,7 @@ body.has .start{display:none}
 body.has .brand .app{display:none}
 body.has .doc{opacity:1;font-size:14px;font-weight:600}
 body.has .doc::before{content:none!important}
-body:not(.has) #bEdit,body:not(.has) #bFromStart{display:none}
+body:not(.has) #bFromStart{display:none}
 .pop>hr{margin:5px 0;border:0;border-top:1px solid var(--line)}
 .pop .it[disabled]{display:none}
 .pop .it[hidden]{display:none}

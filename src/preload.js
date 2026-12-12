@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('hp', {
   pathForFile: f => webUtils.getPathForFile(f),
   cmd: (type, arg) => ipcRenderer.send('cmd', type, arg),
   select: i => ipcRenderer.send('select', i),
+  dimFrame: on => ipcRenderer.send('dim-frame', !!on),
   edit: {
     ops: (file, ops, v) => ipcRenderer.invoke('edit:ops', file, ops, v),
     undo: file => ipcRenderer.invoke('edit:undo', file),

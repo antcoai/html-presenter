@@ -55,7 +55,7 @@
     const bar = el('div', 'bar'), i = el('i'); i.style.width = v.progress * 100 + '%'; bar.append(i); m.append(bar);
   }
   function draw() {
-    const n = vids.length; $('nVid').textContent = n;
+    const n = vids.length;
     if (!n) { const e = el('div', 'vEmpty'); e.append(el('b', '', 'Chưa có video nào'), document.createTextNode('Mở một bộ slide rồi bấm “Tạo video” để có video kèm giọng đọc.')); $('videos').className = ''; return $('videos').replaceChildren(e); }
     $('videos').className = 'vGrid'; $('videos').replaceChildren(...vids.map(card));
   }
