@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản lý phòng · OpenDeck</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--bg:#f8fafc;--acc:#2563eb;--ok:#059669;--bad:#dc2626}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:12px;height:56px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line)}
+header b{font-size:16px}header span{color:var(--mut)}
+header .sp{flex:1}
+main{max-width:1080px;margin:0 auto;padding:28px 24px}
+h2{margin:0 0 14px;font-size:20px;letter-spacing:-.01em}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input,select{height:38px;padding:0 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;background:#fff;color:inherit}
+input:focus,select:focus{outline:2px solid rgba(37,99,235,.25);border-color:var(--acc)}
+button{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
+button:hover{background:#f1f5f9}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}button.pri:hover{background:#1e293b}
+button.danger{color:var(--bad)}button.danger:hover{background:#fef2f2}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.id{font:700 15px ui-monospace,Menlo,monospace;letter-spacing:.12em}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.badge i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.on{background:#ecfdf5;color:var(--ok)}.off{background:#f1f5f9;color:var(--mut)}.exp{background:#fef2f2;color:var(--bad)}
+.mut{color:var(--mut);font-size:12.5px}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+.empty{padding:36px;text-align:center;color:var(--mut)}
+#err{color:var(--bad);margin-top:10px;min-height:20px}
+dialog{border:0;border-radius:18px;padding:24px;width:min(380px,92vw);box-shadow:0 24px 64px rgba(2,6,23,.3)}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+dialog .qr{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:14px;padding:10px;background:#fff}
+dialog .qr img{width:100%;height:100%;display:block}
+dialog h3{margin:0 0 2px}dialog code{display:block;margin:12px 0;padding:8px 10px;background:#f1f5f9;border-radius:8px;font-size:12.5px;word-break:break-all}
+.login{max-width:420px;margin:12vh auto}
+</style></head>
+<body>
+<header><b>OpenDeck</b><span>· Quản lý phòng</span><div class="sp"></div><button id="out" hidden>Đăng xuất</button></header>
+<main>
+  <div id="login" class="card login" hidden>
+    <h2>Đăng nhập quản trị</h2>
+    <p class="mut">Nhập token quản trị của máy chủ (biến RELAY_ADMIN_TOKEN, hoặc tệp admin-token trong thư mục dữ liệu).</p>
+    <div class="row"><input id="tok" type="password" placeholder="Token quản trị" style="flex:1"><button class="pri" id="go">Vào</button></div>
+    <div id="lerr" class="mut" style="color:var(--bad)"></div>
+  </div>
+  <div id="app" hidden>
+    <div class="card" style="margin-bottom:18px">
+      <h2>Tạo phòng mới</h2>
+      <div class="row">
+        <input id="name" placeholder="Tên phòng (vd: Họp quý 3)" style="flex:1;min-width:220px">
+        <select id="ttl"><option value="">Không hết hạn</option><option value="2">2 giờ</option><option value="8">8 giờ</option><option value="24">1 ngày</option><option value="168">7 ngày</option></select>
+        <button class="pri" id="create">Tạo phòng</button>
+      </div>
+      <div id="err"></div>
+    </div>
+    <div class="card" style="padding:0">
+      <table><thead><tr><th>Mã</th><th>Tên</th><th>Trạng thái</th><th>App</th><th>Đang xem</th><th>Hạn</th><th></th></tr></thead>
+      <tbody id="rows"></tbody></table>
+    </div>
+  </div>
+</main>
+<dialog id="dq"><h3 id="dqT"></h3><div class="mut" id="dqS"></div><code id="dqU"></code><div class="qr"><img id="dqI" alt="QR"></div>
+  <div class="row" style="margin-top:14px;justify-content:flex-end"><button id="dqCopy">Chép link</button><button class="pri" onclick="dq.close()">Xong</button></div></dialog>
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem('odRelayToken') || '';
+const api = (path, opt = {}) => fetch(path, { ...opt, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, ...(opt.headers || {}) } })
+  .then(async r => { if (r.status === 204) return null; const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status }); return j; });
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const when = ms => ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
+function show(logged) { $('login').hidden = logged; $('app').hidden = !logged; $('out').hidden = !logged; }
+async function load() {
+  try {
+    const list = await api('/api/rooms');
+    show(true);
+    $('rows').innerHTML = list.length ? list.map(r => {
+      const st = !r.enabled ? '<span class="badge off"><i></i>Đang khoá</span>' : r.active ? '<span class="badge on"><i></i>Đang mở</span>' : '<span class="badge exp"><i></i>Hết hạn</span>';
+      return `<tr><td class="id">${esc(r.id)}</td><td>${esc(r.name)}<div class="mut">Tạo ${when(r.createdMs)}</div></td><td>${st}</td>
+        <td>${r.hostOnline ? '<span class="badge on"><i></i>Đã nối</span>' : '<span class="badge off"><i></i>Chưa nối</span>'}</td>
+        <td>${r.viewers}</td><td class="mut">${r.expiresMs ? when(r.expiresMs) : 'Không'}</td>
+        <td><div class="acts"><button data-qr="${esc(r.id)}">QR</button><button data-tog="${esc(r.id)}" data-on="${r.enabled ? 1 : 0}">${r.enabled ? 'Khoá' : 'Mở'}</button><button class="danger" data-del="${esc(r.id)}">Xoá</button></div></td></tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty">Chưa có phòng nào. Tạo phòng ở trên, hoặc bấm “Tạo phòng” trong app.</td></tr>';
+    window._rooms = Object.fromEntries(list.map(r => [r.id, r]));
+  } catch (e) { if (e.status === 401) { show(false); $('lerr').textContent = token ? 'Token không đúng.' : ''; } }
+}
+$('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('odRelayToken', token); load(); };
+$('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+$('out').onclick = () => { token = ''; localStorage.removeItem('odRelayToken'); show(false); };
+$('create').onclick = async () => {
+  $('err').textContent = '';
+  const ttl = $('ttl').value;
+  try { const r = await api('/api/rooms', { method: 'POST', body: JSON.stringify({ name: $('name').value, ...(ttl ? { ttlHours: +ttl } : {}) }) }); $('name').value = ''; await load(); openQr(r.id); }
+  catch (e) { $('err').textContent = e.message; }
+};
+function openQr(id) {
+  const r = window._rooms[id]; if (!r) return;
+  $('dqT').textContent = 'Phòng ' + r.id; $('dqS').textContent = r.name; $('dqU').textContent = r.joinUrl;
+  $('dqI').src = r.qrUrl + '?t=' + Date.now(); $('dq').showModal();
+}
+$('dqCopy').onclick = () => navigator.clipboard?.writeText($('dqU').textContent);
+$('rows').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.qr) return openQr(b.dataset.qr);
+  if (b.dataset.tog) { await api('/api/rooms/' + b.dataset.tog, { method: 'PATCH', body: JSON.stringify({ enabled: b.dataset.on !== '1' }) }); return load(); }
+  if (b.dataset.del) {
+    if (b.dataset.sure) { await api('/api/rooms/' + b.dataset.del, { method: 'DELETE' }); return load(); }
+    b.dataset.sure = 1; b.textContent = 'Chắc chắn?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Xoá'; }, 3000);
+  }
+};
+load(); setInterval(() => { if (!$('app').hidden && !$('dq').open) load(); }, 5000);
+</script>
+</body></html>

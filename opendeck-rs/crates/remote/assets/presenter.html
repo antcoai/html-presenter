@@ -105,7 +105,7 @@
   const cid = Math.random().toString(36).slice(2, 10);
   let state = null, deck = null, curRev = 0, polling = false;
 
-  const cmd = (type, arg) => fetch('/cmd?t=' + encodeURIComponent(token), {
+  const cmd = (type, arg) => fetch('cmd?t=' + encodeURIComponent(token), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type, arg }),
@@ -221,7 +221,7 @@
   }
 
   function fetchState() {
-    return fetch('/state?t=' + encodeURIComponent(token) + '&cid=' + cid, { cache: 'no-store' })
+    return fetch('state?t=' + encodeURIComponent(token) + '&cid=' + cid, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d) applyPayload(d); })
       .catch(() => {});
@@ -231,7 +231,7 @@
     if (polling) return;
     polling = true;
     const pollOnce = () => {
-      fetch('/poll?t=' + encodeURIComponent(token) + '&v=' + curRev + '&cid=' + cid, { cache: 'no-store' })
+      fetch('poll?t=' + encodeURIComponent(token) + '&v=' + curRev + '&cid=' + cid, { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
         .then(d => {
           if (d && d.rev) curRev = Math.max(curRev, d.rev);
@@ -251,7 +251,7 @@
   if (/\.trycloudflare\.com$/i.test(location.hostname)) {
     startPolling();
   } else {
-    const es = new EventSource('/events?t=' + encodeURIComponent(token));
+    const es = new EventSource('events?t=' + encodeURIComponent(token));
     let sseLive = false;
     let lastSse = 0;
     const fallback = () => {

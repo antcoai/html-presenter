@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0f172a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="OpenDeck">
+<link rel="apple-touch-icon" href="app-icon.svg"><link rel="icon" href="app-icon.svg"><link rel="manifest" id="hpMf">
 <title>HTML Presenter — Xem trực tiếp</title>
 <style>
   :root{--bg:#0f1112;--card:#1a1d1f;--line:#2b3033;--txt:#f2f4f5;--mut:#9aa4a8;--acc:#d35230;--mint:#2bb68c}
@@ -109,6 +111,7 @@
 <script>
 (() => {
   const k = "__HP_CODE__";
+  document.getElementById('hpMf').href = 'manifest.webmanifest?k=' + encodeURIComponent(k);
   const $ = id => document.getElementById(id);
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const storeGet = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -183,7 +186,7 @@
       loadedKey = nextKey;
       $('ink').getContext('2d').clearRect(0, 0, $('ink').width, $('ink').height);
       $('laser').style.display = 'none';
-      $('frame').src = '/watch/' + encodeURIComponent(k) + '/deck/' + encodeURIComponent(deck.id) + '/' + encodeURI(sl.file);
+      $('frame').src = 'watch/' + encodeURIComponent(k) + '/deck/' + encodeURIComponent(deck.id) + '/' + encodeURI(sl.file);
     } else {
       syncFrameStep();
     }
@@ -243,7 +246,7 @@
 
   $('reacts').onclick = async e => {
     const b = e.target.closest('[data-r]'); if (!b) return;
-    const r = await fetch('/watch/react?k=' + encodeURIComponent(k), {
+    const r = await fetch('watch/react?k=' + encodeURIComponent(k), {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ emoji: b.dataset.r }),
     }).then(x => x.json()).catch(() => ({}));
@@ -256,7 +259,7 @@
   $('qaSend').onclick = async () => {
     const text = $('qaText').value.trim();
     if (!text) return;
-    const r = await fetch('/watch/qa?k=' + encodeURIComponent(k), {
+    const r = await fetch('watch/qa?k=' + encodeURIComponent(k), {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ author: $('qaAuthor').value.trim(), text }),
     }).then(x => x.json()).catch(() => ({}));
@@ -271,7 +274,7 @@
     const b = e.target.closest('[data-vi]'); if (!b || !state || !state.poll) return;
     const idx = Number(b.dataset.vi);
     const pid = state.poll.id;
-    const r = await fetch('/watch/vote?k=' + encodeURIComponent(k), {
+    const r = await fetch('watch/vote?k=' + encodeURIComponent(k), {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ option: idx, voterId }),
     }).then(x => x.json()).catch(() => ({}));
@@ -310,7 +313,7 @@
   }
 
   function fetchState() {
-    return fetch('/watch/state?k=' + encodeURIComponent(k) + '&cid=' + cid, { cache: 'no-store' })
+    return fetch('watch/state?k=' + encodeURIComponent(k) + '&cid=' + cid, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d) applyPayload(d); })
       .catch(() => {});
@@ -320,7 +323,7 @@
     if (polling) return;
     polling = true;
     const pollOnce = () => {
-      fetch('/watch/poll?k=' + encodeURIComponent(k) + '&v=' + curRev + '&d=' + curDrawSeq + '&cid=' + cid, { cache: 'no-store' })
+      fetch('watch/poll?k=' + encodeURIComponent(k) + '&v=' + curRev + '&d=' + curDrawSeq + '&cid=' + cid, { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
         .then(d => {
           if (d) {
@@ -341,7 +344,7 @@
   if (/\.trycloudflare\.com$/i.test(location.hostname)) {
     startPolling();
   } else {
-    const es = new EventSource('/watch/events?k=' + encodeURIComponent(k));
+    const es = new EventSource('watch/events?k=' + encodeURIComponent(k));
     let sseLive = false;
     let lastSse = 0;
     const fallback = () => {

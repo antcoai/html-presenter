@@ -97,6 +97,8 @@ impl Default for RemoteConfig {
 }
 
 /// Chọn IP LAN hợp lý nhất (ưu tiên 192.168/10.x, Wi-Fi/Ethernet; tránh card ảo).
+const APP_ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><rect x="112" y="148" width="288" height="184" rx="22" fill="none" stroke="#fff" stroke-width="28"/><path d="M256 332v52M196 392h120" stroke="#fff" stroke-width="28" stroke-linecap="round"/><path d="M232 200l56 40-56 40z" fill="#22c55e"/></svg>"##;
+
 pub fn pick_lan_ip() -> String {
     let Ok(ifaces) = if_addrs::get_if_addrs() else { return "127.0.0.1".into() };
     let mut best: Option<(i32, String)> = None;
@@ -147,8 +149,14 @@ struct St {
     audience_peers: HashMap<String, Instant>,
     last_counts: (usize, usize),
     public_base: Option<String>,
+    /// phòng trên máy chủ phòng (ưu tiên hơn public_base)
+    room: Option<RoomLink>,
     qr: (String, String, String, String), // url, audience url, qr, audience qr
 }
+
+/// Link của phòng trên máy chủ phòng: gốc `https://…/r/<mã>`, link khán giả cố định và QR máy chủ vẽ.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoomLink { pub base: String, pub join_url: String, pub join_svg: String }
 
 struct Inner {
     token: String,
@@ -228,6 +236,14 @@ impl Inner {
         let _ = self.bus.send(Bus::Update { presenter, audience });
     }
     fn rebuild_urls(&self, st: &mut St) {
+        if let Some(r) = st.room.clone() {
+            let url = format!("{}/?t={}", r.base, self.token);
+            if st.qr.0 != url || st.qr.1 != r.join_url {
+                let svg = if r.join_svg.trim_start().starts_with("<svg") { r.join_svg.clone() } else { qr_svg(&r.join_url) };
+                st.qr = (url.clone(), r.join_url.clone(), qr_svg(&url), svg);
+            }
+            return;
+        }
         let base = st.public_base.clone().unwrap_or_else(|| self.lan_base.clone());
         let url = format!("{base}/?t={}", self.token);
         let aurl = format!("{base}/watch?k={}", self.code);
@@ -285,6 +301,7 @@ impl RemoteServer {
                 audience_peers: HashMap::new(),
                 last_counts: (0, 0),
                 public_base: None,
+                room: None,
                 qr: Default::default(),
             }),
             audience: cfg.audience,
@@ -335,6 +352,12 @@ impl RemoteServer {
             let mut st = self.inner.st.lock().unwrap();
             st.public_base = base.map(|b| b.trim().trim_end_matches('/').to_string()).filter(|b| !b.is_empty());
         }
+        self.inner.info()
+    }
+
+    /// Vào / rời phòng trên máy chủ phòng: link + QR khán giả lấy từ máy chủ đó.
+    pub fn set_room(&self, room: Option<RoomLink>) -> RemoteInfo {
+        self.inner.st.lock().unwrap().room = room;
         self.inner.info()
     }
 
@@ -550,6 +573,19 @@ async fn handle(
 
     if get && p == "/health" {
         return resp(StatusCode::OK, "text/plain", "ok");
+    }
+    // cài trang xem lên màn hình chính điện thoại (PWA); start_url tương đối nên chạy cả qua máy chủ phòng
+    if get && p == "/manifest.webmanifest" {
+        let k: String = query_get(q, "k").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect();
+        let m = json!({
+            "name": "OpenDeck · Xem trình chiếu", "short_name": "OpenDeck", "display": "standalone",
+            "start_url": format!("watch?k={k}"), "scope": "./", "background_color": "#0f172a", "theme_color": "#0f172a",
+            "icons": [{ "src": "app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+        });
+        return resp(StatusCode::OK, "application/manifest+json", m.to_string());
+    }
+    if get && p == "/app-icon.svg" {
+        return resp(StatusCode::OK, "image/svg+xml", APP_ICON_SVG);
     }
 
     // ───── Khán giả (/watch…) ─────
