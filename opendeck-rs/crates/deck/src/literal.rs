@@ -131,7 +131,19 @@ impl P<'_> {
                     }
                 }
             }
-            b'"' | b'\'' | b'`' => Ok(Value::String(self.string()?)),
+            b'"' | b'\'' | b'`' => {
+                // nối chuỗi: 'a' + "b"
+                let mut out = self.string()?;
+                loop {
+                    let after = self.i;
+                    self.ws()?;
+                    if self.s.get(self.i) != Some(&b'+') { self.i = after; return Ok(Value::String(out)) }
+                    self.i += 1;
+                    self.ws()?;
+                    if !matches!(self.s.get(self.i), Some(b'"' | b'\'' | b'`')) { return self.fail() }
+                    out += &self.string()?;
+                }
+            }
             _ => {
                 let start = self.i;
                 while self.i < self.s.len() && (self.s[self.i].is_ascii_alphanumeric() || b"+-._".contains(&self.s[self.i])) {

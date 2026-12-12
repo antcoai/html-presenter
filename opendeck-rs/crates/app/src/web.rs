@@ -114,7 +114,7 @@ mod tests {
     use super::*;
     #[test]
     fn url_escapes_names() {
-        let d = Deck { root: "/x".into(), title: String::new(), size: (1920, 1080), slides: vec![deck::Slide { file: "slides/a b#1.html".into(), title: String::new(), notes: String::new() }] };
+        let d = Deck { root: "/x".into(), title: String::new(), size: (1920, 1080), slides: vec![deck::Slide { file: "slides/a b#1.html".into(), title: String::new(), notes: String::new(), ..Default::default() }] };
         assert_eq!(slide_url(&d, 0, "show", true), "deck://localhost/slides/a%20b%231.html?od=show&final");
     }
 }

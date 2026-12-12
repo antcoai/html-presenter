@@ -52,3 +52,27 @@ fn mime_types() {
     assert_eq!(mime(Path::new("f.woff2")), "font/woff2");
     assert_eq!(mime(Path::new("x.wasm")), "application/wasm");
 }
+
+#[test]
+fn config_js_concat_and_transition() {
+    let c = read_config("// x\nwindow.DECK = { title: 'A\\'b', 'org': \"\\u00e1\", n: -1.5, };\nwindow.SLIDES = [\n  { file: \"1.html\", notes: 'a' + \"b\", transition: 'zoom', transitionDuration: 9 }, // c\n];").unwrap();
+    assert_eq!(c.title.as_deref(), Some("A'b"));
+    assert_eq!(c.slides[0].notes, "ab");
+    assert_eq!(c.slides[0].transition.as_deref(), Some("zoom"));
+    assert_eq!(c.slides[0].transition_duration, Some(5.0));
+    assert!(read_config("window.SLIDES = [{file: 'a' + b}]").is_err());
+}
+
+#[test]
+fn titles_and_notes_from_html() {
+    let root = std::env::temp_dir().join(format!("deck-mini-notes-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("slides")).unwrap();
+    std::fs::write(root.join("deck.json"), r#"{"slides":[{"file":"slides/a.html"},{"file":"slides/b.html","title":" B ","notes":" n "}]}"#).unwrap();
+    std::fs::write(root.join("slides/a.html"), "<title>01 · Mở đầu — X</title><aside class=\"notes\">Chào <b>bạn</b></aside>").unwrap();
+    std::fs::write(root.join("slides/b.html"), "<p>x</p>").unwrap();
+    let d = load(&root).unwrap();
+    assert_eq!((d.slides[0].title.as_str(), d.slides[0].notes.as_str()), ("Mở đầu", "Chào bạn"));
+    assert_eq!((d.slides[1].title.as_str(), d.slides[1].notes.as_str()), ("B", "n"));
+    assert!(!d.uses_config_js());
+    std::fs::remove_dir_all(&root).ok();
+}
