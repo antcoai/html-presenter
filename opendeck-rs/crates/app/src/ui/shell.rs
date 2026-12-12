@@ -15,6 +15,28 @@ fn icon_btn<'a>(src: &'static str, tip: &'a str, m: Option<Msg>) -> Element<'a, 
     tooltip(b, container(text(tip).size(12)).padding([4, 8]).style(panel(INK, 6.0, None)).style(|_| iced::widget::container::Style { text_color: Some(iced::Color::WHITE), background: Some(INK.into()), border: iced::border::rounded(6), ..Default::default() }), tooltip::Position::Bottom).into()
 }
 
+/// Kéo header để di chuyển cửa sổ, bấm đúp để phóng to/thu lại.
+pub fn drag_bar<'a>(e: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
+    iced::widget::mouse_area(e).on_press(Msg::Win(crate::app::WinAct::Drag)).on_double_click(Msg::Win(crate::app::WinAct::Max)).into()
+}
+
+/// Ba nút thu nhỏ / phóng to / đóng ở góc phải header (cửa sổ không có thanh tiêu đề hệ thống).
+pub fn win_controls<'a>(dark: bool) -> Element<'a, Msg> {
+    use crate::app::WinAct;
+    let fg = if dark { iced::Color::WHITE } else { rgb(0x1a1c1f) };
+    let b = |src: &'static str, act: WinAct, close: bool| -> Element<'a, Msg> {
+        button(container(icon(src, 10.0, fg)).center_x(46).center_y(HEADER - 1.0)).padding(0).width(46).height(HEADER - 1.0)
+            .style(move |_, s| {
+                let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+                button::Style {
+                    background: hov.then(|| (if close { rgb(0xe81123) } else if dark { iced::Color::from_rgba8(255, 255, 255, 0.1) } else { iced::Color::from_rgba8(0, 0, 0, 0.06) }).into()),
+                    ..Default::default()
+                }
+            }).on_press(Msg::Win(act)).into()
+    };
+    row![b(ic::WMIN, WinAct::Min, false), b(ic::WMAX, WinAct::Max, false), b(ic::WCLOSE, WinAct::Close, true)].into()
+}
+
 fn menu_btn<'a>(label: &'a str, m: Msg, on: bool) -> Element<'a, Msg> {
     button(text(label).size(14).color(if on { INK } else { MUTED })).padding([4, 9]).style(if on { rail_on } else { flat }).on_press(m).into()
 }
@@ -38,10 +60,10 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
         button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
     ].spacing(4).align_y(Alignment::Center);
     column![
-        container(stack![
+        drag_bar(container(stack![
             container(text(title).size(14).color(MUTED)).center_x(Length::Fill).center_y(HEADER - 1.0),
-            row![left, Space::new().width(Length::Fill), right, Space::new().width(120)].align_y(Alignment::Center).height(HEADER - 1.0),
-        ]).padding(Padding { left: 12.0, right: 8.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).width(Length::Fill).style(fill(BG)),
+            row![left, Space::new().width(Length::Fill), right, win_controls(false)].align_y(Alignment::Center).height(HEADER - 1.0),
+        ]).padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).width(Length::Fill).style(fill(BG))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
     ].into()
 }
@@ -68,8 +90,8 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)).into()
     } else { Space::new().into() };
     column![
-        container(row![left, Space::new().width(Length::Fill), right, Space::new().width(120)].align_y(Alignment::Center))
-            .padding(Padding { left: 12.0, right: 8.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(BG)),
+        drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(false)].align_y(Alignment::Center))
+            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(BG))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
     ].into()
 }

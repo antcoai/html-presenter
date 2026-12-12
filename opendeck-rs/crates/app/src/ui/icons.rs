@@ -55,3 +55,8 @@ pub const AIFRESH: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 pub const AIDEL: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>"##;
 pub const CHEV: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>"##;
 pub const CHECK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>"##;
+
+// nút cửa sổ (thay thanh tiêu đề hệ thống, như titleBarOverlay của Electron)
+pub const WMIN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" fill="none" stroke="#000" stroke-width="1"><path d="M0 5.5h10"/></svg>"##;
+pub const WMAX: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" fill="none" stroke="#000" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9"/></svg>"##;
+pub const WCLOSE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" fill="none" stroke="#000" stroke-width="1"><path d="M0 0l10 10M10 0L0 10"/></svg>"##;

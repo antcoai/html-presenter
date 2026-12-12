@@ -19,7 +19,7 @@ use iced::{window, Element, Length};
 pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if a.showing.as_ref().is_some_and(|s| s.audience == id) { return presenter::audience(a) }
     if id != a.main { return container(iced::widget::Space::new()).into() }
-    if a.showing.is_some() { return presenter::view(a) }
+    if a.showing.is_some() { return resize_edges(presenter::view(a)) }
     let page: Element<Msg> = match a.page {
         Page::Deck if a.deck.is_some() => deckview::view(a),
         Page::Edit if a.deck.is_some() => editview::view(a),
@@ -37,5 +37,22 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(c) = connect::layer(a) { st = st.push(c); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
-    st.into()
+    resize_edges(st.into())
+}
+
+/// Viền 5px quanh cửa sổ để kéo đổi cỡ (cửa sổ không có khung hệ thống).
+fn resize_edges(e: Element<'_, Msg>) -> Element<'_, Msg> {
+    use crate::app::WinAct;
+    use iced::mouse::Interaction as I;
+    use iced::widget::{mouse_area, Space};
+    use iced::window::Direction as D;
+    use iced::Length::{Fill, Fixed};
+    const T: f32 = 5.0;
+    let strip = |w: iced::Length, h: iced::Length, d: D, i: I| -> Element<'_, Msg> {
+        mouse_area(Space::new().width(w).height(h)).interaction(i).on_press(Msg::Win(WinAct::Resize(d))).into()
+    };
+    let top = row![strip(Fixed(T), Fixed(T), D::NorthWest, I::ResizingDiagonallyDown), strip(Fill, Fixed(T), D::North, I::ResizingVertically), strip(Fixed(T), Fixed(T), D::NorthEast, I::ResizingDiagonallyUp)];
+    let bottom = row![strip(Fixed(T), Fixed(T), D::SouthWest, I::ResizingDiagonallyUp), strip(Fill, Fixed(T), D::South, I::ResizingVertically), strip(Fixed(T), Fixed(T), D::SouthEast, I::ResizingDiagonallyDown)];
+    let middle = row![strip(Fixed(T), Fill, D::West, I::ResizingHorizontally), Space::new().width(Fill).height(Fill), strip(Fixed(T), Fill, D::East, I::ResizingHorizontally)];
+    stack![e, column![top, middle, bottom]].into()
 }

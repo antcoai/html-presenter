@@ -54,11 +54,13 @@ fn bar(a: &App) -> Element<'_, Msg> {
         button(text("Kết thúc trình chiếu").size(14).font(SEMI)).padding([8, 14]).style(p_end).on_press(Msg::Show(Cmd::End)),
     ].spacing(8).align_y(Alignment::Center);
     column![
-        container(row![
+        super::shell::drag_bar(container(row![
             left,
             container(text(title).size(14).color(P_MUT)).width(Length::Fill).center_x(Length::Fill),
             right,
-        ].align_y(Alignment::Center)).padding([0, 16]).height(P_TOP - 1.0).width(Length::Fill).align_y(Alignment::Center).style(fill(P_BAR)),
+            Space::new().width(10),
+            super::shell::win_controls(true),
+        ].align_y(Alignment::Center)).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 16.0 }).height(P_TOP - 1.0).width(Length::Fill).align_y(Alignment::Center).style(fill(P_BAR))),
         container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE)),
     ].into()
 }

@@ -69,6 +69,10 @@ pub enum XState { Running, Failed, Done(PathBuf) }
 pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML" } }
 
 /// Hướng dẫn cho người mới.
+/// Thao tác cửa sổ từ header tự vẽ.
+#[derive(Debug, Clone, Copy)]
+pub enum WinAct { Drag, Max, Min, Close, Resize(window::Direction) }
+
 #[derive(Debug, Clone, Copy)]
 pub enum Guide { Open, Go(i32), Close }
 
@@ -174,6 +178,7 @@ pub enum Msg {
     Scale(window::Id, f32, Size),
     Resized(window::Id, Size),
     CloseRequested(window::Id),
+    Win(WinAct),
     Closed(window::Id),
     AudienceOpened(window::Id),
     CloseAudience(window::Id),
@@ -323,6 +328,8 @@ impl App {
         let size = Size::new(1280.0, 820.0);
         let (main, open) = window::open(window::Settings {
             size, min_size: Some(Size::new(900.0, 600.0)), exit_on_close_request: false,
+            // như Electron titleBarStyle:'hidden': không có thanh tiêu đề hệ thống, nút cửa sổ nằm trong header
+            decorations: false,
             icon: window::icon::from_rgba(include_bytes!("../assets/icon-64.rgba").to_vec(), 64, 64).ok(),
             ..Default::default()
         });
@@ -1014,6 +1021,14 @@ impl App {
                 let full = if self.selftest.is_some() { Task::none() } else { window::set_mode(id, window::Mode::Fullscreen) };
                 Task::batch([full, window::gain_focus(id), self.sync()])
             }
+            Msg::Win(w) => match w {
+                WinAct::Drag => window::drag(self.main),
+                WinAct::Max => window::toggle_maximize(self.main),
+                WinAct::Min => window::minimize(self.main, true),
+                WinAct::Resize(d) => window::drag_resize(self.main, d),
+                // đang trình chiếu: nút đóng kết thúc buổi chiếu; còn lại: thoát app
+                WinAct::Close => if self.showing.is_some() { self.end_show() } else { self.update(Msg::CloseRequested(self.main)) },
+            },
             Msg::CloseRequested(id) if id == self.main => { web::drop_all(); iced::exit() }
             Msg::CloseRequested(id) => if self.showing.as_ref().is_some_and(|s| s.audience == id) { self.end_show() } else { window::close(id) },
             Msg::CloseAudience(id) => window::close(id),
