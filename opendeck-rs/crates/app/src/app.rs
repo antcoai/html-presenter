@@ -276,6 +276,15 @@ pub enum Msg {
     RemoteTab(RTab),
     QrMode(String),
     TunnelDownload,
+    RelayUrl(String),
+    RelayToken(String),
+    RelayCreate,
+    /// phòng + QR SVG do máy chủ vẽ + khoá phòng
+    RelayJoined(Result<(remote::relay::RoomInfo, String, remote::relay::RelayRoom), String>),
+    RelayHost(tokio::task::AbortHandle),
+    RelayToggle,
+    RelayToggled(Result<remote::relay::RoomInfo, String>),
+    RelayLeave,
     TunnelToggle,
     TunnelDone(remote::TunnelStatus),
     CustomUrl(String),
@@ -343,6 +352,8 @@ impl App {
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
+        app.remote.relay_url = app.prefs.relay_url();
+        app.remote.relay_token = app.prefs.relay_token();
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
         // sự kiện của trợ lý AI
@@ -826,11 +837,25 @@ impl App {
     /// Gửi trạng thái cho điện thoại khi có thay đổi.
     fn remote_tick(&mut self) {
         while let Ok(st) = self.remote.tunnel_rx.try_recv() { self.tunnel_changed(st) }
+        while let Ok(st) = self.remote.relay_rx.try_recv() {
+            if let (Some(room), remote::relay::HostStatus::Online) = (self.remote.room.as_mut(), &st) { room.host_online = true }
+            self.remote.relay_status = Some(st);
+        }
         let Some(srv) = self.remote.server.clone() else { return };
         let snap = self.snapshot();
         if self.remote.last_sent.as_ref().is_some_and(|l| remotectl::same(l, &snap)) { return }
         srv.broadcast(&snap);
         self.remote.last_sent = Some(snap);
+    }
+
+    /// Vào lại phòng đã lưu (kiểm tra phòng còn trên máy chủ, lấy QR mới).
+    fn relay_rejoin(&mut self, link: remote::relay::RelayRoom) -> Task<Msg> {
+        self.remote.relay_busy = true;
+        Task::perform(async move {
+            let r = remote::relay::get_room(&link.server, &link.id, &link.key).await?;
+            let svg = remote::relay::fetch_qr(&r.qr_url).await.unwrap_or_default();
+            Ok((r, svg, link))
+        }, Msg::RelayJoined)
     }
 
     fn tunnel_changed(&mut self, st: remote::TunnelStatus) {
@@ -1377,7 +1402,8 @@ impl App {
                 self.remote.info = srv.info();
                 self.remote.server = Some(srv);
                 self.remote.last_sent = None;
-                Task::none()
+                // đã có phòng từ lần trước: vào lại
+                match self.prefs.relay_room() { Some(link) => self.relay_rejoin(link), None => Task::none() }
             }
             Msg::RemoteStarted(Err(e)) => { self.remote.starting = false; self.remote.error = e; Task::none() }
             Msg::RemoteEv(e) => match e {
@@ -1399,6 +1425,7 @@ impl App {
                 }
             },
             Msg::RemoteStop => {
+                self.remote.leave_room();
                 let Some(srv) = self.remote.server.take() else { return Task::none() };
                 self.remote.tunnel.stop();
                 self.remote.info = remote::RemoteInfo::default();
@@ -1420,6 +1447,61 @@ impl App {
                 Task::perform(async move { tm.start(port).await }, Msg::TunnelDone)
             }
             Msg::TunnelDone(st) => { self.tunnel_changed(st); Task::none() }
+            Msg::RelayUrl(v) => { self.remote.relay_url = v; Task::none() }
+            Msg::RelayToken(v) => { self.remote.relay_token = v; Task::none() }
+            Msg::RelayCreate => {
+                let (url, token) = (self.remote.relay_url.trim().to_string(), self.remote.relay_token.trim().to_string());
+                if url.is_empty() || token.is_empty() { self.remote.relay_err = "Nhập địa chỉ máy chủ và token quản trị.".into(); return Task::none() }
+                self.prefs.set_relay(&url, &token);
+                self.save_prefs();
+                self.remote.relay_busy = true;
+                self.remote.relay_err.clear();
+                let name = self.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default();
+                Task::perform(async move {
+                    let r = remote::relay::create_room(&url, &token, &name).await?;
+                    let key = r.key.clone().ok_or("Máy chủ không trả khoá phòng.")?;
+                    let svg = remote::relay::fetch_qr(&r.qr_url).await.unwrap_or_default();
+                    Ok((r.clone(), svg, remote::relay::RelayRoom { server: url, id: r.id, key }))
+                }, Msg::RelayJoined)
+            }
+            Msg::RelayJoined(Err(e)) => { self.remote.relay_busy = false; self.remote.relay_err = e; Task::none() }
+            Msg::RelayJoined(Ok((room, svg, link))) => {
+                self.remote.relay_busy = false;
+                self.remote.relay_err.clear();
+                let Some(srv) = self.remote.server.clone() else { return Task::none() };
+                if let Some(h) = self.remote.relay_host.take() { h.abort() }
+                self.remote.info = srv.set_room(Some(remote::RoomLink { base: room.room_base.clone(), join_url: room.join_url.clone(), join_svg: svg }));
+                self.prefs.set_relay_room(Some(&link));
+                self.save_prefs();
+                self.remote.room = Some(room);
+                self.remote.room_link = Some(link.clone());
+                self.remote.last_sent = None;
+                let (port, code, tx) = (srv.port(), srv.audience_code().to_string(), self.remote.relay_tx.clone());
+                Task::batch([self.sync(), Task::perform(async move {
+                    remote::relay::spawn_host(link, port, code, move |s| { let _ = tx.lock().map(|t| t.send(s)); }).abort_handle()
+                }, Msg::RelayHost)])
+            }
+            Msg::RelayHost(h) => {
+                if self.remote.room.is_some() { self.remote.relay_host = Some(h) } else { h.abort() }
+                Task::none()
+            }
+            Msg::RelayToggle => {
+                let (Some(room), Some(link)) = (self.remote.room.clone(), self.remote.room_link.clone()) else { return Task::none() };
+                self.remote.relay_busy = true;
+                Task::perform(async move { remote::relay::set_enabled(&link.server, &link.id, &link.key, !room.enabled).await }, Msg::RelayToggled)
+            }
+            Msg::RelayToggled(r) => {
+                self.remote.relay_busy = false;
+                match r { Ok(room) => { self.remote.room = Some(room); self.remote.relay_err.clear() } Err(e) => self.remote.relay_err = e }
+                Task::none()
+            }
+            Msg::RelayLeave => {
+                self.remote.leave_room();
+                self.prefs.set_relay_room(None);
+                self.save_prefs();
+                self.remote.last_sent = None;
+                self.sync()
+            }
             Msg::CustomUrl(s) => { self.remote.custom_url = s; Task::none() }
             Msg::CustomUrlSet => { let st = self.remote.tunnel.set_custom_url(&self.remote.custom_url.clone()); self.tunnel_changed(st); Task::none() }
             Msg::EngageTab(t) => { self.remote.etab = t; Task::none() }

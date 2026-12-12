@@ -68,6 +68,9 @@ pub fn remote_pop(a: &App) -> Column<'_, Msg> {
     c = c.push(container(container(svg(svg::Handle::from_memory(qr.clone().into_bytes())).width(174).height(174)).padding(6).style(panel(Color::WHITE, 10.0, None))).center_x(Length::Fill));
     c = c.push(container(text(url.clone()).size(11.5).font(iced::Font::MONOSPACE).color(rgb(0xcccccc))).padding([7, 9]).width(Length::Fill).center_x(Length::Fill).style(panel(P_BG, 6.0, None)));
     c = c.push(container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE)));
+    c = c.push(head("MÁY CHỦ PHÒNG · QR CỐ ĐỊNH"));
+    c = c.push(relay_box(a));
+    c = c.push(container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE)));
     c = c.push(head("PHÁT RA INTERNET (HỌP ONLINE)"));
     c = c.push(tun);
     c = c.push(row![
@@ -179,4 +182,46 @@ pub fn engage_pop(a: &App) -> Column<'_, Msg> {
             prep(a, cur, c)
         }
     }
+}
+
+/// Mục máy chủ phòng: tạo phòng, QR do máy chủ cấp, mở/khoá phòng, quản lý.
+fn relay_box(a: &App) -> Element<'_, Msg> {
+    use remote::relay::HostStatus;
+    let r = &a.remote;
+    let err = (!r.relay_err.is_empty()).then(|| text(r.relay_err.clone()).size(12).color(rgb(0xff6b5e)));
+    let Some(room) = &r.room else {
+        let mut c = column![
+            text_input("Địa chỉ máy chủ (vd: phong.congty.vn)", &r.relay_url).on_input(Msg::RelayUrl).size(12.5).padding([6, 8]).style(p_input),
+            text_input("Token quản trị", &r.relay_token).on_input(Msg::RelayToken).on_submit(Msg::RelayCreate).secure(true).size(12.5).padding([6, 8]).style(p_input),
+            wide(if r.relay_busy { "Đang tạo phòng…".into() } else { "Tạo phòng · dùng QR của máy chủ".into() }, false, (!r.relay_busy).then_some(Msg::RelayCreate)),
+        ].spacing(6);
+        if let Some(e) = err { c = c.push(e) }
+        return c.into();
+    };
+    let (dot, label) = match &r.relay_status {
+        Some(HostStatus::Online) => (rgb(0x22c55e), "Đã nối".to_string()),
+        Some(HostStatus::Offline(m)) => (rgb(0xff6b5e), m.clone()),
+        _ => (rgb(0xf59e0b), "Đang nối…".to_string()),
+    };
+    let state = if !room.enabled { "Đang khoá: khán giả chưa vào được".to_string() }
+        else if !room.active { "Đã hết hạn".to_string() }
+        else { format!("Đang mở · {} người xem", a.remote.info.audience_count) };
+    let admin = format!("{}/admin", remote::relay::norm_base(&r.room_link.as_ref().map(|l| l.server.clone()).unwrap_or_default()));
+    let mut c = column![
+        row![
+            text("Phòng").size(13).color(P_MUT),
+            text(room.id.clone()).size(15).font(BOLD).color(P_TXT),
+            Space::new().width(Length::Fill),
+            container(Space::new()).width(8).height(8).style(panel(dot, 4.0, None)),
+            text(label).size(12).color(P_MUT).wrapping(iced::widget::text::Wrapping::None),
+        ].spacing(8).align_y(Alignment::Center),
+        text(state).size(12.5).color(if room.enabled && room.active { rgb(0x86efac) } else { P_MUT }),
+        row![
+            seg_btn(if room.enabled { "Khoá phòng".into() } else { "Mở phòng".into() }, !room.enabled, (!r.relay_busy).then_some(Msg::RelayToggle)),
+            seg_btn("Quản lý".into(), false, Some(Msg::OpenUrl(admin))),
+            seg_btn("Rời phòng".into(), false, Some(Msg::RelayLeave)),
+        ].spacing(6),
+    ].spacing(7);
+    if let Some(e) = err { c = c.push(e) }
+    c.into()
 }

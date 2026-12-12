@@ -46,6 +46,17 @@ pub struct Remote {
     pub poll_opts: [String; 4],
     pub last_sent: Option<Snapshot>,
     pub error: String,
+    // ───── máy chủ phòng ─────
+    pub relay_url: String,
+    pub relay_token: String,
+    pub room: Option<remote::relay::RoomInfo>,
+    pub room_link: Option<remote::relay::RelayRoom>,
+    pub relay_host: Option<tokio::task::AbortHandle>,
+    pub relay_status: Option<remote::relay::HostStatus>,
+    pub relay_tx: Arc<Mutex<mpsc::Sender<remote::relay::HostStatus>>>,
+    pub relay_rx: mpsc::Receiver<remote::relay::HostStatus>,
+    pub relay_busy: bool,
+    pub relay_err: String,
 }
 
 impl Remote {
@@ -54,13 +65,24 @@ impl Remote {
         let tx = Mutex::new(tx);
         let tunnel = Arc::new(TunnelManager::new(bin_dir.to_path_buf(), move |s| { let _ = tx.lock().map(|t| t.send(s)); }));
         let tunnel_status = tunnel.status();
+        let (relay_tx, relay_rx) = mpsc::channel();
         Remote {
             server: None, info: RemoteInfo::default(), audience: remote::AudienceState::shared(), tunnel, tunnel_status, tunnel_rx: rx,
             starting: false, tab: RTab::Audience, etab: ETab::Qa, qr_mode: "hidden".into(), qa_open: true, reactions_on: true,
             custom_url: String::new(), poll_q: String::new(), poll_opts: Default::default(), last_sent: None, error: String::new(),
+            relay_url: String::new(), relay_token: String::new(), room: None, room_link: None, relay_host: None, relay_status: None,
+            relay_tx: Arc::new(Mutex::new(relay_tx)), relay_rx, relay_busy: false, relay_err: String::new(),
         }
     }
     pub fn running(&self) -> bool { self.server.is_some() }
+    /// Ngắt khỏi phòng (giữ phòng trong prefs nếu `forget` = false).
+    pub fn leave_room(&mut self) {
+        if let Some(h) = self.relay_host.take() { h.abort() }
+        self.room = None;
+        self.room_link = None;
+        self.relay_status = None;
+        if let Some(srv) = &self.server { self.info = srv.set_room(None) }
+    }
     pub fn qa(&self) -> Vec<remote::Question> { self.audience.lock().map(|a| a.qa_list.clone()).unwrap_or_default() }
     pub fn poll(&self) -> Option<remote::Poll> { self.audience.lock().ok().and_then(|a| a.poll.clone()) }
     pub fn apply(&self, name: &str, arg: &Value) -> bool { self.audience.lock().map(|mut a| a.apply_cmd(name, arg)).unwrap_or(false) }

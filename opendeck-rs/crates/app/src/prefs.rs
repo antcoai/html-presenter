@@ -110,6 +110,14 @@ impl Prefs {
     }
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
+    /// Máy chủ phòng: địa chỉ, token quản trị, phòng đang dùng.
+    pub fn relay_url(&self) -> String { self.raw.get("relayUrl").and_then(Value::as_str).unwrap_or("").to_string() }
+    pub fn relay_token(&self) -> String { self.raw.get("relayToken").and_then(Value::as_str).unwrap_or("").to_string() }
+    pub fn set_relay(&mut self, url: &str, token: &str) { self.raw.insert("relayUrl".into(), json!(url)); self.raw.insert("relayToken".into(), json!(token)); }
+    pub fn relay_room(&self) -> Option<remote::relay::RelayRoom> { self.raw.get("relayRoom").and_then(|v| serde_json::from_value(v.clone()).ok()) }
+    pub fn set_relay_room(&mut self, r: Option<&remote::relay::RelayRoom>) {
+        match r { Some(r) => { self.raw.insert("relayRoom".into(), json!(r)); } None => { self.raw.remove("relayRoom"); } }
+    }
 }
 
 #[cfg(test)]
