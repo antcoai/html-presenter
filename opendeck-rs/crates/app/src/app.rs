@@ -68,6 +68,11 @@ struct ViewSt {
     cover: Option<(String, String)>,
     jump: Option<String>,
     replay: u32,
+    /// trạng thái lớp phủ đã gửi (màn chiếu)
+    overlay: Option<String>,
+    /// chế độ bút đã gửi (màn người trình bày)
+    draw_mode: Option<(String, String)>,
+    clear_ink: u32,
 }
 
 pub struct App {
@@ -157,6 +162,7 @@ pub enum Msg {
     TimerCustomSet,
     NotesSize(f32),
     SetDisplay(Option<String>),
+    DrawColor(String),
     // xuất file
     Export(export::Kind),
     ExportTo(export::Kind, Option<PathBuf>),
@@ -300,6 +306,9 @@ impl App {
         let mut t = Vec::new();
         let size = self.deck_size();
         let replay = self.showing.as_ref().map(|s| s.show.replay).unwrap_or(0);
+        let clear_ink = self.showing.as_ref().map(|s| s.show.clear_ink).unwrap_or(0);
+        let overlay = self.overlay_json();
+        let draw_mode = self.showing.as_ref().map(|s| (match s.show.draw { Some(present::Draw::Laser) => "laser", Some(present::Draw::Pen) => "pen", None => "" }.to_string(), s.show.draw_color.clone())).unwrap_or_default();
         for (slot, win, r, vis, file, pre, step, cover, jump) in self.wanted() {
             let k = self.scales.get(&win).copied().unwrap_or(1.0);
             let r = R { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k };
@@ -326,6 +335,13 @@ impl App {
                 if st.cover.as_ref() != Some(&cover) { js.push(web::call("cover", &[cover.0.clone().into(), cover.1.clone().into()])); st.cover = Some(cover); }
                 if st.jump.as_ref() != Some(&jump) { js.push(web::call("jump", &[jump.clone().into()])); st.jump = Some(jump); }
                 if (slot == Slot::Audience || slot == Slot::Cur) && st.replay != replay { st.replay = replay; js.push(web::call("replay", &[])) }
+                if slot == Slot::Audience && st.overlay.as_ref() != Some(&overlay) { js.push(web::call("overlay", &[overlay.clone().into()])); st.overlay = Some(overlay.clone()); }
+                if slot == Slot::Cur && st.draw_mode.as_ref() != Some(&draw_mode) { js.push(web::call("draw_mode", &[draw_mode.0.clone().into(), draw_mode.1.clone().into()])); st.draw_mode = Some(draw_mode.clone()); }
+                if (slot == Slot::Audience || slot == Slot::Cur) && st.clear_ink != clear_ink {
+                    st.clear_ink = clear_ink;
+                    if slot == Slot::Cur { js.push(web::call("clear_ink", &[])) } else { js.push(web::call("draw", &[r#"{"type":"clear"}"#.into()])) }
+                    if slot == Slot::Cur { if let Some(srv) = &self.remote.server { srv.broadcast_draw(serde_json::json!({"type": "clear"})) } }
+                }
             }
             if bounds.is_none() && visible.is_none() && js.is_empty() { continue }
             t.push(web::with(win, slot, Msg::Ignore, move |v| {
@@ -426,7 +442,13 @@ impl App {
         if self.remote.running() || self.remote.starting { return Task::none() }
         self.remote.starting = true;
         self.remote.error.clear();
-        let cfg = remote::RemoteConfig { audience: self.remote.audience.clone(), ..Default::default() };
+        let mut cfg = remote::RemoteConfig { audience: self.remote.audience.clone(), ..Default::default() };
+        if self.selftest.is_some() {
+            // tự kiểm tra: chỉ mở trên máy này, không ra mạng LAN
+            let lo = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+            cfg.bind = std::net::SocketAddr::new(lo, 0);
+            cfg.lan_ip = Some(lo);
+        }
         let s = futures::stream::once(async move { remote::RemoteServer::start(cfg).await }).flat_map(|r| match r {
             Ok((srv, rx)) => {
                 let first = futures::stream::once(futures::future::ready(Msg::RemoteStarted(Ok(Srv(Arc::new(srv))))));
@@ -436,6 +458,19 @@ impl App {
             Err(e) => futures::stream::once(futures::future::ready(Msg::RemoteStarted(Err(format!("Không bật được máy chủ: {e}"))))).boxed(),
         });
         Task::run(s, |m| m)
+    }
+
+    /// Lớp phủ trên màn chiếu: QR khán giả, câu hỏi đang chiếu, kết quả bình chọn.
+    fn overlay_json(&self) -> String {
+        let r = &self.remote;
+        let (x, y) = self.prefs.qr_pos();
+        let qr = if r.running() {
+            serde_json::json!({"mode": r.qr_mode, "svg": r.info.audience_qr_svg, "url": r.info.audience_url, "code": r.info.audience_code, "x": x, "y": y, "count": r.info.audience_count})
+        } else { serde_json::json!({"mode": "hidden"}) };
+        let spot = r.spotlight().map(|q| serde_json::json!({"author": q.author, "text": q.text}));
+        let poll = r.poll().filter(|p| p.show_on_audience).map(|p| serde_json::json!({"question": p.question, "open": p.open,
+            "options": p.options.iter().map(|o| serde_json::json!({"text": o.text, "votes": o.votes})).collect::<Vec<_>>()}));
+        serde_json::json!({"qr": qr, "spotlight": spot, "poll": poll, "lang": "vi"}).to_string()
     }
 
     /// Trạng thái gửi cho điện thoại (snapshot() của main.js).
@@ -603,6 +638,17 @@ impl App {
                 _ => Task::none(),
             },
             Some("dblclick") if slot == Slot::Preview => self.start(self.idx),
+            Some("draw") if slot == Slot::Cur => {
+                // nét vẽ của diễn giả → màn chiếu + điện thoại (không gửi lại cho chính màn người trình bày)
+                let ev = v["ev"].clone();
+                if let Some(srv) = &self.remote.server { srv.broadcast_draw(ev.clone()) }
+                match &self.showing {
+                    Some(s) => { let js = web::call("draw", &[ev.to_string().into()]); web::with(s.audience, Slot::Audience, Msg::Ignore, move |w| { let _ = w.evaluate_script(&js); }) }
+                    None => Task::none(),
+                }
+            }
+            Some("qrpos") => { self.prefs.set_qr_pos(v["x"].as_f64().unwrap_or(0.92), v["y"].as_f64().unwrap_or(0.88)); self.save_prefs(); self.sync() }
+            Some("qrmode") => { if let Some(m) = v["mode"].as_str().filter(|m| ["hidden", "pill", "card"].contains(m)) { self.remote.qr_mode = m.into() } self.sync() }
             _ => Task::none(),
         }
     }
@@ -673,6 +719,7 @@ impl App {
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
             Msg::AiGo => { self.toast("Chưa kết nối AI. Mở Cài đặt AI để kết nối."); Task::none() }
             Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
+            Msg::DrawColor(c) => { if let Some(s) = self.showing.as_mut() { s.show.draw_color = c } self.sync() }
             Msg::Toast(t) => { self.toast(t); Task::none() }
             Msg::Soon(what) => { self.menu = None; self.toast(format!("{what}: đang chuyển sang bản Rust, sắp có.")); self.sync() }
             Msg::Select(i) => {
@@ -850,17 +897,28 @@ impl App {
             740 => Task::batch([self.update(Msg::ExportClose), self.update(Msg::Start(3))]),
             860 => self.key("ArrowRight", false),
             920 => { mark("show"); mark(&format!("idx {}", self.showing.as_ref().map(|s| s.show.index).unwrap_or(99))); Task::none() }
-            960 => self.update(Msg::PPop(Some(PPop::Timer))),
-            1000 => { mark("timerpop"); Task::none() }
-            1040 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
-            1080 => { mark("grid"); Task::none() }
-            1120 => Task::batch([self.key("Escape", false), self.key("b", false)]),
-            1170 => { mark("black"); Task::none() }
-            1210 => Task::batch([self.key("b", false), self.key("End", false)]),
-            1260 => self.key("ArrowRight", false),
-            1320 => { mark("end"); Task::none() }
-            1360 => self.key("Escape", false),
-            1420 => { mark(&format!("ended {}", self.showing.is_none())); self.update(Msg::CloseRequested(self.main)) }
+            940 => self.update(Msg::PPop(Some(PPop::Remote))),
+            1000 => { mark("remotepop"); mark(&format!("url {}", self.remote.info.audience_url)); Task::none() }
+            1040 => {
+                let id = self.remote.audience.lock().map(|mut a| a.submit_question("Lan", "Câu hỏi thử từ khán giả?").id).unwrap_or_default();
+                self.remote.apply("qaSpotlight", &serde_json::json!(id));
+                self.remote.apply("pollCreate", &serde_json::json!({"question": "Bạn thích phần nào?", "options": ["Mở đầu", "Số liệu", "Kết luận"]}));
+                Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into()))])
+            }
+            1100 => { mark("engage"); Task::none() }
+            1120 => self.update(Msg::PPop(None)),
+            1150 => { mark("overlay"); Task::none() }
+            1160 => self.update(Msg::PPop(Some(PPop::Timer))),
+            1200 => { mark("timerpop"); Task::none() }
+            1240 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
+            1280 => { mark("grid"); Task::none() }
+            1320 => Task::batch([self.key("Escape", false), self.key("b", false)]),
+            1370 => { mark("black"); Task::none() }
+            1410 => Task::batch([self.key("b", false), self.key("End", false)]),
+            1460 => self.key("ArrowRight", false),
+            1520 => { mark("end"); Task::none() }
+            1560 => self.key("Escape", false),
+            1620 => { mark(&format!("ended {}", self.showing.is_none())); self.update(Msg::CloseRequested(self.main)) }
             _ => Task::none(),
         }
     }

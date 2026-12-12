@@ -63,6 +63,18 @@ fn bar(a: &App) -> Element<'_, Msg> {
     ].into()
 }
 
+/// Ba chấm màu bút (chỉ hiện khi đang dùng bút vẽ).
+fn dots(s: &present::Show) -> Element<'_, Msg> {
+    if s.draw != Some(Draw::Pen) { return Space::new().into() }
+    let mut r = Row::new().spacing(6).padding([0, 4]).align_y(Alignment::Center);
+    for (hex, c, name) in [("#ff3b30", rgb(0xff3b30), "Đỏ"), ("#ffcc00", rgb(0xffcc00), "Vàng"), ("#34c759", rgb(0x34c759), "Xanh lá")] {
+        let on = s.draw_color == hex;
+        r = r.push(tip(button(Space::new().width(16).height(16)).padding(0).on_press(Msg::DrawColor(hex.into()))
+            .style(move |_, _| button::Style { background: Some(c.into()), border: iced::Border { color: if on { Color::WHITE } else { Color::TRANSPARENT }, width: 2.0, radius: 9.0.into() }, ..Default::default() }), name));
+    }
+    r.into()
+}
+
 fn tools(a: &App) -> Element<'_, Msg> {
     let s = &a.showing.as_ref().unwrap().show;
     let sep = || container(Space::new()).width(1).height(20).style(fill(P_LINE2));
@@ -75,6 +87,7 @@ fn tools(a: &App) -> Element<'_, Msg> {
         sep(),
         tool(ic::BLASER, "Bút laser (L)", s.draw == Some(Draw::Laser), Msg::Show(Cmd::Laser)),
         tool(ic::BPEN, "Bút vẽ (D)", s.draw == Some(Draw::Pen), Msg::Show(Cmd::Pen)),
+        dots(s),
         tool(ic::BCLEARINK, "Xoá nét vẽ (C)", false, Msg::Show(Cmd::ClearInk)),
     ].spacing(4).align_y(Alignment::Center)).padding(5).style(panel(P_PANEL, 10.0, Some(P_LINE)));
     let nav = |src, m| button(container(icon(src, 18.0, P_TXT)).center(Length::Fill)).width(40).height(40).padding(0).style(p_nav).on_press(m);
