@@ -146,6 +146,8 @@ pub struct App {
     pub guide: Option<usize>,
     /// lần đầu mở app (xem xong thì kiểm tra kết nối AI)
     pub guide_first: bool,
+    /// video đang chờ bấm "Xoá" lần hai
+    pub confirm_video: Option<PathBuf>,
     pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
@@ -195,6 +197,9 @@ pub enum Msg {
     AiGo,
     VideoOpen(PathBuf),
     VideoReveal(PathBuf),
+    VideoSave(PathBuf, String),
+    VideoSaveTo(PathBuf, Option<PathBuf>),
+    VideoRemove(PathBuf),
     Soon(&'static str),
     Toast(String),
     // bộ slide
@@ -324,7 +329,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -1022,6 +1027,29 @@ impl App {
                 self.ai_text = text_editor::Content::new();
                 self.ai_send(t, true)
             }
+            Msg::VideoSave(dir, title) => {
+                let name = format!("{}.mp4", title.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '-' } else { c }).collect::<String>());
+                Task::perform(async move {
+                    let f = rfd::AsyncFileDialog::new().set_title("Lưu video").set_file_name(name).add_filter("Video", &["mp4"]);
+                    let f = match dirs_next_download() { Some(d) => f.set_directory(d), None => f };
+                    f.save_file().await.map(|h| h.path().to_path_buf())
+                }, move |p| Msg::VideoSaveTo(dir.clone(), p))
+            }
+            Msg::VideoSaveTo(_, None) => Task::none(),
+            Msg::VideoSaveTo(dir, Some(to)) => {
+                match std::fs::copy(dir.join("video.mp4"), &to) { Ok(_) => self.toast(format!("Đã lưu {}", to.display())), Err(e) => self.toast(format!("Không lưu được: {e}")) }
+                Task::none()
+            }
+            Msg::VideoRemove(dir) => {
+                if self.confirm_video.as_ref() != Some(&dir) { self.confirm_video = Some(dir); return Task::none() }
+                self.confirm_video = None;
+                // chuyển vào thùng rác của thư viện (không xoá hẳn)
+                match library::trash(&self.dirs.videos(), &dir) {
+                    Ok(_) => { self.videos = library::videos(&self.dirs.videos()); self.toast("Đã xoá video") }
+                    Err(e) => self.toast(format!("Không xoá được: {e}")),
+                }
+                Task::none()
+            }
             Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
             Msg::DrawColor(c) => { if let Some(s) = self.showing.as_mut() { s.show.draw_color = c } self.sync() }
             Msg::Toast(t) => { self.toast(t); Task::none() }
@@ -1468,4 +1496,11 @@ impl App {
             }),
         ])
     }
+}
+
+/// Thư mục Tải về của người dùng (nơi gợi ý lưu video).
+fn dirs_next_download() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let d = home.join("Downloads");
+    Some(if d.is_dir() { d } else { home })
 }

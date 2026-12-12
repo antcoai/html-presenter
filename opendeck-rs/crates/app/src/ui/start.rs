@@ -189,7 +189,7 @@ fn duration(s: f64) -> String { let s = s.round() as u64; format!("{}:{:02}", s 
 fn mb(b: u64) -> String { format!("{:.1} MB", b as f64 / 1_048_576.0) }
 fn date(ms: u64) -> String { let w = when(ms); let d = w.split(' ').nth(1).unwrap_or(""); let p: Vec<&str> = d.split('/').collect(); if p.len() == 3 { format!("{}/{}/20{}", p[0], p[1], p[2]) } else { d.to_string() } }
 
-fn video_card(v: &VideoItem) -> Element<'_, Msg> {
+fn video_card<'a>(a: &'a App, v: &'a VideoItem) -> Element<'a, Msg> {
     let poster: Element<Msg> = if v.has_poster {
         image(image::Handle::from_path(v.dir.join("poster.jpg"))).width(Length::Fill).height(172).content_fit(iced::ContentFit::Cover).into()
     } else { container(Space::new()).width(Length::Fill).height(172).style(fill(rgb(0x1f2937))).into() };
@@ -202,10 +202,14 @@ fn video_card(v: &VideoItem) -> Element<'_, Msg> {
     let meta = format!("{} · {} slide · {} · từ “{}”", date(v.created_at), v.count, mb(v.bytes), v.deck_title);
     let status: Element<Msg> = match v.status.as_str() {
         "done" => row![
-            button(text("Tải về").size(13)).padding([5, 12]).style(small).on_press(Msg::VideoReveal(v.dir.join("video.mp4"))),
+            button(text("Tải về").size(13)).padding([5, 12]).style(small).on_press(Msg::VideoSave(v.dir.clone(), v.title.clone())),
             button(text("Chỉnh sửa").size(13)).padding([5, 12]).style(small).on_press(Msg::Soon("Chỉnh sửa video")),
             Space::new().width(Length::Fill),
-            button(text("Xoá").size(13)).padding([5, 12]).style(small).on_press(Msg::Soon("Xoá video")),
+            if a.confirm_video.as_ref() == Some(&v.dir) {
+                button(text("Bấm lần nữa để xoá").size(13).color(RED)).padding([5, 12]).style(small).on_press(Msg::VideoRemove(v.dir.clone()))
+            } else {
+                button(text("Xoá").size(13)).padding([5, 12]).style(small).on_press(Msg::VideoRemove(v.dir.clone()))
+            },
         ].spacing(6).into(),
         "error" => text(if v.error.is_empty() { "Lỗi khi làm video".to_string() } else { v.error.clone() }).size(12).color(RED).into(),
         s => text(format!("{} · {:.0}%", if s == "draft" { "Bản nháp" } else { "Đang làm" }, v.progress * 100.0)).size(12).color(MUTED2).into(),
@@ -224,7 +228,7 @@ fn videos(a: &App) -> Element<'_, Msg> {
         let mut grid = Column::new().spacing(16);
         for ch in a.videos.chunks(2) {
             let mut r = Row::new().spacing(16);
-            for v in ch { r = r.push(video_card(v)); }
+            for v in ch { r = r.push(video_card(a, v)); }
             grid = grid.push(r);
         }
         col = col.push(grid);
