@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trang bìa</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .cover{position:absolute;left:140px;top:200px;width:1180px}
+  .cover .h1{font-size:110px;line-height:1.02;margin-top:34px}
+  .cover .lead{font-size:30px;margin-top:30px}
+  .meta{position:absolute;left:140px;bottom:120px;display:flex;gap:70px}
+  .meta .t-sm{font-size:17px}
+  .meta b{display:block;margin-top:6px;font-size:22px;color:#fff}
+  .ring{position:absolute;right:-180px;top:120px;width:820px;height:820px;opacity:.55}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage dark" data-nofoot>
+  <div class="bg-grid"></div>
+  <svg class="ring spin-slow" viewBox="0 0 200 200" fill="none" stroke="rgba(127,220,193,.28)" stroke-width=".6">
+    <circle cx="100" cy="100" r="96" stroke-dasharray="2 6"/><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="44" stroke-dasharray="1 4"/>
+  </svg>
+  <div class="cover">
+    <span class="pill" data-a="up"><i data-i="flag"></i>Báo cáo · Đề xuất</span>
+    <h1 class="h1" data-a="up" style="--d:1">Tên bài<br><em>trình bày</em></h1>
+    <p class="lead" data-a="up" style="--d:3" data-cfg="subtitle">Dòng mô tả ngắn</p>
+  </div>
+  <div class="meta" data-a="up" style="--d:5">
+    <div class="t-sm">Đơn vị trình bày<b data-cfg="org"></b></div>
+    <div class="t-sm">Thời gian<b data-cfg="date"></b></div>
+    <div class="t-sm">Địa điểm<b data-cfg="place"></b></div>
+  </div>
+</section></div>
+</body>
+</html>

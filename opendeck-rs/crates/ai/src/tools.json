@@ -1,0 +1,498 @@
+[
+ {
+  "name": "get_deck",
+  "description": "Trạng thái bộ slide đang mở: tên, danh sách slide (số, tiêu đề, ghi chú), bảng màu, ảnh sẵn có. Gọi đầu mỗi yêu cầu.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_standard",
+  "description": "Chuẩn slide HTML: danh mục class, bố cục, icon, và mã nguồn slide mẫu. Đọc trước khi viết slide mới.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_slide",
+  "description": "Mã HTML của một slide.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slide": {
+     "type": "integer",
+     "description": "số slide, từ 1"
+    }
+   },
+   "required": [
+    "slide"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "write_slide",
+  "description": "Thay toàn bộ HTML một slide (phải read_slide trước).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slide": {
+     "type": "integer",
+     "description": "số slide"
+    },
+    "html": {
+     "type": "string",
+     "description": "HTML đầy đủ"
+    }
+   },
+   "required": [
+    "slide",
+    "html"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "edit_slide",
+  "description": "Thay các đoạn trong một slide (phải read_slide trước). Mỗi old xuất hiện đúng một lần.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slide": {
+     "type": "integer",
+     "description": "số slide"
+    },
+    "edits": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "old": {
+        "type": "string",
+        "description": "đoạn cũ, chép y nguyên"
+       },
+       "new": {
+        "type": "string",
+        "description": "đoạn mới"
+       }
+      },
+      "required": [
+       "old",
+       "new"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "slide",
+    "edits"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "add_slides",
+  "description": "Thêm một hay nhiều slide sau slide số \"after\" (0 = đầu bài).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "after": {
+     "type": "integer",
+     "description": "chèn sau slide này"
+    },
+    "slides": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "tên ngắn không dấu cho file, vd \"thi-truong\""
+       },
+       "title": {
+        "type": "string",
+        "description": "tiêu đề trong danh sách"
+       },
+       "notes": {
+        "type": "string",
+        "description": "ghi chú người nói"
+       },
+       "html": {
+        "type": "string",
+        "description": "toàn bộ HTML của slide"
+       },
+       "transition": {
+        "type": "string",
+        "enum": [
+         "fade",
+         "slide",
+         "zoom",
+         "none"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "title",
+       "html"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "after",
+    "slides"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "delete_slides",
+  "description": "Xoá các slide (bản sao vẫn còn trong sao lưu).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slides": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    }
+   },
+   "required": [
+    "slides"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "move_slide",
+  "description": "Chuyển slide \"from\" tới vị trí \"to\".",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "integer",
+     "description": "số slide"
+    },
+    "to": {
+     "type": "integer",
+     "description": "vị trí mới"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_slides_info",
+  "description": "Đổi tiêu đề, ghi chú người nói, hiệu ứng chuyển của nhiều slide.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "slide": {
+        "type": "integer",
+        "description": "số slide"
+       },
+       "title": {
+        "type": "string",
+        "description": "tiêu đề"
+       },
+       "notes": {
+        "type": "string",
+        "description": "ghi chú"
+       },
+       "transition": {
+        "type": "string",
+        "enum": [
+         "fade",
+         "slide",
+         "zoom",
+         "none"
+        ]
+       },
+       "transitionDuration": {
+        "type": "number",
+        "description": "giây"
+       }
+      },
+      "required": [
+       "slide"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "items"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_deck_info",
+  "description": "Thông tin chung của bài (hiện ở bìa, chân trang, trang cảm ơn).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "tên bài"
+    },
+    "subtitle": {
+     "type": "string",
+     "description": "dòng mô tả"
+    },
+    "org": {
+     "type": "string",
+     "description": "đơn vị"
+    },
+    "date": {
+     "type": "string",
+     "description": "ngày"
+    },
+    "place": {
+     "type": "string",
+     "description": "địa điểm"
+    },
+    "contact": {
+     "type": "string",
+     "description": "liên hệ"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_theme",
+  "description": "Đổi màu cả bộ qua biến màu, vd {\"--navy\":\"#10233f\"}. Xem tên biến ở get_deck.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "vars": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "vars"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "create_deck",
+  "description": "Tạo bộ slide MỚI theo khuôn chuẩn (5 slide mẫu) rồi mở nó. Bộ đang mở giữ nguyên.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "tên bài"
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "view_slides",
+  "description": "Chụp ảnh slide để tự xem lại (tối đa 4).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slides": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    }
+   },
+   "required": [
+    "slides"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "check_deck",
+  "description": "Kiểm lỗi cả bộ: thiếu file, chữ mẫu chưa thay, thiếu ghi chú.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_attachment",
+  "description": "Đọc chữ trong tài liệu người dùng đính kèm. Dài thì đọc tiếp bằng from.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã file đính kèm"
+    },
+    "from": {
+     "type": "integer",
+     "description": "vị trí bắt đầu, mặc định 0"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "view_attachment",
+  "description": "Xem ảnh người dùng đính kèm.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã ảnh đính kèm"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "update_brief",
+  "description": "Ghi nhớ lâu dài cho bộ slide này; mọi AI làm sau đều đọc. Gọi khi người dùng nói điều có giá trị lâu dài: mục tiêu, người nghe, giọng văn, hình thức/màu, quyết định đã chốt, ràng buộc, điều họ KHÔNG muốn, chỗ còn cần họ điền. Chỉ ghi ngắn gọn, không chép cả đoạn chat.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "goal": {
+     "type": "string",
+     "description": "mục tiêu bài"
+    },
+    "audience": {
+     "type": "string",
+     "description": "người nghe"
+    },
+    "tone": {
+     "type": "string",
+     "description": "giọng văn"
+    },
+    "style": {
+     "type": "string",
+     "description": "hình thức, màu sắc"
+    },
+    "add": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "decision",
+         "constraint",
+         "rejected",
+         "todo"
+        ],
+        "description": "decision = đã chốt, constraint = ràng buộc, rejected = người dùng không muốn, todo = còn cần người dùng điền"
+       },
+       "text": {
+        "type": "string",
+        "description": "một ý ngắn"
+       }
+      },
+      "required": [
+       "kind",
+       "text"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "remove": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "bỏ các mục không còn đúng (chữ trong mục, hoặc tên trường goal/audience/tone/style)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "search_history",
+  "description": "Tìm trong toàn bộ cuộc trò chuyện của bộ slide này, kể cả phần cũ không có trong tin nhắn (đã lược hoặc đã tóm tắt). Dùng khi cần chi tiết cũ thay vì đoán.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "từ khoá"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_turn",
+  "description": "Đọc nguyên văn một lượt cũ (lời người dùng, lời trợ lý, việc đã làm). Số lượt ghi ở dạng [Lượt n].",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "turn": {
+     "type": "integer",
+     "description": "số lượt"
+    }
+   },
+   "required": [
+    "turn"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "use_image",
+  "description": "Đưa ảnh đính kèm vào bộ slide, trả về đường dẫn để đặt vào <img src>.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã ảnh đính kèm"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ }
+]
