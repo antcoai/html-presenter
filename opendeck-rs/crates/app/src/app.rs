@@ -6,6 +6,7 @@ use crate::prefs::{Dirs, Prefs, RecentItem};
 use crate::web::{self, Slot};
 use crate::monitors;
 use crate::jobs;
+use crate::remotectl::{self, ETab, Engage, RTab, Remote};
 use deck::Deck;
 use iced::widget::{image, text_editor};
 use iced::{keyboard, window, Size, Subscription, Task};
@@ -39,6 +40,11 @@ pub struct ExportPanel {
 pub enum XState { Running, Failed, Done(PathBuf) }
 
 pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML" } }
+
+/// Máy chủ đang chạy (bọc để `Msg` in được bằng Debug).
+#[derive(Clone)]
+pub struct Srv(pub Arc<remote::RemoteServer>);
+impl std::fmt::Debug for Srv { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("RemoteServer") } }
 
 pub struct Showing {
     pub show: Show,
@@ -90,6 +96,8 @@ pub struct App {
     pub ai_files: Vec<PathBuf>,
     pub notes_size: f32,
     pub export: Option<ExportPanel>,
+    pub remote: Remote,
+    pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -138,6 +146,7 @@ pub enum Msg {
     VideoOpen(PathBuf),
     VideoReveal(PathBuf),
     Soon(&'static str),
+    Toast(String),
     // bộ slide
     Select(usize),
     Start(usize),
@@ -154,6 +163,26 @@ pub enum Msg {
     ExportStop,
     ExportClose,
     ExportShow(PathBuf),
+    // điện thoại / QR / tương tác
+    RemoteStarted(Result<Srv, String>),
+    RemoteEv(remote::RemoteEvent),
+    RemoteStart,
+    RemoteStop,
+    RemoteStopped,
+    RemoteTab(RTab),
+    QrMode(String),
+    TunnelDownload,
+    TunnelToggle,
+    TunnelDone(remote::TunnelStatus),
+    CustomUrl(String),
+    CustomUrlSet,
+    EngageTab(ETab),
+    /// lệnh hỏi đáp / bình chọn của diễn giả (tên, đối số) như điện thoại gửi
+    AudCmd(String, serde_json::Value),
+    QaExport,
+    PollQ(String),
+    PollOpt(usize, String),
+    PollCreate,
 }
 
 /// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
@@ -185,6 +214,7 @@ impl App {
             gtk::init().expect("Không khởi động được GTK");
         }
         let dirs = Dirs::detect();
+        let bin_dir = dirs.data.join("bin");
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
         let (tx, rx) = mpsc::channel();
         let (jobs_tx, jobs_rx) = mpsc::channel();
@@ -202,7 +232,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -327,6 +357,8 @@ impl App {
                 *self.current.write().unwrap() = Some(d.clone());
                 self.thumbs = vec![None; d.slides.len()];
                 self.start_thumbs(&d);
+                self.engage = remotectl::read_engage(&d.root);
+                if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
                 self.deck = Some(d);
                 self.deck_path = Some(p);
                 self.idx = 0;
@@ -387,6 +419,91 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn remote_start(&mut self) -> Task<Msg> {
+        use futures::StreamExt;
+        if self.remote.running() || self.remote.starting { return Task::none() }
+        self.remote.starting = true;
+        self.remote.error.clear();
+        let cfg = remote::RemoteConfig { audience: self.remote.audience.clone(), ..Default::default() };
+        let s = futures::stream::once(async move { remote::RemoteServer::start(cfg).await }).flat_map(|r| match r {
+            Ok((srv, rx)) => {
+                let first = futures::stream::once(futures::future::ready(Msg::RemoteStarted(Ok(Srv(Arc::new(srv))))));
+                let ev = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|e| (Msg::RemoteEv(e), rx)) });
+                first.chain(ev).boxed()
+            }
+            Err(e) => futures::stream::once(futures::future::ready(Msg::RemoteStarted(Err(format!("Không bật được máy chủ: {e}"))))).boxed(),
+        });
+        Task::run(s, |m| m)
+    }
+
+    /// Trạng thái gửi cho điện thoại (snapshot() của main.js).
+    pub fn snapshot(&self) -> remote::Snapshot {
+        let mut s = remote::Snapshot { total: self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0), audience_qr: self.remote.qr_mode.clone(),
+            qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx, ..Default::default() };
+        if let Some(sh) = &self.showing {
+            let v = &sh.show;
+            s.index = v.index;
+            s.showing = true;
+            s.single = monitors::list().len() < 2;
+            s.screen = v.screen.map(|x| match x { Screen::Black => "black", Screen::White => "white", Screen::End => "end" }.to_string());
+            let el = v.timer.elapsed_at(Instant::now()).as_millis() as i64;
+            s.timer = if v.timer.running() { remote::Timer { running: true, started_at: remotectl::now_ms() - el, acc: 0, target_ms: v.target_s as i64 * 1000 } }
+                else { remote::Timer { running: false, started_at: 0, acc: el, target_ms: v.target_s as i64 * 1000 } };
+            s.step = v.step;
+            s.step_total = v.step_total;
+            s.draw = remote::Draw { mode: v.draw.map(|d| match d { present::Draw::Laser => "laser", present::Draw::Pen => "pen" }.to_string()), color: v.draw_color.clone() };
+            s.max_reached = v.max_reached;
+            s.digits = v.typed.map(|n| n.to_string()).unwrap_or_default();
+        }
+        if let Ok(a) = self.remote.audience.lock() { a.fill(&mut s) }
+        s
+    }
+
+    /// Lệnh từ điện thoại diễn giả.
+    fn remote_cmd(&mut self, name: &str, arg: &serde_json::Value) -> Task<Msg> {
+        let c = match name {
+            "next" => Some(Cmd::Next), "prev" => Some(Cmd::Prev), "first" => Some(Cmd::First), "last" => Some(Cmd::Last),
+            "goto" => arg.as_u64().map(|n| Cmd::Goto(n as usize)),
+            "black" => Some(Cmd::Black), "white" => Some(Cmd::White), "replay" => Some(Cmd::Replay),
+            "timerToggle" => Some(Cmd::TimerToggle), "timerReset" => Some(Cmd::TimerReset), "end" => Some(Cmd::End),
+            _ => None,
+        };
+        if let Some(c) = c {
+            if self.showing.is_some() { return self.show_cmd(c) }
+            // chưa trình chiếu: điều hướng ở màn bộ slide
+            let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
+            let i = match c { Cmd::Next => self.idx + 1, Cmd::Prev => self.idx.saturating_sub(1), Cmd::First => 0, Cmd::Last => last, Cmd::Goto(n) => n, _ => return Task::none() };
+            return self.update(Msg::Select(i.min(last)));
+        }
+        match name {
+            "audienceQrMode" => { if let Some(m) = arg.as_str().filter(|m| ["hidden", "pill", "card"].contains(m)) { self.remote.qr_mode = m.into() } }
+            "audienceQrCycle" => self.remote.cycle_qr(),
+            "qaToggle" => self.remote.qa_open = !self.remote.qa_open,
+            "reactionsToggle" => self.remote.reactions_on = !self.remote.reactions_on,
+            n => { self.remote.apply(n, arg); }
+        }
+        self.sync()
+    }
+
+    /// Gửi trạng thái cho điện thoại khi có thay đổi.
+    fn remote_tick(&mut self) {
+        while let Ok(st) = self.remote.tunnel_rx.try_recv() { self.tunnel_changed(st) }
+        let Some(srv) = self.remote.server.clone() else { return };
+        let snap = self.snapshot();
+        if self.remote.last_sent.as_ref().is_some_and(|l| remotectl::same(l, &snap)) { return }
+        srv.broadcast(&snap);
+        self.remote.last_sent = Some(snap);
+    }
+
+    fn tunnel_changed(&mut self, st: remote::TunnelStatus) {
+        if let Some(srv) = &self.remote.server {
+            let base = (st.running && !st.url.is_empty()).then(|| st.url.clone());
+            if base != self.remote.info.public_base { self.remote.info = srv.set_public_base(base.as_deref()) }
+        }
+        if self.remote.custom_url.is_empty() { self.remote.custom_url = st.custom_url.clone() }
+        self.remote.tunnel_status = st;
     }
 
     fn start(&mut self, from: usize) -> Task<Msg> {
@@ -452,6 +569,7 @@ impl App {
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
+            if !mods && (name == "q" || name == "Q") { self.remote.cycle_qr(); return self.sync() }
             return match present::key_cmd(name, mods) { Some(c) => self.show_cmd(c), None => Task::none() };
         }
         if mods || self.page != Page::Deck { return Task::none() }
@@ -555,6 +673,7 @@ impl App {
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
             Msg::AiGo => { self.toast("Chưa kết nối AI. Mở Cài đặt AI để kết nối."); Task::none() }
             Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
+            Msg::Toast(t) => { self.toast(t); Task::none() }
             Msg::Soon(what) => { self.menu = None; self.toast(format!("{what}: đang chuyển sang bản Rust, sắp có.")); self.sync() }
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
@@ -563,7 +682,11 @@ impl App {
             }
             Msg::Start(i) => self.start(i),
             Msg::Show(c) => self.show_cmd(c),
-            Msg::PPop(p) => { self.ppop = if self.ppop == p { None } else { p }; self.sync() }
+            Msg::PPop(p) => {
+                self.ppop = if self.ppop == p { None } else { p };
+                let start = if self.ppop == Some(PPop::Remote) { self.remote_start() } else { Task::none() };
+                Task::batch([start, self.sync()])
+            }
             Msg::TimerCustom(s) => { self.timer_custom = s.chars().filter(|c| c.is_ascii_digit()).take(3).collect(); Task::none() }
             Msg::TimerCustomSet => {
                 let m: u64 = self.timer_custom.parse().unwrap_or(0);
@@ -600,6 +723,78 @@ impl App {
                 if let Err(e) = open::that_detached(&dir) { self.toast(format!("Không mở được thư mục: {e}")) }
                 Task::none()
             }
+            Msg::RemoteStarted(Ok(Srv(srv))) => {
+                self.remote.starting = false;
+                if let Some(d) = &self.deck { srv.set_deck(Some(remotectl::remote_deck(d))) }
+                self.remote.info = srv.info();
+                self.remote.server = Some(srv);
+                self.remote.last_sent = None;
+                Task::none()
+            }
+            Msg::RemoteStarted(Err(e)) => { self.remote.starting = false; self.remote.error = e; Task::none() }
+            Msg::RemoteEv(e) => match e {
+                remote::RemoteEvent::Cmd { name, arg } => self.remote_cmd(&name, &arg),
+                remote::RemoteEvent::Reaction { emoji, .. } => {
+                    if self.showing.is_some() && self.remote.reactions_on {
+                        let js = web::call("react", &[emoji.into()]);
+                        let mut t = vec![];
+                        if let Some(s) = &self.showing { let js2 = js.clone(); t.push(web::with(s.audience, Slot::Audience, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js2); })); }
+                        t.push(web::with(self.main, Slot::Cur, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }));
+                        Task::batch(t)
+                    } else { Task::none() }
+                }
+                remote::RemoteEvent::Question(_) | remote::RemoteEvent::Vote { .. } => self.sync(),
+                remote::RemoteEvent::ClientsChanged { clients, audience_count } => {
+                    self.remote.info.clients = clients;
+                    self.remote.info.audience_count = audience_count;
+                    Task::none()
+                }
+            },
+            Msg::RemoteStop => {
+                let Some(srv) = self.remote.server.take() else { return Task::none() };
+                self.remote.tunnel.stop();
+                self.remote.info = remote::RemoteInfo::default();
+                Task::perform(async move { if let Ok(s) = Arc::try_unwrap(srv) { s.stop().await; } }, |_| Msg::RemoteStopped)
+            }
+            Msg::RemoteStopped => Task::none(),
+            Msg::RemoteStart => self.remote_start(),
+            Msg::RemoteTab(t) => { self.remote.tab = t; Task::none() }
+            Msg::QrMode(m) => { self.remote.qr_mode = m; self.sync() }
+            Msg::TunnelDownload => {
+                let tm = self.remote.tunnel.clone();
+                Task::perform(async move { tm.download().await }, Msg::TunnelDone)
+            }
+            Msg::TunnelToggle => {
+                let tm = self.remote.tunnel.clone();
+                let st = tm.status();
+                if st.running && st.mode.as_deref() == Some("cloudflared") { let st = tm.stop(); self.tunnel_changed(st); return Task::none() }
+                let Some(port) = self.remote.server.as_ref().map(|s| s.port()) else { return Task::none() };
+                Task::perform(async move { tm.start(port).await }, Msg::TunnelDone)
+            }
+            Msg::TunnelDone(st) => { self.tunnel_changed(st); Task::none() }
+            Msg::CustomUrl(s) => { self.remote.custom_url = s; Task::none() }
+            Msg::CustomUrlSet => { let st = self.remote.tunnel.set_custom_url(&self.remote.custom_url.clone()); self.tunnel_changed(st); Task::none() }
+            Msg::EngageTab(t) => { self.remote.etab = t; Task::none() }
+            Msg::AudCmd(n, a) => self.remote_cmd(&n, &a),
+            Msg::QaExport => {
+                let md = remote::export_qa_markdown(&self.remote.qa(), self.deck.as_ref().map(|d| d.title.as_str()).unwrap_or(""), "vi");
+                Task::perform(async move {
+                    if let Some(h) = rfd::AsyncFileDialog::new().set_title("Lưu danh sách hỏi đáp").set_file_name("hoi-dap.md").add_filter("Markdown", &["md"]).save_file().await {
+                        std::fs::write(h.path(), md).map(|_| ()).map_err(|e| e.to_string())
+                    } else { Ok(()) }
+                }, |r| match r { Ok(()) => Msg::Ignore, Err(e) => Msg::Toast(format!("Không lưu được: {e}")) })
+            }
+            Msg::PollQ(s) => { self.remote.poll_q = s; Task::none() }
+            Msg::PollOpt(i, s) => { if i < 4 { self.remote.poll_opts[i] = s } Task::none() }
+            Msg::PollCreate => {
+                let q = self.remote.poll_q.trim().to_string();
+                let opts: Vec<String> = self.remote.poll_opts.iter().map(|o| o.trim().to_string()).filter(|o| !o.is_empty()).collect();
+                if q.is_empty() || opts.len() < 2 { self.toast("Nhập câu hỏi và ít nhất 2 lựa chọn."); return Task::none() }
+                self.remote.apply("pollCreate", &serde_json::json!({"question": q, "options": opts}));
+                self.remote.poll_q.clear();
+                self.remote.poll_opts = Default::default();
+                self.sync()
+            }
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
@@ -622,6 +817,7 @@ impl App {
         let mut t = vec![];
         while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
         while let Ok(e) = self.jobs_rx.try_recv() { self.job_event(e); }
+        self.remote_tick();
         // "Đã xuất xong" tự đóng sau 12 giây
         if self.export.as_ref().is_some_and(|x| matches!(x.state, XState::Done(_)) && x.shown_at.elapsed() > Duration::from_secs(12)) { self.export = None }
         if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(3200)) { self.toast = None }

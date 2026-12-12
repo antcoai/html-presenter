@@ -170,6 +170,14 @@ fn pop_box<'a>(x_right: f32, body: Column<'a, Msg>, w: f32) -> Element<'a, Msg> 
     stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::PPop(None)), layer].into()
 }
 
+/// Popup cao (có cuộn), tối đa 82% chiều cao cửa sổ.
+fn pop_scroll<'a>(a: &App, x_right: f32, body: Column<'a, Msg>, w: f32) -> Element<'a, Msg> {
+    let b = container(scrollable(container(body.width(w)).padding(iced::Padding { right: 8.0, ..Default::default() })).height(Length::Shrink))
+        .max_height(a.size.height * 0.82).padding(12).style(pop(P_POP, P_LINE2));
+    let layer = column![Space::new().height(P_TOP + 4.0), row![Space::new().width(Length::Fill), b, Space::new().width(x_right)]];
+    stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::PPop(None)), layer].into()
+}
+
 fn pop_head<'a>(t: &'a str) -> Element<'a, Msg> { container(text(t).size(11).font(BOLD).color(P_MUT)).padding([6, 10]).into() }
 
 fn popup(a: &App) -> Option<Element<'_, Msg>> {
@@ -206,14 +214,8 @@ fn popup(a: &App) -> Option<Element<'_, Msg>> {
             c = c.push(item("Đổi chỗ hai màn (Tab)".into(), false, Msg::Show(Cmd::Swap)));
             pop_box(186.0, c, 280.0)
         }
-        PPop::Engage => pop_box(420.0, column![
-            pop_head("TƯƠNG TÁC VỚI KHÁN GIẢ"),
-            container(text("Khán giả quét QR để gửi câu hỏi, bình chọn và thả cảm xúc. Phần này đang được chuyển sang bản Rust.").size(13).color(P_MUT)).padding([4, 10]),
-        ], 300.0),
-        PPop::Remote => pop_box(290.0, column![
-            pop_head("ĐIỆN THOẠI / QR"),
-            container(text("Điều khiển bằng điện thoại trong cùng mạng Wi-Fi. Phần này đang được chuyển sang bản Rust.").size(13).color(P_MUT)).padding([4, 10]),
-        ], 300.0),
+        PPop::Engage => pop_scroll(a, 420.0, super::engage::engage_pop(a), 386.0),
+        PPop::Remote => pop_scroll(a, 290.0, super::engage::remote_pop(a), 346.0),
     })
 }
 

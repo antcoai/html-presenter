@@ -1,6 +1,7 @@
 //! Giao diện Iced, chia theo màn như bản Electron.
 
 pub mod deckview;
+pub mod engage;
 pub mod icons;
 pub mod presenter;
 pub mod shell;

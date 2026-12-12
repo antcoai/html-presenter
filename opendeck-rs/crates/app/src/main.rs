@@ -7,6 +7,7 @@ mod layout;
 mod library;
 mod monitors;
 mod prefs;
+mod remotectl;
 mod ui;
 mod web;
 

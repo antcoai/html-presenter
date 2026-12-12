@@ -14,6 +14,8 @@ open = "5"
 capture = { path = "../capture" }
 export = { path = "../export" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
+remote = { path = "../remote" }
+futures = "0.3"
 wry = "0.58"
 serde_json.workspace = true
 directories = "6"

@@ -270,7 +270,7 @@ impl TunnelManager {
                     self.update(|s| s.error = msg);
                     return self.status();
                 }
-                _ = exited.wait_for(|v| *v) => return self.status(),
+                _ = async { let _ = exited.wait_for(|v| *v).await; } => return self.status(),
                 l = lines.recv(), if !probing => {
                     let Some(txt) = l else { continue };
                     if candidate.is_empty() { if let Some(u) = parse_tunnel_url(&txt) { candidate = u; } }
