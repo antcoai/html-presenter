@@ -15,4 +15,5 @@ base64 = "0.22"
 rand = "0.9"
 
 [dev-dependencies]
+edit = { path = "../edit" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
