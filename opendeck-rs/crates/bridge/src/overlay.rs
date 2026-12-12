@@ -198,11 +198,15 @@ pub fn qr_html(q: &Qr, en: bool) -> String {
     match q.mode.as_str() {
         "pill" => format!("{QR_ICON}<span>{}{n}</span>", if en { "Join Live" } else { "Quét QR xem" }),
         "card" => {
+            // đầu thẻ: lời mời + số người đang xem; giữa: mã; chân: địa chỉ ngắn + mã gõ tay
+            let live = q.count.filter(|c| *c > 0).map(|c| format!(r#"<span class="qrLive"><i></i>{c}</span>"#)).unwrap_or_default();
+            let short = q.url.split_once("://").map(|x| x.1).unwrap_or(&q.url).trim_end_matches('/');
             let code = if q.code.is_empty() { String::new() }
-                else { format!(r#"<div class="qrCode">{} <b>{}</b></div>"#, if en { "Code" } else { "Mã" }, esc(&q.code)) };
-            format!(r#"<div class="qrHead"><span>{}{n}</span><div class="qrBtns"><button id="qrMin" title="{}">—</button><button id="qrHide" title="{}">×</button></div></div><div class="qrImg">{}</div><div class="qrUrl">{}</div>{code}"#,
-                if en { "Scan to view &amp; ask" } else { "Quét mã để xem &amp; hỏi" },
-                if en { "Minimize" } else { "Thu gọn" }, if en { "Hide" } else { "Ẩn" }, q.svg, esc(&q.url))
+                else { format!(r#"<div class="qrCode"><span>{}</span><b>{}</b></div>"#, if en { "Code" } else { "Mã" }, esc(&q.code)) };
+            format!(r#"<div class="qrHead"><div class="qrTitle"><b>{}</b><span>{}</span></div>{live}<div class="qrBtns"><button id="qrMin" title="{}">–</button><button id="qrHide" title="{}">×</button></div></div><div class="qrImg">{}</div><div class="qrFoot"><div class="qrUrl">{}</div>{code}</div>"#,
+                if en { "Scan to join" } else { "Quét để tham gia" },
+                if en { "View slides &amp; ask questions" } else { "Xem slide &amp; đặt câu hỏi" },
+                if en { "Minimize" } else { "Thu gọn" }, if en { "Hide" } else { "Ẩn" }, q.svg, esc(short))
         }
         _ => String::new(),
     }
@@ -661,7 +665,7 @@ mod tests {
     fn html_is_escaped() {
         let a = parse_state(r#"{"qr":{"mode":"card","svg":"<svg/>","url":"http://x/?a=1&b","code":"<x>"},"lang":"en"}"#).unwrap();
         let h = qr_html(&a.qr, a.en);
-        assert!(h.contains("<svg/>") && h.contains("http://x/?a=1&amp;b") && h.contains("&lt;x&gt;") && h.contains("Scan to view"));
+        assert!(h.contains("<svg/>") && h.contains(">x/?a=1&amp;b<") && h.contains("&lt;x&gt;") && h.contains("Scan to join"));
         let mut pill = a.qr.clone(); pill.mode = "pill".into(); pill.count = Some(4);
         assert!(qr_html(&pill, false).ends_with("<span>Quét QR xem (4)</span>"));
         pill.mode = "hidden".into();

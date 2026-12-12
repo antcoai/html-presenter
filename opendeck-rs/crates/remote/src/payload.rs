@@ -152,25 +152,45 @@ pub fn export_qa_markdown_at(qa: &[Question], deck_title: &str, lang: &str, now:
     lines.join("\n")
 }
 
-/// Mã QR (mức sửa lỗi L) dạng SVG, cùng khuôn với qrcode.js (lề 4 ô, mỗi ô một `M…h1v1h-1z`).
+/// Mã QR dạng SVG kiểu "chuyên nghiệp": mức sửa lỗi M (chịu được bụi/loá máy chiếu),
+/// ô dữ liệu bo tròn, ba mắt định vị vẽ thành khung bo góc; lề 3 ô (khung trắng bên ngoài bù thêm).
 pub fn qr_svg(text: &str) -> String {
     use qrcode::{Color, EcLevel, QrCode};
-    let Ok(code) = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::L) else { return String::new() };
+    let Ok(code) = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M)
+        .or_else(|_| QrCode::with_error_correction_level(text.as_bytes(), EcLevel::L)) else { return String::new() };
     let n = code.width();
     let colors = code.to_colors();
-    let margin = 4;
-    let total = n + margin * 2;
+    let m = 3usize;
+    let total = n + m * 2;
+    // ô thuộc mắt định vị 7x7 ở ba góc
+    let finder = |r: usize, c: usize| (r < 7 && c < 7) || (r < 7 && c + 7 >= n) || (r + 7 >= n && c < 7);
     let mut d = String::new();
     for r in 0..n {
         for c in 0..n {
-            if colors[r * n + c] == Color::Dark {
-                d.push_str(&format!("M{},{}h1v1h-1z", c + margin, r + margin));
+            if colors[r * n + c] == Color::Dark && !finder(r, c) {
+                // ô vuông 0.9 bo góc 0.3
+                let (x, y) = ((c + m) as f32 + 0.05, (r + m) as f32 + 0.05);
+                d.push_str(&format!("M{:.2},{y:.2}h.3a.3.3 0 0 1 .3.3v.3a.3.3 0 0 1-.3.3h-.3a.3.3 0 0 1-.3-.3v-.3a.3.3 0 0 1 .3-.3z", x + 0.3));
             }
         }
     }
+    // mắt định vị: vòng ngoài 7x7 (bo 2), lõi 3x3 (bo 1)
+    let mut eyes = String::new();
+    for (r, c) in [(0, 0), (0, n - 7), (n - 7, 0)] {
+        let (x, y) = ((c + m) as f32, (r + m) as f32);
+        eyes.push_str(&rrect(x, y, 7.0, 2.0));
+        eyes.push_str(&rrect(x + 1.0, y + 1.0, 5.0, 1.4));
+        eyes.push_str(&rrect(x + 2.0, y + 2.0, 3.0, 0.9));
+    }
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {total} {total}\" shape-rendering=\"crispEdges\" style=\"stroke:none;stroke-width:0;fill:none\"><rect width=\"{total}\" height=\"{total}\" fill=\"#fff\" style=\"fill:#fff;stroke:none\"/><path d=\"{d}\" fill=\"#000\" style=\"fill:#000;stroke:none\"/></svg>"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {total} {total}\" style=\"stroke:none;stroke-width:0;fill:none\"><rect width=\"{total}\" height=\"{total}\" fill=\"#fff\" style=\"fill:#fff;stroke:none\"/><path d=\"{d}\" fill=\"#0f172a\" style=\"fill:#0f172a;stroke:none\"/><path d=\"{eyes}\" fill=\"#0f172a\" fill-rule=\"evenodd\" style=\"fill:#0f172a;fill-rule:evenodd;stroke:none\"/></svg>"
     )
+}
+
+/// Hình vuông cạnh `s` bo góc `r` (đường khép kín, dùng với evenodd để khoét lỗ).
+fn rrect(x: f32, y: f32, s: f32, r: f32) -> String {
+    let e = s - 2.0 * r;
+    format!("M{},{y}h{e}a{r},{r} 0 0 1 {r},{r}v{e}a{r},{r} 0 0 1 -{r},{r}h-{e}a{r},{r} 0 0 1 -{r},-{r}v-{e}a{r},{r} 0 0 1 {r},-{r}z", x + r)
 }
 
 #[cfg(test)]
@@ -193,9 +213,10 @@ mod tests {
         let s = qr_svg("http://192.168.1.5:41234/watch?k=abcdef");
         assert!(s.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "));
         assert!(s.contains("<path d=\"M"));
-        // phiên bản nhỏ nhất đủ chứa: cạnh 21..=41 ô + 8 ô lề
+        // phiên bản nhỏ nhất đủ chứa: cạnh 21..=41 ô + 6 ô lề; có ba mắt định vị bo góc
         let total: usize = s.split("viewBox=\"0 0 ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
-        assert!((29..=49).contains(&total), "{total}");
+        assert!((27..=47).contains(&total), "{total}");
+        assert!(s.contains("fill-rule=\"evenodd\"") && s.matches("M").count() > 100);
     }
 
     #[test]
