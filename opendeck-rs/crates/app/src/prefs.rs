@@ -102,6 +102,12 @@ impl Prefs {
     /// ô Tạo slide ở trang chủ dùng Gamma (hp-home-gen)
     pub fn home_gen_gamma(&self) -> bool { self.raw.get("homeGen").and_then(Value::as_str) == Some("gamma") }
     pub fn set_home_gen_gamma(&mut self, on: bool) { if on { self.raw.insert("homeGen".into(), json!("gamma")); } else { self.raw.remove("homeGen"); } }
+    /// đã xem hướng dẫn (hp-guide-done)
+    pub fn guide_done(&self) -> bool { self.raw.contains_key("guideDone") }
+    pub fn set_guide_done(&mut self) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        self.raw.insert("guideDone".into(), json!(now));
+    }
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
 }

@@ -68,6 +68,10 @@ pub enum XState { Running, Failed, Done(PathBuf) }
 
 pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML" } }
 
+/// Hướng dẫn cho người mới.
+#[derive(Debug, Clone, Copy)]
+pub enum Guide { Open, Go(i32), Close }
+
 /// Sự kiện trợ lý AI (bọc cho gọn Debug).
 #[derive(Clone)]
 pub struct Ai(pub ai::AiEvent);
@@ -138,6 +142,10 @@ pub struct App {
     pub ai: crate::aictl::AiUi,
     pub shift: bool,
     pub gm: GammaUi,
+    /// bước hướng dẫn đang hiện
+    pub guide: Option<usize>,
+    /// lần đầu mở app (xem xong thì kiểm tra kết nối AI)
+    pub guide_first: bool,
     pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
@@ -228,6 +236,7 @@ pub enum Msg {
     Ac(Ac),
     OpenUrl(String),
     Gm(Gm),
+    Guide(Guide),
     // màn sửa slide
     EditOpen,
     EditLeft(LeftTab),
@@ -313,7 +322,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -331,6 +340,7 @@ impl App {
         let svc = app.ai.svc.clone();
         t.push(Task::perform(async move { svc.accounts_view(true).await }, Msg::AiAccounts));
         app.ai.refresh();
+        if app.selftest.is_none() && !app.prefs.guide_done() { app.guide = Some(0); app.guide_first = true; }
         if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
         (app, Task::batch(t))
     }
@@ -353,7 +363,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -848,6 +858,10 @@ impl App {
 
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     fn key(&mut self, name: &str, mods: bool) -> Task<Msg> {
+        if self.guide.is_some() {
+            return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
+        }
+        if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -1044,7 +1058,7 @@ impl App {
                     return Task::perform(async move { let mut v = svc.accounts_view(false).await; v["full"] = serde_json::json!(true); v }, Msg::AiAccounts);
                 }
                 // mở app (AiConnect.boot): chưa nối AI nào thì hiện hộp kết nối; nối rồi thì hỏi thử (6 giờ một lần)
-                if self.selftest.is_some() || self.ai.conn.booted { return Task::none() }
+                if self.selftest.is_some() || self.ai.conn.booted || self.guide.is_some() { return Task::none() }
                 self.ai.conn.booted = true;
                 self.ai.conn.can_install = v["canInstall"].as_bool().unwrap_or(false);
                 self.ai.conn.loaded = true;
@@ -1109,6 +1123,30 @@ impl App {
             }
             Msg::Ac(m) => self.connect_update(m),
             Msg::Gm(m) => self.gamma_update(m),
+            Msg::Guide(Guide::Open) => {
+                self.menu = None;
+                self.guide = Some(0);
+                if self.page != Page::Start { self.page = Page::Start }
+                self.sync()
+            }
+            Msg::Guide(Guide::Go(d)) => {
+                if let Some(i) = self.guide { let n = i as i32 + d; if n >= 0 && (n as usize) < crate::ui::guide::STEPS.len() { self.guide = Some(n as usize) } }
+                Task::none()
+            }
+            Msg::Guide(Guide::Close) => {
+                self.guide = None;
+                self.prefs.set_guide_done();
+                self.save_prefs();
+                let first = std::mem::take(&mut self.guide_first);
+                let t = self.sync();
+                if first {
+                    // lần đầu: xem xong thì kiểm tra kết nối AI (AiConnect.boot)
+                    self.ai.conn.booted = false;
+                    let svc = self.ai.svc.clone();
+                    return Task::batch([t, Task::perform(async move { let mut v = svc.accounts_view(false).await; v["full"] = serde_json::json!(true); v }, Msg::AiAccounts)]);
+                }
+                t
+            }
             Msg::OpenUrl(u) => { if let Err(e) = open::that_detached(&u) { self.toast(format!("Không mở được trình duyệt: {e}")) } Task::none() }
             Msg::AiDone(Ok(_)) => { self.ai.refresh_brief(); Task::none() }
             Msg::AiDone(Err(e)) => { self.toast(e); Task::none() }
@@ -1368,7 +1406,12 @@ impl App {
             2100 => { mark("aimenu"); Task::none() }
             2140 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
             2260 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
-            2340 => self.update(Msg::CloseRequested(self.main)),
+            2300 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Open))]),
+            2320 => { self.guide = Some(3); Task::none() }
+            2400 => { mark("guide"); Task::none() }
+            2440 => { self.guide = Some(5); Task::none() }
+            2500 => { mark("guide2"); Task::none() }
+            2560 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::CloseRequested(self.main))]),
             _ => Task::none(),
         }
     }

@@ -87,7 +87,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, Msg::Page(Page::Slides)),
         rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, Msg::Page(Page::Videos)),
         Space::new().height(Length::Fill),
-        rail_btn(ic::BHELP, "Hướng dẫn sử dụng", false, Msg::Soon("Hướng dẫn sử dụng")),
+        rail_btn(ic::BHELP, "Hướng dẫn sử dụng", false, Msg::Guide(crate::app::Guide::Open)),
     ].spacing(4).padding([10, 10]).align_x(Alignment::Center);
     row![
         container(col).width(RAIL - 1.0).height(Length::Fill).style(fill(BG)),
@@ -115,7 +115,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::BZIP), "Mở file .zip…", None, Msg::PickFile),
             sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
-            item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Soon("Hướng dẫn sử dụng")),
+            item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::Open)),
         ]),
         Menu::Export => (395.0, column![
             item(None, "PDF", Some("In, gửi đi"), Msg::Export(export::Kind::Pdf)),
