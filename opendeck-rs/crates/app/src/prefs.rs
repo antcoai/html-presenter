@@ -99,6 +99,9 @@ impl Prefs {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         self.raw.insert("aiOk".into(), json!({"id": id, "at": now}));
     }
+    /// ô Tạo slide ở trang chủ dùng Gamma (hp-home-gen)
+    pub fn home_gen_gamma(&self) -> bool { self.raw.get("homeGen").and_then(Value::as_str) == Some("gamma") }
+    pub fn set_home_gen_gamma(&mut self, on: bool) { if on { self.raw.insert("homeGen".into(), json!("gamma")); } else { self.raw.remove("homeGen"); } }
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
 }

@@ -54,6 +54,10 @@ pub fn badge<'a>(p: &str) -> Element<'a, Msg> {
 }
 
 fn ai_picker(a: &App) -> Element<'_, Msg> {
+    if a.gm.selected {
+        let r = row![badge("gamma"), text("Gamma").size(14).font(SEMI).color(if a.gm.has_key { INK } else { MUTED }), text("gamma.app").size(12).color(MUTED2), icon(ic::CHEV, 14.0, ICO)].spacing(6).align_y(Alignment::Center);
+        return button(r).padding([6, 10]).style(flat).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into();
+    }
     let cur = a.ai.accounts.iter().find(|x| x["id"].as_str() == Some(a.ai.account.as_str()));
     let (p, sub, on) = match cur {
         Some(x) => {
@@ -82,17 +86,40 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
             .padding([3, 8]).style(panel(HOV, 999.0, Some(LINE))));
     }
     let picker = ai_picker(a);
-    let go = button(text("Tạo slide").size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
-    let go = if a.ai_text.text().trim().is_empty() { go } else { go.on_press(Msg::AiGo) };
-    let bar = row![
-        button(row![icon(ic::AICLIP, 16.0, ICO), text("Đính kèm").size(14).color(ICO)].spacing(7).align_y(Alignment::Center)).padding([8, 12]).style(flat_muted).on_press(Msg::AiAttach),
-        picker,
-        Space::new().width(Length::Fill),
-        go,
-    ].spacing(6).align_y(Alignment::Center);
+    let busy = a.gm.selected && a.gm.busy;
+    let go = button(text(if busy { "Gamma đang tạo…" } else { "Tạo slide" }).size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
+    let go = if a.ai_text.text().trim().is_empty() || busy { go } else { go.on_press(Msg::AiGo) };
+    let mut bar = row![].spacing(6).align_y(Alignment::Center);
+    if !a.gm.selected {
+        bar = bar.push(button(row![icon(ic::AICLIP, 16.0, ICO), text("Đính kèm").size(14).color(ICO)].spacing(7).align_y(Alignment::Center)).padding([8, 12]).style(flat_muted).on_press(Msg::AiAttach));
+    }
+    let bar = bar.push(picker).push(Space::new().width(Length::Fill)).push(go);
     let mut col = column![editor];
-    if !a.ai_files.is_empty() { col = col.push(container(files).padding([0, 8])); }
-    container(col.push(bar).spacing(6)).padding(8).style(card()).into()
+    if !a.ai_files.is_empty() && !a.gm.selected { col = col.push(container(files).padding([0, 8])); }
+    let boxed: Element<Msg> = container(col.push(bar).spacing(6)).padding(8).style(card()).into();
+    let mut out = column![boxed].spacing(14);
+    if let Some(e) = &a.ai.home_err {
+        out = out.push(container(text(e.clone()).size(13.5).color(RED)).padding([9, 12]).width(Length::Fill).style(panel(rgb(0xfdecea), 9.0, None)));
+    }
+    if let (true, Some(j)) = (a.gm.selected, &a.gm.job) { out = out.push(gamma_job(j)) }
+    out.into()
+}
+
+/// Kết quả một lần tạo bằng Gamma (.gmOut).
+fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
+    use crate::app::Gm;
+    let (bg, line) = match j.status.as_str() { "done" => (rgb(0xf2fbf7), rgb(0xbfe3d4)), "failed" => (rgb(0xfdf4f3), rgb(0xf3c9c4)), _ => (rgb(0xfafbfc), rgb(0xe3e5e8)) };
+    let head = row![text(j.title.clone()).size(15).font(BOLD).color(INK), text(crate::app::gammactl_status(j)).size(13).color(rgb(0x5f6368))].spacing(12).align_y(Alignment::End);
+    let mut acts = Row::new().spacing(8).align_y(Alignment::Center);
+    if j.status == "failed" { acts = acts.push(text(j.error.clone()).size(13.5).color(RED)) }
+    if !j.gamma_url.is_empty() { acts = acts.push(button(text("Mở trên Gamma").size(13.5).font(SEMI)).padding([6, 12]).style(ink_pill).on_press(Msg::Gm(Gm::Open(j.gamma_url.clone())))) }
+    if !j.file.is_empty() {
+        let kind = if j.file.ends_with(".pdf") { "PDF" } else { "PowerPoint" };
+        acts = acts.push(button(text(format!("Mở {kind}")).size(13.5)).padding([6, 12]).style(small).on_press(Msg::Gm(Gm::OpenFile(j.file.clone()))));
+        acts = acts.push(button(text("Hiện trong thư mục").size(13.5)).padding([6, 12]).style(small).on_press(Msg::Gm(Gm::Show(j.file.clone()))));
+    }
+    if j.status == "pending" { acts = acts.push(button(text("Huỷ theo dõi").size(13.5)).padding([6, 12]).style(small).on_press(Msg::Gm(Gm::Cancel(j.id.clone())))) }
+    container(column![head, acts.wrap()].spacing(10)).padding([14, 16]).width(Length::Fill).style(panel(bg, 14.0, Some(line))).into()
 }
 
 fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {

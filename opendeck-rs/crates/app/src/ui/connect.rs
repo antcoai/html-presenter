@@ -147,6 +147,40 @@ fn item<'a>(a: &'a App, x: &'a Value) -> Element<'a, Msg> {
     container(col).padding([14, 16]).width(Length::Fill).style(panel(Color::WHITE, 14.0, Some(LINE))).into()
 }
 
+/// Gamma trong hộp Tài khoản AI (gammaBox).
+fn gamma_box(a: &App) -> Element<'_, Msg> {
+    use crate::app::Gm;
+    let g = &a.gm;
+    let dot = container(Space::new()).width(10).height(10).style(panel(if g.has_key { GREEN } else { rgb(0xc9ced6) }, 5.0, None));
+    let sub = if g.has_key { "Đã kết nối · chọn “Gamma” ở ô Tạo slide để dùng" } else { "Tạo bộ slide trên gamma.app bằng khoá API (gói miễn phí cũng có)" };
+    let head = row![dot, column![text("Gamma").size(15.5).font(SEMI).color(INK), text(sub).size(13.5).color(MUTED)].width(Length::Fill)].spacing(12).align_y(Alignment::Center);
+    let ph = if g.has_key { "Đang có khoá, dán khoá mới để đổi" } else { "Dán khoá API Gamma (gamma.app → Cài đặt → API keys)" };
+    let mut key = row![field(ph, &g.key_in, true, |v| Msg::Gm(Gm::KeyInput(v)), Msg::Gm(Gm::SetKey)), b(if g.has_key { "Đổi khoá" } else { "Kết nối" }, !g.has_key, Some(Msg::Gm(Gm::SetKey)))].spacing(8).align_y(Alignment::Center);
+    if g.has_key { key = key.push(link("Bỏ khoá", false, Msg::Gm(Gm::NoKey))) }
+    let mut col = column![head, key].spacing(10);
+    if !g.err.is_empty() { col = col.push(err(&g.err)) }
+    if g.has_key {
+        let p = &g.prefs;
+        let sel = |label: &'static str, k: &'static str, opts: &[(&str, &'static str)], cur: String| -> Element<'_, Msg> {
+            let o: Vec<Opt> = opts.iter().map(|(v, t)| Opt { id: v.to_string(), label: t.to_string() }).collect();
+            let s = o.iter().find(|x| x.id == cur).cloned();
+            row![text(label).size(13.5).color(MUTED), pick_list(o, s, move |x: Opt| Msg::Gm(Gm::Pref(k, if k == "numCards" { serde_json::json!(x.id.parse::<u32>().unwrap_or(8)) } else { serde_json::json!(x.id) }))).text_size(13.5).padding([6, 10])
+                .style(|t, st| { let mut x = pick_list::default(t, st); x.background = Color::WHITE.into(); x.border = Border { color: LINE2, width: 1.0, radius: 8.0.into() }; x.text_color = INK; x })].spacing(8).align_y(Alignment::Center).into()
+        };
+        let mut grid = Row::new().spacing(14).align_y(Alignment::Center);
+        grid = grid.push(text("Mặc định mỗi lần tạo:").size(13.5).color(MUTED));
+        grid = grid.push(sel("Số trang", "numCards", &[("5", "5"), ("8", "8"), ("10", "10"), ("15", "15"), ("20", "20")], p.num_cards.to_string()));
+        grid = grid.push(sel("Lượng chữ", "amount", &[("brief", "Ngắn gọn"), ("medium", "Vừa"), ("detailed", "Chi tiết"), ("extensive", "Rất chi tiết")], p.amount.clone()));
+        grid = grid.push(sel("Tải về", "exportAs", &[("pptx", "PowerPoint"), ("pdf", "PDF")], p.export_as.clone()));
+        grid = grid.push(sel("Ảnh", "images", &[("aiGenerated", "AI vẽ"), ("webFreeToUseCommercially", "Ảnh web dùng thương mại được"), ("pictographic", "Hình minh hoạ"), ("noImages", "Không ảnh")], p.images.clone()));
+        if p.images == "aiGenerated" {
+            grid = grid.push(sel("Mô hình vẽ ảnh", "imageModel", &[("", "Mặc định (Gamma tự chọn)"), ("flux-2-pro", "Flux 2 Pro"), ("gpt-image-2", "GPT Image 2"), ("ideogram-v3", "Ideogram 3"), ("recraft-v4", "Recraft 4"), ("dall-e-3", "DALL·E 3")], p.image_model.clone()));
+        }
+        col = col.push(grid.wrap());
+    }
+    container(col).padding([14, 16]).width(Length::Fill).style(panel(Color::WHITE, 14.0, Some(LINE))).into()
+}
+
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let c = &a.ai.conn;
     if !c.open { return None }
@@ -161,6 +195,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let mut list = Column::new().spacing(10);
     if c.loaded || !a.ai.accounts.is_empty() { for x in &a.ai.accounts { list = list.push(item(a, x)) } }
     else { list = list.push(text("Đang kiểm tra các tài khoản trên máy…").size(14).color(MUTED)) }
+    list = list.push(gamma_box(a));
     let foot = container(if ok { b("Xong", true, Some(Msg::Ac(Ac::Close))) } else { link("Để sau", false, Msg::Ac(Ac::Close)) }).width(Length::Fill).align_x(Alignment::End);
     let body = column![top, list, foot].spacing(18);
     let w = (a.size.width * 0.94).min(600.0);

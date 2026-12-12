@@ -1,7 +1,9 @@
 //! Trạng thái và xử lý của app (thay `main.js` của bản Electron).
 
 mod connect;
+mod gammactl;
 pub use connect::{Ac, Connect};
+pub use gammactl::{status_text as gammactl_status, Gm, GammaUi};
 
 use crate::layout::{self, R};
 use crate::library::{self, DeckItem, VideoItem};
@@ -135,6 +137,7 @@ pub struct App {
     pub ed: EditState,
     pub ai: crate::aictl::AiUi,
     pub shift: bool,
+    pub gm: GammaUi,
     pub engage: Engage,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
@@ -224,6 +227,7 @@ pub enum Msg {
     AiDone(Result<serde_json::Value, String>),
     Ac(Ac),
     OpenUrl(String),
+    Gm(Gm),
     // màn sửa slide
     EditOpen,
     EditLeft(LeftTab),
@@ -290,7 +294,9 @@ impl App {
         let dirs = Dirs::detect();
         let bin_dir = dirs.data.join("bin");
         let (ai_data, ai_decks) = (dirs.data.clone(), dirs.decks.clone());
+        let (gm_data, gm_decks) = (dirs.data.clone(), dirs.decks.clone());
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
+        let gm_sel = prefs.home_gen_gamma();
         let (tx, rx) = mpsc::channel();
         let (jobs_tx, jobs_rx) = mpsc::channel();
         let size = Size::new(1280.0, 820.0);
@@ -307,7 +313,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.refresh_library();
         let mut t = vec![open.then(move |id| measure(id, Msg::MainOpened(size)))];
@@ -960,7 +966,9 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
+            Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
+                self.ai.home_err = None;
                 let t = self.ai_text.text();
                 self.ai.files = self.ai_files.iter().filter_map(|p| {
                     let name = p.file_name()?.to_string_lossy().into_owned();
@@ -1085,7 +1093,7 @@ impl App {
                 let id = self.ai.chat.clone();
                 self.ai_call("chatRemove", vec![id.into()])
             }
-            Msg::AiAccount(id) => { self.ai.account = id.clone(); self.prefs.set_ai_account(&id); self.save_prefs(); Task::none() }
+            Msg::AiAccount(id) => { self.menu = None; if self.gm.selected { self.gm.selected = false; self.prefs.set_home_gen_gamma(false); } self.ai.account = id.clone(); self.prefs.set_ai_account(&id); self.save_prefs(); Task::none() }
             Msg::AiBriefToggle => { self.ai.brief_open = !self.ai.brief_open; Task::none() }
             Msg::AiBriefRm(v) => self.ai_call("briefRemove", vec![v.into()]),
             Msg::AiUnqueue(id, edit) => {
@@ -1100,6 +1108,7 @@ impl App {
                 Task::none()
             }
             Msg::Ac(m) => self.connect_update(m),
+            Msg::Gm(m) => self.gamma_update(m),
             Msg::OpenUrl(u) => { if let Err(e) = open::that_detached(&u) { self.toast(format!("Không mở được trình duyệt: {e}")) } Task::none() }
             Msg::AiDone(Ok(_)) => { self.ai.refresh_brief(); Task::none() }
             Msg::AiDone(Err(e)) => { self.toast(e); Task::none() }
@@ -1292,6 +1301,7 @@ impl App {
             t.push(self.update(Msg::EditOpen));
         }
         t.push(self.ac_poll());
+        self.gamma_poll();
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây

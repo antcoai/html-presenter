@@ -165,15 +165,25 @@ fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
         let model = x["model"].as_str().filter(|m| !m.is_empty()).map(|m| format!("Mô hình {}", model_name(m))).unwrap_or_else(|| "Mô hình mặc định".into());
         let desc = [Some(model), paren(label).map(str::to_string)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let (st, col) = if on { ("Sẵn sàng", rgb(0x15803d)) } else if pending { ("Đang kiểm tra", MUTED2) } else { ("Chưa kết nối", rgb(0xb42318)) };
-        let chosen = id == a.ai.account;
+        let chosen = id == a.ai.account && !a.gm.selected;
         let r = row![
             badge(p),
             column![text(provider(p).0).size(14).font(SEMI).color(INK), text(desc).size(12).color(MUTED2)].width(Length::Fill),
             text(st).size(11.5).color(col),
             container(if chosen { Element::from(icon(ic::CHECK, 15.0, INK)) } else { Space::new().into() }).width(18),
         ].spacing(10).align_y(Alignment::Center);
-        c = c.push(button(r).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::AiAccount(id)));
+        // chưa kết nối: mở hộp Tài khoản AI (như ai-home.js)
+        let m = if !on && !pending { Msg::Ac(crate::app::Ac::Open) } else { Msg::AiAccount(id) };
+        c = c.push(button(r).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(m));
     }
+    c = c.push(hd("Tạo trên dịch vụ ngoài"));
+    let (st, col) = if a.gm.has_key { ("Sẵn sàng", rgb(0x15803d)) } else { ("Cần khoá API", rgb(0xb42318)) };
+    c = c.push(button(row![
+        badge("gamma"),
+        column![text("Gamma").size(14).font(SEMI).color(INK), text("gamma.app · PowerPoint/PDF").size(12).color(MUTED2)].width(Length::Fill),
+        text(st).size(11.5).color(col),
+        container(if a.gm.selected { Element::from(icon(ic::CHECK, 15.0, INK)) } else { Space::new().into() }).width(18),
+    ].spacing(10).align_y(Alignment::Center)).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::Gm(crate::app::Gm::Select(true))));
     c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Ac(crate::app::Ac::Open)));
     let avail = a.size.width - RAIL;
     let left = RAIL + ((avail - 760.0) / 2.0).max(24.0) + 8.0 + 112.0;
